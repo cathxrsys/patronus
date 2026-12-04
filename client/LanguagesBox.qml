@@ -19,6 +19,7 @@ Item {
     property color lowestAccentColor: theme.minimumAccent   
 
     // Elevated surface + rim so the language dropdown matches the app's panels.
+    property color menuTextColor: theme.text
     property color surfaceColor: backgroundColor
     property color borderColor: lowestAccentColor
 
@@ -68,6 +69,7 @@ Item {
 
     Menu {
         id: languagesMenu
+        Material.foreground: root.menuTextColor
         y: languageChangeButton.y + languageChangeButton.height
         x: languageChangeButton.x + (languageChangeButton.width - languagesMenu.width) / 2
         topInset: 0

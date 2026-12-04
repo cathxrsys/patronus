@@ -1809,6 +1809,30 @@ We cannot guarantee the confidentiality of correspondence if the device on which
         <source>Connected</source>
         <translation>Қосылған</translation>
     </message>
+    <message>
+        <source>Create an account</source>
+        <translation>Тіркелгі жасау</translation>
+    </message>
+    <message>
+        <source>Restore an account</source>
+        <translation>Тіркелгіні қалпына келтіру</translation>
+    </message>
+    <message>
+        <source>Recovery phrase</source>
+        <translation>Қалпына келтіру тіркесі</translation>
+    </message>
+    <message>
+        <source>Write the words down in this order and keep them somewhere safe.</source>
+        <translation>Сөздерді осы ретпен жазып алып, қауіпсіз жерде сақтаңыз.</translation>
+    </message>
+    <message>
+        <source>Could not create the account. Please try again.</source>
+        <translation>Тіркелгі жасалмады. Қайталап көріңіз.</translation>
+    </message>
+    <message>
+        <source>Enter your recovery words in their original order.</source>
+        <translation>Сөздерді бастапқы ретімен енгізіңіз.</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>

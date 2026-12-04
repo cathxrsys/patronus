@@ -1809,6 +1809,30 @@ Wij kunnen de vertrouwelijkheid van correspondentie niet garanderen als het appa
         <source>Connected</source>
         <translation>Verbonden</translation>
     </message>
+    <message>
+        <source>Create an account</source>
+        <translation>Account aanmaken</translation>
+    </message>
+    <message>
+        <source>Restore an account</source>
+        <translation>Account herstellen</translation>
+    </message>
+    <message>
+        <source>Recovery phrase</source>
+        <translation>Herstelzin</translation>
+    </message>
+    <message>
+        <source>Write the words down in this order and keep them somewhere safe.</source>
+        <translation>Schrijf de woorden in deze volgorde op en bewaar ze op een veilige plek.</translation>
+    </message>
+    <message>
+        <source>Could not create the account. Please try again.</source>
+        <translation>Het aanmaken van het account is mislukt. Probeer het opnieuw.</translation>
+    </message>
+    <message>
+        <source>Enter your recovery words in their original order.</source>
+        <translation>Voer de woorden in hun oorspronkelijke volgorde in.</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>

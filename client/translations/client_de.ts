@@ -1809,6 +1809,30 @@ Wir können die Vertraulichkeit der Korrespondenz nicht garantieren, wenn das Ge
         <source>Connected</source>
         <translation>Verbunden</translation>
     </message>
+    <message>
+        <source>Create an account</source>
+        <translation>Konto erstellen</translation>
+    </message>
+    <message>
+        <source>Restore an account</source>
+        <translation>Konto wiederherstellen</translation>
+    </message>
+    <message>
+        <source>Recovery phrase</source>
+        <translation>Wiederherstellungsphrase</translation>
+    </message>
+    <message>
+        <source>Write the words down in this order and keep them somewhere safe.</source>
+        <translation>Schreibe die Wörter in dieser Reihenfolge auf und bewahre sie sicher auf.</translation>
+    </message>
+    <message>
+        <source>Could not create the account. Please try again.</source>
+        <translation>Das Konto konnte nicht erstellt werden. Versuche es erneut.</translation>
+    </message>
+    <message>
+        <source>Enter your recovery words in their original order.</source>
+        <translation>Gib die Wörter in der ursprünglichen Reihenfolge ein.</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>

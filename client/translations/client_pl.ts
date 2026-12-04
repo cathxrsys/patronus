@@ -1809,6 +1809,30 @@ Nie możemy zagwarantować poufności korespondencji, jeśli urządzenie, na kt�
         <source>Connected</source>
         <translation>Połączono</translation>
     </message>
+    <message>
+        <source>Create an account</source>
+        <translation>Utwórz konto</translation>
+    </message>
+    <message>
+        <source>Restore an account</source>
+        <translation>Przywróć konto</translation>
+    </message>
+    <message>
+        <source>Recovery phrase</source>
+        <translation>Fraza odzyskiwania</translation>
+    </message>
+    <message>
+        <source>Write the words down in this order and keep them somewhere safe.</source>
+        <translation>Zapisz słowa w tej kolejności i przechowuj je w bezpiecznym miejscu.</translation>
+    </message>
+    <message>
+        <source>Could not create the account. Please try again.</source>
+        <translation>Nie udało się utworzyć konta. Spróbuj ponownie.</translation>
+    </message>
+    <message>
+        <source>Enter your recovery words in their original order.</source>
+        <translation>Wpisz słowa w pierwotnej kolejności.</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>

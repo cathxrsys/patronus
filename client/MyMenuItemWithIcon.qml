@@ -53,7 +53,7 @@ MenuItem {
             text: control.text
             font.family: geologicaFont.name
             font.pixelSize: 12
-            color: isRed ? theme.redAccent : (control.highlighted ? root.accentColor : root.lowestAccentColor)
+            color: control.isRed ? theme.redAccent : (control.highlighted ? control.accentColor : control.Material.foreground)
             //horizontalAlignment: leftAlign ? Text.AlignLeft : Text.AlignRight
             Layout.alignment: leftAlign ? Qt.AlignLeft | Qt.AlignVCenter : Qt.AlignRight | Qt.AlignVCenter
 
@@ -65,7 +65,7 @@ MenuItem {
             text: control.hotKey
             font.family: geologicaFont.name
             font.pixelSize: 10
-            color: isRed ? theme.redAccent : (control.highlighted ? root.accentColor : root.lowestAccentColor)
+            color: control.isRed ? theme.redAccent : (control.highlighted ? control.accentColor : control.Material.foreground)
             horizontalAlignment: Text.AlignRight
             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
 

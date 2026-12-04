@@ -1809,6 +1809,30 @@ We cannot guarantee the confidentiality of correspondence if the device on which
         <source>Connected</source>
         <translation>Підключено</translation>
     </message>
+    <message>
+        <source>Create an account</source>
+        <translation>Створити обліковий запис</translation>
+    </message>
+    <message>
+        <source>Restore an account</source>
+        <translation>Відновити обліковий запис</translation>
+    </message>
+    <message>
+        <source>Recovery phrase</source>
+        <translation>Фраза відновлення</translation>
+    </message>
+    <message>
+        <source>Write the words down in this order and keep them somewhere safe.</source>
+        <translation>Запишіть слова в цьому порядку та зберігайте запис у надійному місці.</translation>
+    </message>
+    <message>
+        <source>Could not create the account. Please try again.</source>
+        <translation>Не вдалося створити обліковий запис. Спробуйте ще раз.</translation>
+    </message>
+    <message>
+        <source>Enter your recovery words in their original order.</source>
+        <translation>Введіть слова фрази відновлення в початковому порядку.</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>

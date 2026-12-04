@@ -1809,6 +1809,30 @@ We cannot guarantee the confidentiality of correspondence if the device on which
         <source>Connected</source>
         <translation>已连接</translation>
     </message>
+    <message>
+        <source>Create an account</source>
+        <translation>创建账户</translation>
+    </message>
+    <message>
+        <source>Restore an account</source>
+        <translation>恢复账户</translation>
+    </message>
+    <message>
+        <source>Recovery phrase</source>
+        <translation>恢复助记词</translation>
+    </message>
+    <message>
+        <source>Write the words down in this order and keep them somewhere safe.</source>
+        <translation>请按此顺序抄下这些词，并妥善保管。</translation>
+    </message>
+    <message>
+        <source>Could not create the account. Please try again.</source>
+        <translation>无法创建账户，请重试。</translation>
+    </message>
+    <message>
+        <source>Enter your recovery words in their original order.</source>
+        <translation>请按原始顺序输入助记词。</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>

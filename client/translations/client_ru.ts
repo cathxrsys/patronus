@@ -1809,6 +1809,30 @@ We cannot guarantee the confidentiality of correspondence if the device on which
         <source>Connected</source>
         <translation>Подключено</translation>
     </message>
+    <message>
+        <source>Create an account</source>
+        <translation>Создать аккаунт</translation>
+    </message>
+    <message>
+        <source>Restore an account</source>
+        <translation>Восстановить аккаунт</translation>
+    </message>
+    <message>
+        <source>Recovery phrase</source>
+        <translation>Фраза восстановления</translation>
+    </message>
+    <message>
+        <source>Write the words down in this order and keep them somewhere safe.</source>
+        <translation>Запишите слова в этом порядке и храните запись в надёжном месте.</translation>
+    </message>
+    <message>
+        <source>Could not create the account. Please try again.</source>
+        <translation>Не удалось создать аккаунт. Попробуйте ещё раз.</translation>
+    </message>
+    <message>
+        <source>Enter your recovery words in their original order.</source>
+        <translation>Введите слова фразы восстановления в исходном порядке.</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>

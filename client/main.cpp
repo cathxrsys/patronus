@@ -248,6 +248,12 @@ int main(int argc, char* argv[]) {
   QApplication app(argc, argv);
 #endif
 
+#ifdef PATRONUS_ENABLE_MOBILE_PREVIEW
+  const bool mobilePreview = app.arguments().contains(QStringLiteral("--mobile_preview"));
+#else
+  constexpr bool mobilePreview = false;
+#endif
+
   app.setApplicationName(QStringLiteral("patronus"));
   app.setApplicationVersion(QString::fromUtf8(appversion::kApplicationVersion));
 
@@ -265,10 +271,14 @@ int main(int argc, char* argv[]) {
 
 #ifndef Q_OS_ANDROID
   QScreen* launchScreen = desktopLaunchScreen();
-  QPointer<QWidget> startupSplash = createDesktopStartupSplash(launchScreen);
+  QPointer<QWidget> startupSplash;
+  if (!mobilePreview) {
+    startupSplash = createDesktopStartupSplash(launchScreen);
+  }
 #endif
 
   QQmlApplicationEngine engine;
+  engine.rootContext()->setContextProperty("mobilePreviewEnabled", mobilePreview);
   AndroidSystemUi androidSystemUi;
   AppNotifier appNotifier(&androidSystemUi);
 

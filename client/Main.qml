@@ -1048,7 +1048,7 @@ Window {
     }
     Material.theme: Material.Dark
     Material.accent: theme.accent
-    flags: Platform.useCustomWindowFrame ? Qt.FramelessWindowHint : Qt.Window
+    flags: (Platform.useCustomWindowFrame || Platform.mobilePreview) ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
     property bool isWindowMaximized: false
 
     // Top safe-area inset (status bar / notch). Read from a fixed full-window
@@ -1106,10 +1106,14 @@ Window {
         mainWindow.showMaximized()
         isWindowMaximized = true
     }
-    width: 1024
-    height: 640
-    minimumHeight: 480
-    minimumWidth: 640
+    // Galaxy A26 portrait preview, 1080 × 2340 at a logical density of 3.
+    readonly property size mobilePreviewSize: Qt.size(360, 780)
+    width: Platform.mobilePreview ? mobilePreviewSize.width : 1024
+    height: Platform.mobilePreview ? mobilePreviewSize.height : 640
+    minimumHeight: Platform.mobilePreview ? mobilePreviewSize.height : 480
+    minimumWidth: Platform.mobilePreview ? mobilePreviewSize.width : 640
+    maximumHeight: Platform.mobilePreview ? mobilePreviewSize.height : 16777215
+    maximumWidth: Platform.mobilePreview ? mobilePreviewSize.width : 16777215
     color: theme.background
     visible: true
     title: qsTr("Patronus")
@@ -1137,7 +1141,7 @@ Window {
         }
     }
     onClosing: function(close) {
-        if (Platform.isMobile && !mainWindow.backGestureHandled && mainWindow.navigateBack())
+        if (Platform.isAndroid && !mainWindow.backGestureHandled && mainWindow.navigateBack())
             close.accepted = false
     }
     MouseArea { // left edge
@@ -2415,102 +2419,201 @@ Window {
             }
         }
     }
-    Component { // password page - page for entering password to open database, if it is encrypted
-        id: passwordPage
-        Page {
-            objectName: "passwordPage"
-            Rectangle {
-                anchors.fill: parent
-                color: theme.background
+
+    component EntryPage: Page {
+        id: entry
+        property string heading
+        property string detail
+        property bool backAvailable: true
+        property alias fields: form.data
+        readonly property int compactBrandHeight: 68
+        property bool centeredIntro: false
+        readonly property bool wide: width >= 820 && !centeredIntro
+        background: Rectangle { color: theme.background }
+
+        property Item focusedField: null
+
+        function revealField(field) {
+            if (!field || !field.activeFocus)
+                return
+            const top = field.mapToItem(viewport.contentItem, 0, 0).y
+            const bottom = top + field.height + 8
+            if (bottom > viewport.contentY + viewport.height)
+                viewport.contentY = Math.min(viewport.contentHeight - viewport.height, bottom - viewport.height)
+            else if (top < viewport.contentY + 8)
+                viewport.contentY = Math.max(0, top - 8)
+        }
+
+        header: Item {
+            height: entry.backAvailable ? 56 : 0
+            BackButton {
+                visible: entry.backAvailable
+                anchors.left: parent.left
+                anchors.leftMargin: 16
+                anchors.verticalCenter: parent.verticalCenter
+                height: 44
+            }
+
+        }
+
+        Flickable {
+            id: viewport
+            onHeightChanged: {
+                if (entry.focusedField)
+                    Qt.callLater(entry.revealField, entry.focusedField)
+            }
+            anchors.fill: parent
+            clip: true
+            contentWidth: width
+            contentHeight: Math.max(height, sheet.height + 40)
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
+            ScrollBar.vertical: ScrollBar {}
+            Item {
+                id: sheet
+                width: Math.min(viewport.width - 32, entry.wide ? 900 : 484)
+                height: entry.wide ? Math.max(344, form.implicitHeight + 72)
+                                   : entry.compactBrandHeight + form.implicitHeight + 52
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: (viewport.contentHeight - height) / 2
+                Item {
+                    id: brand
+                    x: 8
+                    y: 8
+                    width: entry.wide ? sheet.width * 0.39 : sheet.width - 16
+                    height: entry.wide ? sheet.height - 16 : entry.compactBrandHeight
+                    Logo {
+                        width: entry.wide ? 144 : 56
+                        height: width
+                        x: (entry.wide || entry.centeredIntro) ? (parent.width - width) / 2 : 12
+                        y: entry.wide ? (Math.min(parent.height, viewport.height) - height) / 2 + viewport.contentY
+                                      : (parent.height - height) / 2
+                        accentColor: theme.accent
+                    }
+                }
                 ColumnLayout {
-                    anchors.margins: 0
-                    spacing: 20
-                    width: parent.width
-                    height: 200
-                    anchors.centerIn: parent
-                    Text { // Enter your password
-                        text: qsTr("Enter your password")
-                        color: theme.accent
-                        font.pixelSize: 20
-                        font.family: geologicaFont.name
-                        font.weight: Font.Bold
-                        horizontalAlignment: Text.AlignHCenter
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.bottomMargin: 0
+                    id: form
+                    x: entry.wide ? brand.x + brand.width + 36 : 20
+                    width: sheet.width - x - (entry.wide ? 36 : 20)
+                    y: entry.wide ? (sheet.height - height) / 2 : brand.y + brand.height + 20
+                    spacing: 14
+                    Text {
                         Layout.fillWidth: true
-                    }
-                    GradientLine {
-                        Layout.preferredWidth: 200
-                        height: 2
-                        colorSide: "transparent"
-                        colorOutSide: theme.lowAccent
-                        colorCenter: theme.accent
-                        Layout.alignment: Qt.AlignHCenter
-                    }
-                    TextField { // password input
-                        id: passwordField
-                        Layout.preferredWidth: 300
-                        echoMode: TextInput.Password
-                        inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
-                        selectedTextColor: theme.background
-                        font.pixelSize: 12
+                        horizontalAlignment: entry.centeredIntro ? Text.AlignHCenter : Text.AlignLeft
+                        text: entry.heading
                         font.family: geologicaFont.name
-                        color: theme.accent
-                        placeholderText: qsTr("Password")
-                        placeholderTextColor: theme.lowAccent
-                        Layout.alignment: Qt.AlignHCenter
-                        background: Rectangle {
-                            color: theme.lowestAccent
-                            radius: 4
-                        }
-                        Keys.onReturnPressed: {
-                            if (passwordField.text.trim().length > 0) {
-                                submitButton.clicked()
-                            }
-                        }
+                        font.pixelSize: entry.wide ? 34 : 27
+                        font.weight: Font.DemiBold
+                        color: theme.text
+                        wrapMode: Text.Wrap
                     }
-                    ActionButton { // submit button
-                        id: submitButton
-                        text: qsTr("Continue")
-                        buttonColor: theme.accent
-                        textColor: theme.background
-                        font.family: geologicaFont.name
-                        font.weight: Font.Light
-                        enabled: passwordField.text.trim().length > 0
-                        Layout.alignment: Qt.AlignHCenter
-                        onClicked: { // !
-                            console.log("Password entered")
-                            submitButton.text = qsTr("please wait...")
-                            if (AppSession.openWithPassword(passwordField.text.trim())) {
-                                console.log("Password correct, proceeding");
-                                errorText.visible = false
-                                passwordField.text = ""
-                                stack.push(mainPage)
-                            } else {
-                                console.log("Incorrect password: " + AppSession.lastError);
-                                passwordField.text = ""
-                                submitButton.text = qsTr("continue")
-                                errorText.visible = true
-                            }
-                        }
-                    }
-                    Text { // error text
-                        id: errorText
-                        text: qsTr("Incorrect password, try again.")
-                        color: theme.redAccent
-                        font.pixelSize: 12
-                        font.family: geologicaFont.name
-                        font.weight: Font.Light
-                        horizontalAlignment: Text.AlignHCenter
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.bottomMargin: 0
+                    Text {
                         Layout.fillWidth: true
-                        visible: false
+                        visible: text.length > 0
+                        Layout.bottomMargin: 8
+                        text: entry.detail
+                        font.family: geologicaFont.name
+                        font.pixelSize: 16
+                        lineHeight: 1.18
+                        color: theme.text
+                        opacity: 0.80
+                        wrapMode: Text.Wrap
                     }
                 }
             }
         }
     }
+
+    component EntryButton: Button {
+        id: action
+        property bool secondary: false
+        topInset: 0
+        bottomInset: 0
+        Layout.fillWidth: true
+        implicitHeight: Math.max(48, contentItem.implicitHeight + 20)
+        leftPadding: 16
+        rightPadding: 16
+        font.family: geologicaFont.name
+        font.pixelSize: 15
+        font.weight: Font.Medium
+        opacity: enabled ? 1 : 0.48
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        hoverEnabled: true
+        background: Rectangle {
+            radius: 8
+            color: action.secondary ? "transparent" : theme.accent
+            opacity: action.down ? 0.8 : 1
+            border.color: theme.text
+            border.width: action.visualFocus && !action.secondary ? 2 : 0
+        }
+        contentItem: Text {
+            text: action.text
+            font.family: action.font.family
+            font.pixelSize: action.font.pixelSize
+            font.weight: action.font.weight
+            font.underline: action.secondary && (action.hovered || action.visualFocus)
+            color: action.secondary ? theme.accent : theme.background
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            wrapMode: Text.Wrap
+        }
+    }
+    Component {
+        id: passwordPage
+        EntryPage {
+            objectName: "passwordPage"
+            backAvailable: false
+            heading: qsTr("Enter your password")
+            fields: [
+                TextField {
+                    id: passwordField
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 50
+                    leftPadding: 14
+                    rightPadding: 14
+                    font.family: geologicaFont.name
+                    font.pixelSize: 16
+                    echoMode: TextInput.Password
+                    inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+                    color: theme.text
+                    placeholderText: qsTr("Password")
+                    placeholderTextColor: theme.halfAccent
+                    background: Rectangle {
+                        radius: 12
+                        color: theme.background
+                        border.color: passwordField.activeFocus ? theme.accent : theme.lowAccent
+                    }
+                    onAccepted: if (unlock.enabled) unlock.clicked()
+                    onTextEdited: errorText.visible = false
+                },
+                Text {
+                    id: errorText
+                    visible: false
+                    Layout.fillWidth: true
+                    text: qsTr("Incorrect password, try again.")
+                    wrapMode: Text.Wrap
+                    color: theme.redAccent
+                    font.family: geologicaFont.name
+                },
+                EntryButton {
+                    id: unlock
+                    text: qsTr("Continue")
+                    enabled: passwordField.text.trim().length > 0
+                    onClicked: {
+                        if (AppSession.openWithPassword(passwordField.text.trim())) {
+                            passwordField.clear()
+                            stack.replace(null, mainPage)
+                        } else {
+                            passwordField.clear()
+                            errorText.visible = true
+                            passwordField.forceActiveFocus()
+                        }
+                    }
+                }
+            ]
+        }
+    }
+
     Component { // change password page - page for changing or removing password of the database when it is already open
         id: changePasswordPage
         Page {
@@ -8381,6 +8484,7 @@ Window {
 
                                 backgroundColor: theme.background
                                 accentColor: theme.accent
+                                menuTextColor: theme.text
                                 lowestAccentColor: mainWindow.adjustContrast(theme.accent, 1.7)
                                 surfaceColor: mainWindow.chatPanelSurface
                                 borderColor: mainWindow.chatPanelBorderColor
@@ -9865,476 +9969,379 @@ Window {
             }
         }
     }
-    Component { // warnPage - warning page explaining that the mnemonic phrase is the user's responsibility and must not be lost or shared
+    Component {
         id: warnPage
-        Page {
+        EntryPage {
             objectName: "warnPage"
-            Rectangle {
-                anchors.fill: parent
-                color: theme.background
-                BackButton {
-                    id: backButton
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.topMargin: 20
-                    anchors.leftMargin: 20
-                }
-                Text {
-                    id: warnText
-                    text: qsTr("<b>Your mnemonic phrase is your responsibility.</b><br>Do not lose it and do not share it with anyone.")
-                    anchors.top: parent.top
-                    anchors.topMargin: 80
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    color: theme.accent
-                    font.pixelSize: 16
-                    font.family: "Roboto"
-                    wrapMode: Text.WordWrap
-                    textFormat: Text.RichText
-                    width: parent.width * 0.8
-                }
-                GradientLine {
-                    id: gradientLineWarn
-                    anchors.top: warnText.bottom
-                    anchors.topMargin: 20
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    colorSide: "transparent"
-                    colorOutSide: theme.halfAccent
-                    colorCenter: theme.accent
-                    width: warnText.width
-                }
-                ActionButton {
-                    text: qsTr("I understand")
-                    buttonColor: theme.accent
-                    textColor: theme.background
-                    anchors.top: gradientLineWarn.bottom
-                    anchors.topMargin: 20
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    font.family: geologicaFont.name
-                    font.weight: Font.Light
-                    onClicked: {
-                        stack.push(createPage, {
-                            mnemonicphrase: CoreCrypto.generate_mnemonicphrase()
-                        })
-                    }
-                }
+            heading: qsTr("Recovery phrase")
+            detail: qsTr("<b>Your mnemonic phrase is your responsibility.</b><br>Do not lose it and do not share it with anyone.")
+            fields: EntryButton {
+                text: qsTr("I understand")
+                onClicked: stack.push(createPage, { mnemonicphrase: CoreCrypto.generate_mnemonicphrase() })
             }
         }
     }
-    Component { // createPage - page for creating a new mnemonic phrase
+    Component {
         id: createPage
         Page {
+            id: recovery
             objectName: "createPage"
-            property string mnemonicphrase: qsTr("error generating mnemonic phrase")
-            Rectangle {
-                anchors.fill: parent
-                color: theme.background
+            property string mnemonicphrase
+            readonly property bool split: width >= 800
+            readonly property bool shortWindow: height < 465
+            // Spend spare portrait height on separation before enlarging the word rows.
+            readonly property real mobileSpacing: Platform.isMobile && !split
+                ? Math.max(0, Math.min(1, (height - 580) / 160)) : 0
+            readonly property real gutter: width < 500 ? 16 : 32
+            background: Rectangle { color: theme.background }
+            header: Item {
+                height: recovery.shortWindow ? 44 : 56
                 BackButton {
-                    id: backButton
-                    anchors.top: parent.top
                     anchors.left: parent.left
-                    anchors.topMargin: 20
-                    anchors.leftMargin: 20
-                }
-                Text {
-                    id: warnText
-                    text: qsTr("Your mnemonic phrase:<br><b>Write it down on paper or memorize it.</b>")
-                    anchors.top: parent.top
-                    anchors.topMargin: 80
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    color: theme.accent
-                    font.pixelSize: 16
-                    font.family: "Roboto"
-                    wrapMode: Text.WordWrap
-                    textFormat: Text.RichText
-                    width: parent.width * 0.8
-                }
-                GradientLine {
-                    id: gradientLineWarn
-                    anchors.top: warnText.bottom
-                    anchors.topMargin: 20
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    colorSide: "transparent"
-                    colorOutSide: theme.halfAccent
-                    colorCenter: theme.accent
-                    width: warnText.width
-                }
-                Text {
-                    id: mnemonicText
-                    text: mnemonicphrase
-                    anchors.top: gradientLineWarn.bottom
-                    anchors.topMargin: 20
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    color: theme.halfAccent
-                    font.pixelSize: 14
-                    font.family: "Roboto"
-                    wrapMode: Text.WordWrap
-                    width: parent.width * 0.8
-                }
-                ActionButton {
-                    text: qsTr("I have saved my mnemonic phrase")
-                    buttonColor: theme.accent
-                    textColor: theme.background
-                    anchors.top: mnemonicText.bottom
-                    anchors.topMargin: 20
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    font.family: geologicaFont.name
-                    font.weight: Font.Light
-                    onClicked: {
-                        Account.create(mnemonicphrase)
-                        connections.addServers() // !!!
-                        stack.push(profileSetupPage)
-                    }
-                }
-            }
-        }
-    }
-    Component { // profileSetupPage - first-time profile setup after creating a new mnemonic
-        id: profileSetupPage
-        Page {
-            objectName: "profileSetupPage"
-            Rectangle {
-                anchors.fill: parent
-                color: theme.background
-
-                ScrollView {
-                    id: profileScroll
-                    WheelScroller { flickable: profileScroll.contentItem }
-                    anchors.fill: parent
-                    contentWidth: parent.width
-                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOff }
-                    ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AlwaysOff }
-
-                    ColumnLayout {
-                        width: profileScroll.width * (Platform.isMobile ? 0.88 : 0.45)
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: 0
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: Platform.isMobile ? 50 : 24
-                            color: "transparent"
-                        }
-
-                        Text {
-                            text: qsTr("set up your profile")
-                            font.pixelSize: Platform.isMobile ? 24 : 20
-                            font.family: geologicaFont.name
-                            font.weight: Font.ExtraBold
-                            color: theme.accent
-                            Layout.alignment: Qt.AlignHCenter
-                        }
-
-                        Text {
-                            text: qsTr("You can change this anytime in Settings")
-                            font.pixelSize: 13
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                            color: theme.halfAccent
-                            Layout.alignment: Qt.AlignHCenter
-                            topPadding: Platform.isMobile ? 6 : 4
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: Platform.isMobile ? 32 : 14
-                            color: "transparent"
-                        }
-
-                        Item {
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.preferredWidth: Platform.isMobile ? 90 : 70
-                            Layout.preferredHeight: Platform.isMobile ? 90 : 70
-
-                            Rectangle {
-                                id: profileSetupAvatarCircle
-                                anchors.fill: parent
-                                radius: width / 2
-                                color: theme.minimumAccent
-                                layer.enabled: true
-
-                                Text {
-                                    id: profileSetupAvatarLetter
-                                    anchors.centerIn: parent
-                                    text: setupFirstNameField.inputText.length > 0
-                                          ? setupFirstNameField.inputText[0].toUpperCase()
-                                          : "?"
-                                    font.pixelSize: Platform.isMobile ? 40 : 30
-                                    font.family: geologicaFont.name
-                                    color: theme.accent
-                                    visible: !Account.hasAvatar("0")
-                                }
-
-                                Image {
-                                    id: profileSetupAvatarImg
-                                    anchors.fill: parent
-                                    visible: false
-                                    source: "image://avatars/0"
-                                    mipmap: true
-                                    fillMode: Image.PreserveAspectCrop
-                                    smooth: true
-                                    antialiasing: true
-                                    layer.enabled: true
-                                    layer.smooth: true
-                                }
-
-                                Rectangle {
-                                    id: profileSetupAvatarMask
-                                    anchors.fill: parent
-                                    radius: parent.radius
-                                    visible: false
-                                    layer.enabled: true
-                                    layer.smooth: true
-                                }
-
-                                MultiEffect {
-                                    id: profileSetupAvatarEffect
-                                    anchors.fill: parent
-                                    source: profileSetupAvatarImg
-                                    maskEnabled: true
-                                    maskSource: profileSetupAvatarMask
-                                    visible: Account.hasAvatar("0")
-                                    smooth: true
-                                    antialiasing: true
-                                    maskSpreadAtMin: 1.0
-                                    maskThresholdMin: 0.6
-                                }
-
-                                Connections {
-                                    target: Account
-                                    function onAvatarChanged() {
-                                        profileSetupAvatarImg.source = "image://avatars/0?t=" + Date.now()
-                                        profileSetupAvatarEffect.visible = Account.hasAvatar("0")
-                                        profileSetupAvatarLetter.visible = !Account.hasAvatar("0")
-                                    }
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: Account.selectAndSaveAvatar()
-                                }
-                            }
-
-                            Rectangle {
-                                width: Platform.isMobile ? 28 : 22
-                                height: Platform.isMobile ? 28 : 22
-                                radius: width / 2
-                                color: theme.accent
-                                anchors.right: parent.right
-                                anchors.bottom: parent.bottom
-
-                                ColorImage {
-                                    anchors.centerIn: parent
-                                    width: Platform.isMobile ? 14 : 11
-                                    height: Platform.isMobile ? 14 : 11
-                                    source: "resources/photo.svg"
-                                    accentColor: theme.background
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: Account.selectAndSaveAvatar()
-                                }
-                            }
-                        }
-
-                        Text {
-                            text: qsTr("tap to set avatar")
-                            font.pixelSize: 11
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                            color: theme.halfAccent
-                            Layout.alignment: Qt.AlignHCenter
-                            topPadding: Platform.isMobile ? 8 : 4
-                        }
-
-                        GradientLine {
-                            Layout.topMargin: Platform.isMobile ? 28 : 14
-                            Layout.fillWidth: true
-                            colorSide: "transparent"
-                            colorOutSide: theme.halfAccent
-                            colorCenter: theme.accent
-                        }
-
-                        TextSetting {
-                            id: setupFirstNameField
-                            Layout.fillWidth: true
-                            Layout.topMargin: Platform.isMobile ? 18 : 10
-                            accentColor: theme.accent
-                            lowAccentColor: theme.lowAccent
-                            lowestAccentColor: theme.lowestAccent
-                            backgroundColor: theme.background
-                            settingText: qsTr("First Name")
-                            settingName: "firstName"
-                        }
-
-                        TextSetting {
-                            id: setupLastNameField
-                            Layout.fillWidth: true
-                            accentColor: theme.accent
-                            lowAccentColor: theme.lowAccent
-                            lowestAccentColor: theme.lowestAccent
-                            backgroundColor: theme.background
-                            settingText: qsTr("Last Name")
-                            settingName: "lastName"
-                        }
-
-                        ManyTextSetting {
-                            id: setupAboutMeField
-                            Layout.fillWidth: true
-                            accentColor: theme.accent
-                            lowAccentColor: theme.lowAccent
-                            lowestAccentColor: theme.lowestAccent
-                            backgroundColor: theme.background
-                            settingText: qsTr("About Me")
-                            settingName: "aboutMe"
-                        }
-
-                        SettingsGroup {
-                            accentColor: theme.accent
-                            textColor: theme.halfAccent
-                            groupText: qsTr("Unique name style")
-                            Layout.fillWidth: true
-                        }
-
-                        NameStyleField {
-                            id: setupNameStyleField
-                            Layout.fillWidth: true
-                            Layout.topMargin: 8
-                            accentColor: theme.accent
-                            lowAccentColor: theme.lowAccent
-                            lowestAccentColor: theme.lowestAccent
-                            backgroundColor: theme.background
-                            previewFirstName: setupFirstNameField.inputText
-                            previewLastName: setupLastNameField.inputText
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: Platform.isMobile ? 32 : 14
-                            color: "transparent"
-                        }
-
-                        ActionButton {
-                            text: qsTr("get started")
-                            buttonColor: theme.accent
-                            textColor: theme.background
-                            Layout.fillWidth: true
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                            onClicked: {
-                                Qt.inputMethod.commit()
-                                let firstName = setupFirstNameField.inputText.trim()
-                                const lastName = setupLastNameField.inputText.trim()
-                                if (firstName.length === 0 && lastName.length === 0)
-                                    firstName = qsTr("Anonymous")
-                                Settings.setTextSetting("firstName", firstName)
-                                Settings.setTextSetting("lastName", lastName)
-                                Settings.setTextSetting("aboutMe", setupAboutMeField.inputText)
-                                Settings.setTextSetting("nameStyle", setupNameStyleField.styleCss)
-                                connections.translateAccountInfo()
-                                stack.replace(null, mainPage)
-                            }
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: Platform.isMobile ? 32 : 14
-                            color: "transparent"
-                        }
-                    }
-                }
-            }
-        }
-    }
-    Component { // welcomePage - start page with greeting and language selection
-        id: welcomePage
-        Page {
-            objectName: "welcomePage"
-            Rectangle {
-                anchors.fill: parent
-                color: theme.background
-                Logo {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.bottom: welcomeTitle.top
-                    anchors.bottomMargin: 20
-                    width: 90
-                    height: 90
-                    accentColor: theme.accent
-                }
-                Text {
-                    id: welcomeTitle
-                    text: qsTr("Patronus")
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.bottom: welcomeText.top
-                    anchors.bottomMargin: 30
-                    color: theme.accent
-                    font.pixelSize: 40
-                    font.family: geologicaFont.name
-                    font.weight: Font.Medium
-                }
-                Text {
-                    id: welcomeText
-                    text: qsTr("reclaim your right to privacy in your correspondence")
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.bottom: gradientLine1.top
-                    anchors.bottomMargin: 10
-                    color: theme.accent
-                    font.pixelSize: 26
-                    font.family: geologicaFont.name
-                    font.weight: Font.Light
-                    width: parent.width * 0.8
-                    wrapMode: Text.WordWrap
-                    horizontalAlignment: Text.AlignHCenter
-                }
-                GradientLine {
-                    id: gradientLine1
-                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.leftMargin: recovery.gutter
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: 60
-                    colorSide: "transparent"
-                    colorOutSide: theme.halfAccent
-                    colorCenter: theme.accent
-                    width: welcomeText.width
+                    height: 44
                 }
+            }
+
+            GridLayout {
+                id: phraseForm
+                anchors.centerIn: parent
+                width: Math.min(1080, parent.width - 2 * recovery.gutter)
+                height: implicitHeight
+                scale: Math.min(1, Math.max(1, parent.height - 16) / Math.max(1, height))
+                columns: recovery.split ? 2 : 1
+                columnSpacing: recovery.split ? 48 : 0
+                rowSpacing: recovery.shortWindow ? 10 : 20 + 24 * recovery.mobileSpacing
+
+                ColumnLayout {
+                    Layout.row: 0
+                    Layout.column: 0
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: recovery.split ? 260 : phraseForm.width
+                    Layout.alignment: Qt.AlignBottom
+                    spacing: 10 + 4 * recovery.mobileSpacing
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Recovery phrase")
+                        font.family: geologicaFont.name
+                        font.pixelSize: recovery.split ? 36 : 27
+                        font.weight: Font.DemiBold
+                        color: theme.text
+                        wrapMode: Text.Wrap
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Write the words down in this order and keep them somewhere safe.")
+                        font.family: geologicaFont.name
+                        font.pixelSize: 15
+                        lineHeight: 1.18
+                        color: theme.text
+                        opacity: 0.8
+                        wrapMode: Text.Wrap
+                    }
+                }
+                GridLayout {
+                    id: words
+                    Layout.column: recovery.split ? 1 : 0
+                    Layout.row: recovery.split ? 0 : 1
+                    Layout.rowSpan: recovery.split ? 3 : 1
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: recovery.split ? 510 : phraseForm.width
+                    // Read down each column like a numbered list on paper.
+                    flow: GridLayout.TopToBottom
+                    readonly property int columnCount: width >= 510 ? (recovery.split ? 3 : 4)
+                                                       : width >= 315 ? 3 : 2
+                    rows: Math.max(1, Math.ceil(wordRepeater.count / columnCount))
+                    columnSpacing: width < 420 ? 9 : 22
+                    rowSpacing: recovery.shortWindow ? 2 : 5 + 6 * recovery.mobileSpacing
+                    Repeater {
+                        id: wordRepeater
+                        model: recovery.mnemonicphrase.trim().split(/\s+/)
+                        delegate: Item {
+                            required property int index
+                            required property string modelData
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            // A small gap after every four words gives the eye a resting place.
+                            Layout.topMargin: (index % words.rows > 0 && index % words.rows % 4 === 0) ? 8 + 14 * recovery.mobileSpacing : 0
+                            implicitHeight: Math.max(recovery.shortWindow ? 26 : 33, word.implicitHeight)
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 18
+                                horizontalAlignment: Text.AlignRight
+                                text: index + 1
+                                color: theme.text
+                                opacity: 0.58
+                                font.family: geologicaFont.name
+                                font.pixelSize: 12
+                            }
+                            Text {
+                                id: word
+                                anchors.verticalCenter: parent.verticalCenter
+                                x: words.width < 420 ? 27 : 33
+                                width: parent.width - x
+                                text: modelData
+                                color: theme.text
+                                font.family: geologicaFont.name
+                                font.pixelSize: words.width < 420 ? 16 : 18
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                    }
+                }
+                EntryButton {
+                    Layout.row: recovery.split ? 1 : 2
+                    Layout.column: 0
+                    Layout.alignment: Qt.AlignTop
+                    Layout.maximumWidth: recovery.split ? 320 : 480
+                    text: qsTr("I have saved my mnemonic phrase")
+                    onClicked: {
+                        if (Account.create(recovery.mnemonicphrase)) {
+                            connections.addServers()
+                            stack.push(profileSetupPage)
+                        } else {
+                            createError.visible = true
+                        }
+                    }
+                }
+                Text {
+                    id: createError
+                    Layout.row: recovery.split ? 2 : 3
+                    Layout.column: 0
+                    Layout.fillWidth: true
+                    visible: false
+                    text: qsTr("Could not create the account. Please try again.")
+                    wrapMode: Text.Wrap
+                    color: theme.redAccent
+                    font.family: geologicaFont.name
+                }
+            }
+        }
+    }
+
+    Component {
+        id: profileSetupPage
+        EntryPage {
+            objectName: "profileSetupPage"
+            backAvailable: false
+            heading: qsTr("set up your profile")
+            detail: qsTr("You can change this anytime in Settings")
+            fields: [
+                Item {
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: Platform.isMobile ? 90 : 70
+                    Layout.preferredHeight: Platform.isMobile ? 90 : 70
+
+                    Rectangle {
+                        id: profileSetupAvatarCircle
+                        anchors.fill: parent
+                        radius: width / 2
+                        color: theme.minimumAccent
+                        layer.enabled: true
+
+                        Text {
+                            id: profileSetupAvatarLetter
+                            anchors.centerIn: parent
+                            text: setupFirstNameField.inputText.length > 0
+                                  ? setupFirstNameField.inputText[0].toUpperCase()
+                                  : "?"
+                            font.pixelSize: Platform.isMobile ? 40 : 30
+                            font.family: geologicaFont.name
+                            color: theme.accent
+                            visible: !Account.hasAvatar("0")
+                        }
+
+                        Image {
+                            id: profileSetupAvatarImg
+                            anchors.fill: parent
+                            visible: false
+                            source: "image://avatars/0"
+                            mipmap: true
+                            fillMode: Image.PreserveAspectCrop
+                            smooth: true
+                            antialiasing: true
+                            layer.enabled: true
+                            layer.smooth: true
+                        }
+
+                        Rectangle {
+                            id: profileSetupAvatarMask
+                            anchors.fill: parent
+                            radius: parent.radius
+                            visible: false
+                            layer.enabled: true
+                            layer.smooth: true
+                        }
+
+                        MultiEffect {
+                            id: profileSetupAvatarEffect
+                            anchors.fill: parent
+                            source: profileSetupAvatarImg
+                            maskEnabled: true
+                            maskSource: profileSetupAvatarMask
+                            visible: Account.hasAvatar("0")
+                            smooth: true
+                            antialiasing: true
+                            maskSpreadAtMin: 1.0
+                            maskThresholdMin: 0.6
+                        }
+
+                        Connections {
+                            target: Account
+                            function onAvatarChanged() {
+                                profileSetupAvatarImg.source = "image://avatars/0?t=" + Date.now()
+                                profileSetupAvatarEffect.visible = Account.hasAvatar("0")
+                                profileSetupAvatarLetter.visible = !Account.hasAvatar("0")
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: Account.selectAndSaveAvatar()
+                        }
+                    }
+
+                    Rectangle {
+                        width: Platform.isMobile ? 28 : 22
+                        height: Platform.isMobile ? 28 : 22
+                        radius: width / 2
+                        color: theme.accent
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+
+                        ColorImage {
+                            anchors.centerIn: parent
+                            width: Platform.isMobile ? 14 : 11
+                            height: Platform.isMobile ? 14 : 11
+                            source: "resources/photo.svg"
+                            accentColor: theme.background
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: Account.selectAndSaveAvatar()
+                        }
+                    }
+                },
+                Text {
+                    text: qsTr("tap to set avatar")
+                    font.pixelSize: 11
+                    font.family: geologicaFont.name
+                    font.weight: Font.Light
+                    color: theme.halfAccent
+                    Layout.alignment: Qt.AlignHCenter
+                    topPadding: Platform.isMobile ? 8 : 4
+                },
+                TextSetting {
+                    id: setupFirstNameField
+                    Layout.fillWidth: true
+                    Layout.topMargin: Platform.isMobile ? 18 : 10
+                    accentColor: theme.accent
+                    lowAccentColor: theme.lowAccent
+                    lowestAccentColor: theme.lowestAccent
+                    backgroundColor: theme.background
+                    settingText: qsTr("First Name")
+                    settingName: "firstName"
+                },
+                TextSetting {
+                    id: setupLastNameField
+                    Layout.fillWidth: true
+                    accentColor: theme.accent
+                    lowAccentColor: theme.lowAccent
+                    lowestAccentColor: theme.lowestAccent
+                    backgroundColor: theme.background
+                    settingText: qsTr("Last Name")
+                    settingName: "lastName"
+                },
+                ManyTextSetting {
+                    id: setupAboutMeField
+                    Layout.fillWidth: true
+                    accentColor: theme.accent
+                    lowAccentColor: theme.lowAccent
+                    lowestAccentColor: theme.lowestAccent
+                    backgroundColor: theme.background
+                    settingText: qsTr("About Me")
+                    settingName: "aboutMe"
+                },
+                SettingsGroup {
+                    accentColor: theme.accent
+                    textColor: theme.halfAccent
+                    groupText: qsTr("Unique name style")
+                    Layout.fillWidth: true
+                },
+                NameStyleField {
+                    id: setupNameStyleField
+                    Layout.fillWidth: true
+                    Layout.topMargin: 8
+                    accentColor: theme.accent
+                    lowAccentColor: theme.lowAccent
+                    lowestAccentColor: theme.lowestAccent
+                    backgroundColor: theme.background
+                    previewFirstName: setupFirstNameField.inputText
+                    previewLastName: setupLastNameField.inputText
+                },
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Platform.isMobile ? 32 : 14
+                    color: "transparent"
+                },
+                EntryButton {
+                    text: qsTr("get started")
+                    Layout.fillWidth: true
+                    font.family: geologicaFont.name
+                    onClicked: {
+                        Qt.inputMethod.commit()
+                        let firstName = setupFirstNameField.inputText.trim()
+                        const lastName = setupLastNameField.inputText.trim()
+                        if (firstName.length === 0 && lastName.length === 0)
+                            firstName = qsTr("Anonymous")
+                        Settings.setTextSetting("firstName", firstName)
+                        Settings.setTextSetting("lastName", lastName)
+                        Settings.setTextSetting("aboutMe", setupAboutMeField.inputText)
+                        Settings.setTextSetting("nameStyle", setupNameStyleField.styleCss)
+                        connections.translateAccountInfo()
+                        stack.replace(null, mainPage)
+                    }
+                }
+            ]
+        }
+    }
+    Component {
+        id: welcomePage
+        EntryPage {
+            objectName: "welcomePage"
+            centeredIntro: Platform.isMobile
+            backAvailable: false
+            heading: qsTr("get started")
+            detail: qsTr("reclaim your right to privacy in your correspondence")
+            fields: [
+                EntryButton {
+                    text: qsTr("Create an account")
+                    onClicked: stack.push(warnPage)
+                },
+                EntryButton {
+                    text: qsTr("Restore an account")
+                    secondary: true
+                    onClicked: stack.push(regPage)
+                },
                 LanguagesBox {
-                    id: languageBox1
-
-                    height: 50
-                    width: 140
-
-                    anchors.leftMargin: 20
-                    anchors.topMargin: 20
-
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredHeight: 44
+                    Layout.preferredWidth: 154
                     transparentBool: true
-
                     backgroundColor: theme.background
                     accentColor: theme.accent
-                    lowestAccentColor: mainWindow.adjustContrast(theme.accent, 1.7)
+                    menuTextColor: theme.text
                     surfaceColor: mainWindow.chatPanelSurface
                     borderColor: mainWindow.chatPanelBorderColor
                 }
-
-                ActionButton {
-                    text: qsTr("let`s go")
-                    buttonColor: theme.accent
-                    textColor: theme.background
-                    anchors.top: gradientLine1.bottom
-                    anchors.topMargin: 10
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    font.family: geologicaFont.name
-                    font.weight: Font.Light
-                    font.pixelSize: 14
-                    height: 50
-                    width: 100
-                    onClicked: {
-                        stack.push(regPage)
-                    }
-                }
-            }
+            ]
         }
     }
+
     Component { // addContactPage - page for adding a new contact by entering their public key and the server address where they are registered
         id: addContactPage
         Page {
@@ -11275,112 +11282,137 @@ Window {
             }
         }
     }
-    Component { // regPage - registration page where the user enters a mnemonic phrase to access signing keys or creates a new one if needed
+    Component {
         id: regPage
-        Page {
+        EntryPage {
+            id: restore
             objectName: "regPage"
-            Rectangle {
-                anchors.fill: parent
-                color: theme.background
-                Text { // warning that the mnemonic phrase is the user's responsibility and must not be lost or shared
-                    id: regText
-                    text: qsTr("Patronus uses a mnemonic phrase to access your signature keys.<br><b><u>No phone numbers or email addresses!</u></b><br><br>Your mnemonic phrase is your responsibility. Do not lose it and do not share it with anyone.")
-                    anchors.top: parent.top
-                    anchors.topMargin: 80
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    color: theme.halfAccent
-                    font.pixelSize: 16
-                    font.family: "Roboto"
-                    wrapMode: Text.WordWrap
-                    width: parent.width * 0.8
-                    textFormat: Text.RichText
-                }
-                Rectangle { // chat-composer-styled container for the mnemonic field
-                    id: mnemonicInputContainer
-                    anchors.top: regText.bottom
-                    anchors.topMargin: 20
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: regText.width
-                    height: 50
-                    radius: Math.min(height / 2, 22)
-                    color: Qt.tint(theme.background, Qt.rgba(1, 1, 1, 0.01))
-
-                    PanelBorder {
-                        edgeColor: mainWindow.chatPanelBorderColor
+            heading: qsTr("Restore an account")
+            detail: qsTr("Enter your recovery words in their original order.")
+            readonly property string phrase: {
+                if (wordFields.count !== 24)
+                    return ""
+                const parts = []
+                for (let i = 0; i < wordFields.count; ++i) {
+                    const field = wordFields.itemAt(i)
+                    if (!field || /\s/.test(field.text))
+                        return ""
+                    if (field.text.length) {
+                        if (parts.length !== i)
+                            return ""
+                        parts.push(field.text)
                     }
+                }
+                // The generator emits 24 words. Keep the validator's shorter
+                // formats available for recovery without a length selector.
+                return [12, 18, 24].includes(parts.length) ? parts.join(" ") : ""
+            }
 
-                    TextField {
-                        id: mnemonicInput
-                        anchors.fill: parent
-                        leftPadding: 14
-                        rightPadding: 14
-                        verticalAlignment: TextInput.AlignVCenter
-                        selectedTextColor: theme.background
-                        font.pixelSize: 14
-                        font.family: "Roboto"
-                        font.weight: Font.Light
-                        color: theme.accent
-                        placeholderText: qsTr("Enter mnemonic phrase here")
-                        placeholderTextColor: theme.accent
-                        inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData | Qt.ImhHiddenText
-                        Material.foreground: theme.accent
-                        Material.background: "transparent"
-                        background: Rectangle { color: "transparent" }
-                        onActiveFocusChanged: {
-                            if (activeFocus && Platform.isAndroid && AndroidSystemUi.available)
-                                Qt.callLater(function() {
-                                    if (mnemonicInput.activeFocus) {
-                                        mainWindow.lastKeyboardTarget = mnemonicInput
-                                        AndroidSystemUi.showKeyboardWithHints(mnemonicInput.inputMethodHints)
+            function advance(index) {
+                if (index < wordFields.count)
+                    wordFields.itemAt(index).forceActiveFocus()
+                else
+                    confirmRestore.forceActiveFocus()
+            }
+
+            function editWord(field) {
+                restoreError.visible = false
+                const input = field.text
+                if (!/\s/.test(input))
+                    return
+                const parts = input.trim().split(/\s+/)
+                if (field.index + parts.length > wordFields.count) {
+                    restoreError.visible = true
+                    return
+                }
+                const end = field.index + parts.length
+                for (let i = 0; i < parts.length; ++i)
+                    wordFields.itemAt(field.index + i).text = parts[i]
+                if (parts[0].length)
+                    advance(end)
+            }
+
+            fields: [
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: width >= 390 ? 3 : 2
+                    columnSpacing: 8
+                    rowSpacing: 8
+                    Repeater {
+                        id: wordFields
+                        model: 24
+                        delegate: TextField {
+                            id: wordField
+                            required property int index
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.preferredHeight: 44
+                            leftPadding: 32
+                            rightPadding: 6
+                            font.family: geologicaFont.name
+                            font.pixelSize: 15
+                            color: theme.text
+                            Accessible.name: restore.heading + ", " + (index + 1)
+                            inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData | Qt.ImhHiddenText
+                            background: Rectangle {
+                                radius: 9
+                                color: theme.background
+                                border.color: wordField.activeFocus ? theme.accent : theme.lowAccent
+                                Text {
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 8
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: wordField.index + 1
+                                    font.family: geologicaFont.name
+                                    font.pixelSize: 12
+                                    color: theme.text
+                                    opacity: 0.65
+                                }
+                            }
+                            onTextEdited: restore.editWord(wordField)
+                            onAccepted: restore.advance(index + 1)
+                            onActiveFocusChanged: {
+                                if (activeFocus) {
+                                    restore.focusedField = wordField
+                                    restore.revealField(wordField)
+                                    if (Platform.isAndroid && AndroidSystemUi.available) {
+                                        mainWindow.lastKeyboardTarget = wordField
+                                        AndroidSystemUi.showKeyboardWithHints(inputMethodHints)
                                     }
-                                })
-                        }
-                    }
-                }
-                RowLayout { // buttons for creating a new mnemonic phrase or continuing with the entered one
-                    anchors.top: mnemonicInputContainer.bottom
-                    anchors.topMargin: 20
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: 10
-                    height: 40
-                    ActionButton { // create new
-                        text: qsTr("create new")
-                        buttonColor: theme.accent
-                        textColor: theme.background
-                        font.family: geologicaFont.name
-                        font.weight: Font.Light
-                        onClicked: {
-                            stack.push(warnPage)
-                        }
-                    }
-                    ActionButton { // continue
-                        text: qsTr("continue")
-                        buttonColor: theme.accent
-                        textColor: theme.background
-                        enabled: mnemonicInput.text.length > 0
-                        font.family: geologicaFont.name
-                        font.weight: Font.Light
-                        onClicked: { // !
-                            if(Account.create(mnemonicInput.text)) {
-                                connections.addServers()
-                                stack.push(mainPage)
-                            } else {
-                                mnemonicInput.text = ""
-                                mnemonicInput.placeholderText = qsTr("Invalid mnemonic phrase, try again")
+                                }
                             }
                         }
                     }
+                },
+                Text {
+                    id: restoreError
+                    Layout.fillWidth: true
+                    visible: false
+                    text: qsTr("Invalid mnemonic phrase, try again")
+                    color: theme.redAccent
+                    font.family: geologicaFont.name
+                    wrapMode: Text.Wrap
+                },
+                EntryButton {
+                    id: confirmRestore
+                    text: qsTr("Continue")
+                    enabled: restore.phrase.length > 0
+                    onClicked: {
+                        Qt.inputMethod.commit()
+                        if (Account.create(restore.phrase)) {
+                            connections.addServers()
+                            for (let i = 0; i < wordFields.count; ++i)
+                                wordFields.itemAt(i).clear()
+                            stack.replace(null, mainPage)
+                        } else {
+                            restoreError.visible = true
+                        }
+                    }
                 }
-                BackButton { // back button
-                    id: backButton
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.topMargin: 20
-                    anchors.leftMargin: 20
-                }
-            }
+            ]
         }
     }
+
     Rectangle { // bottom panel
         id: bottomPanel
         anchors.bottom: parent.bottom

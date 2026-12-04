@@ -1809,6 +1809,30 @@ Emme voi taata viestinnän luottamuksellisuutta, jos laite, johon asiakassovellu
         <source>Connected</source>
         <translation>Yhdistetty</translation>
     </message>
+    <message>
+        <source>Create an account</source>
+        <translation>Luo tili</translation>
+    </message>
+    <message>
+        <source>Restore an account</source>
+        <translation>Palauta tili</translation>
+    </message>
+    <message>
+        <source>Recovery phrase</source>
+        <translation>Palautuslause</translation>
+    </message>
+    <message>
+        <source>Write the words down in this order and keep them somewhere safe.</source>
+        <translation>Kirjoita sanat muistiin tässä järjestyksessä ja säilytä ne turvallisessa paikassa.</translation>
+    </message>
+    <message>
+        <source>Could not create the account. Please try again.</source>
+        <translation>Tilin luominen epäonnistui. Yritä uudelleen.</translation>
+    </message>
+    <message>
+        <source>Enter your recovery words in their original order.</source>
+        <translation>Syötä sanat alkuperäisessä järjestyksessä.</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>

@@ -1809,6 +1809,30 @@ Nous ne pouvons pas garantir la confidentialité de la correspondance si l&apos;
         <source>Connected</source>
         <translation>Connecté</translation>
     </message>
+    <message>
+        <source>Create an account</source>
+        <translation>Créer un compte</translation>
+    </message>
+    <message>
+        <source>Restore an account</source>
+        <translation>Restaurer un compte</translation>
+    </message>
+    <message>
+        <source>Recovery phrase</source>
+        <translation>Phrase de récupération</translation>
+    </message>
+    <message>
+        <source>Write the words down in this order and keep them somewhere safe.</source>
+        <translation>Notez les mots dans cet ordre et conservez-les en lieu sûr.</translation>
+    </message>
+    <message>
+        <source>Could not create the account. Please try again.</source>
+        <translation>Impossible de créer le compte. Réessayez.</translation>
+    </message>
+    <message>
+        <source>Enter your recovery words in their original order.</source>
+        <translation>Saisissez les mots dans leur ordre d’origine.</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>

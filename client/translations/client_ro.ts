@@ -1809,6 +1809,30 @@ Nu putem garanta confidențialitatea corespondenței dacă dispozitivul pe care 
         <source>Connected</source>
         <translation>Conectat</translation>
     </message>
+    <message>
+        <source>Create an account</source>
+        <translation>Creează un cont</translation>
+    </message>
+    <message>
+        <source>Restore an account</source>
+        <translation>Restaurează un cont</translation>
+    </message>
+    <message>
+        <source>Recovery phrase</source>
+        <translation>Frază de recuperare</translation>
+    </message>
+    <message>
+        <source>Write the words down in this order and keep them somewhere safe.</source>
+        <translation>Notează cuvintele în această ordine și păstrează-le într-un loc sigur.</translation>
+    </message>
+    <message>
+        <source>Could not create the account. Please try again.</source>
+        <translation>Contul nu a putut fi creat. Încearcă din nou.</translation>
+    </message>
+    <message>
+        <source>Enter your recovery words in their original order.</source>
+        <translation>Introdu cuvintele în ordinea inițială.</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>

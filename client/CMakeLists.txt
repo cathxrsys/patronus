@@ -375,6 +375,11 @@ target_include_directories(patronus
     ${PATRONUS_THIRD_PARTY_INCLUDE_DIRS}
 )
 
+if(NOT ANDROID)
+    set_property(SOURCE main.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+        "$<$<CONFIG:Debug>:PATRONUS_ENABLE_MOBILE_PREVIEW>")
+endif()
+
 target_compile_definitions(patronus PRIVATE
     PATRONUS_VERSION="${PROJECT_VERSION}"
     PATRONUS_PROTOCOL_VERSION="3"

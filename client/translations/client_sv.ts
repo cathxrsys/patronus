@@ -1809,6 +1809,30 @@ Vi kan inte garantera konfidentialitet för korrespondens om enheten där klient
         <source>Connected</source>
         <translation>Ansluten</translation>
     </message>
+    <message>
+        <source>Create an account</source>
+        <translation>Skapa ett konto</translation>
+    </message>
+    <message>
+        <source>Restore an account</source>
+        <translation>Återställ ett konto</translation>
+    </message>
+    <message>
+        <source>Recovery phrase</source>
+        <translation>Återställningsfras</translation>
+    </message>
+    <message>
+        <source>Write the words down in this order and keep them somewhere safe.</source>
+        <translation>Skriv ner orden i den här ordningen och förvara dem på en säker plats.</translation>
+    </message>
+    <message>
+        <source>Could not create the account. Please try again.</source>
+        <translation>Det gick inte att skapa kontot. Försök igen.</translation>
+    </message>
+    <message>
+        <source>Enter your recovery words in their original order.</source>
+        <translation>Ange orden i deras ursprungliga ordning.</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>

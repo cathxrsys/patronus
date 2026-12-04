@@ -1809,6 +1809,30 @@ Non possiamo garantire la riservatezza della corrispondenza se il dispositivo su
         <source>Connected</source>
         <translation>Connesso</translation>
     </message>
+    <message>
+        <source>Create an account</source>
+        <translation>Crea un account</translation>
+    </message>
+    <message>
+        <source>Restore an account</source>
+        <translation>Ripristina un account</translation>
+    </message>
+    <message>
+        <source>Recovery phrase</source>
+        <translation>Frase di recupero</translation>
+    </message>
+    <message>
+        <source>Write the words down in this order and keep them somewhere safe.</source>
+        <translation>Annota le parole in questo ordine e conservale in un luogo sicuro.</translation>
+    </message>
+    <message>
+        <source>Could not create the account. Please try again.</source>
+        <translation>Impossibile creare l’account. Riprova.</translation>
+    </message>
+    <message>
+        <source>Enter your recovery words in their original order.</source>
+        <translation>Inserisci le parole nell’ordine originale.</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>

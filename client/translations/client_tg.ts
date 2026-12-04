@@ -1809,6 +1809,30 @@ We cannot guarantee the confidentiality of correspondence if the device on which
         <source>Connected</source>
         <translation>Пайваст шуд</translation>
     </message>
+    <message>
+        <source>Create an account</source>
+        <translation>Сохтани ҳисоб</translation>
+    </message>
+    <message>
+        <source>Restore an account</source>
+        <translation>Барқарор кардани ҳисоб</translation>
+    </message>
+    <message>
+        <source>Recovery phrase</source>
+        <translation>Ибораи барқарорсозӣ</translation>
+    </message>
+    <message>
+        <source>Write the words down in this order and keep them somewhere safe.</source>
+        <translation>Калимаҳоро бо ҳамин тартиб нависед ва дар ҷойи бехатар нигоҳ доред.</translation>
+    </message>
+    <message>
+        <source>Could not create the account. Please try again.</source>
+        <translation>Ҳисоб сохта нашуд. Дубора кӯшиш кунед.</translation>
+    </message>
+    <message>
+        <source>Enter your recovery words in their original order.</source>
+        <translation>Калимаҳоро бо тартиби аслиашон ворид кунед.</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>
