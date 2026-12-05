@@ -438,6 +438,7 @@ qt_add_qml_module(patronus
         BottomButton.qml
         ActionButton.qml
         GradientLine.qml
+        GlassFieldSurface.qml
         PanelBorder.qml
         BackButton.qml
         RightBarButton.qml

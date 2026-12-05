@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Window
 import QtQuick.Layouts
-import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Controls.Material
 
 // Single-line labelled text field used across the settings page.
@@ -9,6 +9,7 @@ import QtQuick.Controls.Material
 // so it reads unmistakably as "something you can type into".
 ColumnLayout {
     id: root
+    property int textWeight: Font.Light
 
     ThemeDark {
         id: theme
@@ -24,47 +25,37 @@ ColumnLayout {
     property string placeholderText: ""
     property string inputText: settingInput.text
 
-    // Chat-composer look: a barely-there 1% lift off the background, delineated by
-    // the PanelBorder rim and the same pill radius as the message input.
-    property color panelSurfaceColor: Qt.tint(backgroundColor, Qt.rgba(1, 1, 1, 0.01))
     property color panelBorderColor: Qt.rgba(accentColor.r, accentColor.g, accentColor.b, 0.10)
 
     Layout.fillWidth: true
     // A little breathing room above each styled field so stacked inputs don't crowd.
     Layout.topMargin: 14
 
-    spacing: 6
+    spacing: 8
 
     Text {
         text: settingText
         font.pixelSize: 14
         color: accentColor
         font.family: geologicaFont.name
-        font.weight: Font.Light
+        font.weight: root.textWeight
         Layout.fillWidth: true
     }
 
-    Rectangle {
+    GlassFieldSurface {
         id: inputContainer
 
         Layout.fillWidth: true
         Layout.preferredHeight: 44
 
-        // Match the chat message composer: pill radius, a 2% surface lift and a
-        // PanelBorder rim. A crisp accent ring is layered on only while focused.
-        radius: Math.min(height / 2, 22)
-
-        color: root.panelSurfaceColor
+        edgeColor: root.panelBorderColor
+        baseColor: root.backgroundColor
         border.width: settingInput.activeFocus ? 1 : 0
         border.color: settingInput.activeFocus ? Qt.darker(root.accentColor, 2.0) : "transparent"
 
         Behavior on border.color { ColorAnimation { duration: 130 } }
 
-        PanelBorder {
-            edgeColor: root.panelBorderColor
-        }
-
-        TextField {
+        Basic.TextField {
             id: settingInput
             anchors.fill: parent
 
@@ -77,7 +68,7 @@ ColumnLayout {
             placeholderText: root.placeholderText
             placeholderTextColor: root.lowAccentColor
 
-            leftPadding: 12
+            leftPadding: inputContainer.textInset
             rightPadding: 12
             topPadding: 0
             bottomPadding: 0
@@ -100,7 +91,7 @@ ColumnLayout {
 
             font.pixelSize: 14
             font.family: "Roboto"
-            font.weight: Font.Light
+            font.weight: root.textWeight
 
             color: accentColor
             background: Rectangle { color: "transparent" }

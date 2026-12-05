@@ -1392,8 +1392,8 @@ You can compare it with the fingerprint shown on their device.</source>
     </message>
     <message>
         <location line="+132"/>
-        <source>Security</source>
-        <translation>Амният</translation>
+        <source>Danger Zone</source>
+        <translation>Минтақаи хатар</translation>
     </message>
     <message>
         <location line="+22"/>

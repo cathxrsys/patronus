@@ -1392,8 +1392,8 @@ Możesz porównać go z odciskiem wyświetlanym na ich urządzeniu.</translation
     </message>
     <message>
         <location line="+132"/>
-        <source>Security</source>
-        <translation>Bezpieczeństwo</translation>
+        <source>Danger Zone</source>
+        <translation>Strefa zagrożenia</translation>
     </message>
     <message>
         <location line="+22"/>

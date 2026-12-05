@@ -1392,8 +1392,8 @@ U kunt deze vergelijken met de vingerafdruk op hun apparaat.</translation>
     </message>
     <message>
         <location line="+132"/>
-        <source>Security</source>
-        <translation>Beveiliging</translation>
+        <source>Danger Zone</source>
+        <translation>Gevarenzone</translation>
     </message>
     <message>
         <location line="+22"/>

@@ -1392,8 +1392,8 @@ Du kan jämföra det med fingeravtrycket som visas på deras enhet.</translation
     </message>
     <message>
         <location line="+132"/>
-        <source>Security</source>
-        <translation>Säkerhet</translation>
+        <source>Danger Zone</source>
+        <translation>Farozon</translation>
     </message>
     <message>
         <location line="+22"/>

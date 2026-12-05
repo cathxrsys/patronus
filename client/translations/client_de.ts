@@ -1392,8 +1392,8 @@ Sie können ihn mit dem Fingerabdruck auf seinem Gerät vergleichen.</translatio
     </message>
     <message>
         <location line="+132"/>
-        <source>Security</source>
-        <translation>Sicherheit</translation>
+        <source>Danger Zone</source>
+        <translation>Gefahrenzone</translation>
     </message>
     <message>
         <location line="+22"/>

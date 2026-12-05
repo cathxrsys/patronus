@@ -8,6 +8,9 @@ Button {
 
     property color buttonColor: Material.color(Material.Accent)
     property color backgroundColor: Material.color(Material.Background)
+    property color hoverForeground: backgroundColor
+    property color hoverBackground: buttonColor
+    property real cornerRadius: 0
     property color currentIconColor: buttonColor
     property color currentTextColor: buttonColor
     property color currentBackgroundColor: backgroundColor
@@ -46,7 +49,7 @@ Button {
 
     background: Rectangle {
         color: root.currentBackgroundColor
-        radius: 0
+        radius: root.cornerRadius
     }
 
     // HoverHandler {
@@ -134,9 +137,9 @@ Button {
         cursorShape: Qt.PointingHandCursor
         onHoveredChanged: {
             if (hovered) {
-                root.currentIconColor = root.backgroundColor
-                root.currentTextColor = root.backgroundColor
-                root.currentBackgroundColor = root.buttonColor
+                root.currentIconColor = root.hoverForeground
+                root.currentTextColor = root.hoverForeground
+                root.currentBackgroundColor = root.hoverBackground
             } else {
                 root.resetVisualState()
             }

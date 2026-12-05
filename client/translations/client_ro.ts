@@ -1392,8 +1392,8 @@ Poți să o compari cu amprenta afișată pe dispozitivul lor.</translation>
     </message>
     <message>
         <location line="+132"/>
-        <source>Security</source>
-        <translation>Securitate</translation>
+        <source>Danger Zone</source>
+        <translation>Zonă de pericol</translation>
     </message>
     <message>
         <location line="+22"/>

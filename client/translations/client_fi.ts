@@ -1392,8 +1392,8 @@ Voit verrata sitä heidän laitteellaan näkyvään sormenjälkeen.</translation
     </message>
     <message>
         <location line="+132"/>
-        <source>Security</source>
-        <translation>Turvallisuus</translation>
+        <source>Danger Zone</source>
+        <translation>Vaara-alue</translation>
     </message>
     <message>
         <location line="+22"/>

@@ -30,7 +30,7 @@ Item {
         id: languageChangeButton
         anchors.fill: parent
 
-        color: root.backgroundColor
+        color: root.transparentBool ? "transparent" : root.backgroundColor
         border.color: root.transparentBool ? "transparent" : root.accentColor
         border.width: 1
         radius: 0

@@ -1392,8 +1392,8 @@ Puoi confrontarla con l&apos;impronta mostrata sul loro dispositivo.</translatio
     </message>
     <message>
         <location line="+132"/>
-        <source>Security</source>
-        <translation>Sicurezza</translation>
+        <source>Danger Zone</source>
+        <translation>Zona di pericolo</translation>
     </message>
     <message>
         <location line="+22"/>

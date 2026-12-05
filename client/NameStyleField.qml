@@ -19,6 +19,7 @@ import "NameStylePresets.js" as Presets
 // -----------------------------------------------------------------------------
 ColumnLayout {
     id: root
+    property int textWeight: Font.Light
 
     FontLoader {
         id: geologicaFont
@@ -65,23 +66,21 @@ ColumnLayout {
         font.pixelSize: 14
         color: root.accentColor
         font.family: geologicaFont.name
-        font.weight: Font.Light
+        font.weight: root.textWeight
         Layout.fillWidth: true
     }
 
     // ---- preset picker -----------------------------------------------------
-    Rectangle {
+    GlassFieldSurface {
         id: pickerButton
         Layout.fillWidth: true
-        Layout.preferredHeight: 36
-        color: "transparent"
-        border.color: root.lowestAccentColor
-        border.width: 1
-        radius: 4
+        Layout.preferredHeight: 42
+        baseColor: root.backgroundColor
+        edgeColor: Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.10)
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 12
+            anchors.leftMargin: pickerButton.textInset
             anchors.rightMargin: 12
 
             Text {
@@ -188,7 +187,7 @@ ColumnLayout {
         RowLayout {
             id: cssHeaderRow
             anchors.left: parent.left
-            anchors.right: parent.right
+            width: Math.min(implicitWidth, parent.width)
             anchors.verticalCenter: parent.verticalCenter
             spacing: 6
 
@@ -197,14 +196,14 @@ ColumnLayout {
                 font.pixelSize: 14
                 color: root.accentColor
                 font.family: geologicaFont.name
-                font.weight: Font.Light
+                font.weight: root.textWeight
             }
             Text {
                 text: qsTr("(CSS — for advanced users)")
                 font.pixelSize: 11
                 color: root.lowAccentColor
                 font.family: geologicaFont.name
-                font.weight: Font.Light
+                font.weight: root.textWeight
                 verticalAlignment: Text.AlignVCenter
                 Layout.fillWidth: true
                 elide: Text.ElideRight
@@ -283,7 +282,7 @@ ColumnLayout {
         font.pixelSize: 14
         color: root.accentColor
         font.family: geologicaFont.name
-        font.weight: Font.Light
+        font.weight: root.textWeight
         Layout.fillWidth: true
         Layout.topMargin: 4
     }
@@ -293,7 +292,7 @@ ColumnLayout {
         Layout.preferredHeight: 64
         radius: 4
         color: root.backgroundColor
-        border.color: root.lowestAccentColor
+        border.color: Qt.alpha(root.lowestAccentColor, root.lowestAccentColor.a * 0.5)
         border.width: 1
 
         StyledName {

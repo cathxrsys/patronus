@@ -2420,6 +2420,221 @@ Window {
         }
     }
 
+    component SettingsAction: RightBarButton {
+        cornerRadius: 12
+        leftPadding: 14
+        rightPadding: 14
+        Layout.minimumHeight: 42
+        Layout.preferredHeight: 42
+        Layout.maximumHeight: 42
+        hoverForeground: buttonColor
+        hoverBackground: Qt.tint(backgroundColor, Qt.rgba(buttonColor.r, buttonColor.g, buttonColor.b, 0.075))
+    }
+
+    component SettingsEntryButton: EntryButton {
+        Layout.fillWidth: false
+        Layout.minimumWidth: 96
+        Layout.preferredHeight: 44
+        font.pixelSize: 14
+    }
+
+    component DangerAction: SettingsAction {
+        id: danger
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        Layout.minimumWidth: 0
+        Layout.preferredWidth: 1
+        Layout.minimumHeight: Math.max(44, dangerLabel.implicitHeight + 20)
+        Layout.preferredHeight: Layout.minimumHeight
+        Layout.maximumHeight: Infinity
+        verticalPadding: 0
+        leftPadding: 10
+        rightPadding: 10
+        buttonColor: theme.redAccent
+        backgroundColor: Qt.rgba(buttonColor.r, buttonColor.g, buttonColor.b, 0.045)
+        font.pixelSize: Platform.isMobile ? 12 : 14
+        font.family: geologicaFont.name
+        font.weight: Font.Normal
+        contentItem: Item {
+            ColorImage {
+                id: dangerIcon
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                width: 18
+                height: 18
+                source: danger.icon.source
+                accentColor: danger.buttonColor
+            }
+            Text {
+                id: dangerLabel
+                anchors.left: dangerIcon.right
+                anchors.leftMargin: 8
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                text: danger.text
+                font: danger.font
+                color: danger.buttonColor
+                wrapMode: Text.Wrap
+            }
+        }
+    }
+
+    component ProfileAvatar: Item {
+        id: editor
+        required property string initial
+        property bool allowRemoval: false
+        property bool hasPhoto: Account.hasAvatar("0")
+        signal removeRequested()
+        Layout.alignment: Qt.AlignHCenter
+        Layout.preferredWidth: Platform.isMobile ? 90 : 70
+        Layout.preferredHeight: Platform.isMobile ? 90 : 70
+
+        Rectangle {
+            id: profileSetupAvatarCircle
+            anchors.fill: parent
+            radius: width / 2
+            color: theme.minimumAccent
+            layer.enabled: true
+
+            Text {
+                id: profileSetupAvatarLetter
+                anchors.centerIn: parent
+                text: editor.initial
+                font.pixelSize: Math.round(editor.width * (Platform.isMobile ? 40 / 90 : 30 / 70))
+                font.family: geologicaFont.name
+                color: theme.accent
+                visible: !editor.hasPhoto
+            }
+
+            Image {
+                id: profileSetupAvatarImg
+                anchors.fill: parent
+                visible: false
+                source: "image://avatars/0"
+                mipmap: true
+                fillMode: Image.PreserveAspectCrop
+                smooth: true
+                antialiasing: true
+                layer.enabled: true
+                layer.smooth: true
+            }
+
+            Rectangle {
+                id: profileSetupAvatarMask
+                anchors.fill: parent
+                radius: parent.radius
+                visible: false
+                layer.enabled: true
+                layer.smooth: true
+            }
+
+            MultiEffect {
+                id: profileSetupAvatarEffect
+                anchors.fill: parent
+                source: profileSetupAvatarImg
+                maskEnabled: true
+                maskSource: profileSetupAvatarMask
+                visible: editor.hasPhoto
+                smooth: true
+                antialiasing: true
+                maskSpreadAtMin: 1.0
+                maskThresholdMin: 0.6
+            }
+
+            Connections {
+                target: Account
+                function onAvatarChanged() {
+                    profileSetupAvatarImg.source = "image://avatars/0?t=" + Date.now()
+                    editor.hasPhoto = Account.hasAvatar("0")
+                }
+            }
+
+        }
+
+        Rectangle {
+            width: Math.round(editor.width * 0.31)
+            height: width
+            radius: width / 2
+            color: theme.accent
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+
+            ColorImage {
+                anchors.centerIn: parent
+                width: Math.round(parent.width / 2)
+                height: width
+                source: "resources/photo.svg"
+                accentColor: theme.background
+            }
+
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            acceptedButtons: editor.allowRemoval && editor.hasPhoto ? Qt.LeftButton | Qt.RightButton : Qt.LeftButton
+            onClicked: function(mouse) {
+                if (mouse.button === Qt.RightButton)
+                    editor.removeRequested()
+                else if (!mouse.wasHeld)
+                    Account.selectAndSaveAvatar()
+            }
+            onPressAndHold: function(mouse) {
+                if (editor.allowRemoval && editor.hasPhoto && mouse.button === Qt.LeftButton)
+                    editor.removeRequested()
+                else
+                    mouse.accepted = false
+            }
+        }
+    }
+
+    component AvatarHint: Text {
+        text: qsTr("tap to set avatar")
+        font.pixelSize: 11
+        font.family: geologicaFont.name
+        font.weight: Font.Light
+        color: theme.halfAccent
+        Layout.alignment: Qt.AlignHCenter
+        topPadding: Platform.isMobile ? 8 : 4
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: Account.selectAndSaveAvatar()
+        }
+    }
+
+    component SettingsPanel: Pane {
+        id: panel
+        property string heading: ""
+        property color headingColor: theme.halfAccent
+        default property alias controls: panelBody.data
+
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        padding: width < 420 ? 14 : 20
+
+        background: Rectangle {
+            radius: 18
+            color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.012)
+            border.color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.012)
+        }
+        contentItem: ColumnLayout {
+            id: panelBody
+            spacing: 10
+            Text {
+                visible: panel.heading.length > 0
+                Layout.fillWidth: true
+                Layout.bottomMargin: 2
+                text: panel.heading
+                color: panel.headingColor
+                font.pixelSize: 16
+                font.family: geologicaFont.name
+                font.weight: Font.Medium
+                wrapMode: Text.Wrap
+            }
+        }
+    }
+
     component EntryPage: Page {
         id: entry
         property string heading
@@ -6132,7 +6347,7 @@ Window {
                         // Rounded raised surface behind the composer (mobile only).
                         // Declared before chatInputBar so it paints behind the row;
                         // padded out past the row so the buttons sit inside the pill.
-                        Rectangle {
+                        GlassFieldSurface {
                             id: inputBarBg
                             visible: mainPagePage.isMobileLayout
                             anchors.fill: chatInputBar
@@ -6142,16 +6357,8 @@ Window {
                             // No right overhang: the pill ends at the composer's right
                             // edge so the accent send circle lands flush in the corner.
                             anchors.rightMargin: 0
-                            // Full pill when the field is a single line, then hold that
-                            // same corner radius as the input grows to multiple lines
-                            // (instead of tracking height/2 and re-rounding). +4 = the
-                            // top overhang, so this is half the collapsed pill height.
-                            radius: Math.min(height / 2, attachButton.height / 2 + 4)
-                            color: mainWindow.chatPanelSurface
-
-                            PanelBorder {
-                                edgeColor: mainWindow.chatPanelBorderColor
-                            }
+                            baseColor: mainWindow.chatPanelSurface
+                            edgeColor: mainWindow.chatPanelBorderColor
                         }
                         RowLayout {
                             id: chatInputBar
@@ -6701,7 +6908,7 @@ Window {
                                             onRunningChanged: caret.opacity = 1
                                         }
                                     }
-                                    leftPadding: 10
+                                    leftPadding: inputBarBg.visible ? inputBarBg.textInset : 10
                                     rightPadding: 10
                                     topPadding: Platform.isMobile ? 9 : 10
                                     bottomPadding: Platform.isMobile ? 9 : 10
@@ -7045,10 +7252,10 @@ Window {
                                     
                                     Item {
                                         id: messageInputPlaceholder
-                                        width: parent.width - 20
+                                        width: parent.width - messageInput.leftPadding - messageInput.rightPadding
                                         height: placeholderColumn.height
                                         anchors.left: parent.left
-                                        anchors.leftMargin: 10
+                                        anchors.leftMargin: messageInput.leftPadding
                                         anchors.verticalCenter: parent.verticalCenter
                                         // .replace strips the zero-width-space metrics anchor (see
                                         // chatInputBar.insertEmoji) so a field holding only that
@@ -8115,8 +8322,8 @@ Window {
                 ScrollView {
                     id: scrollArea1
                     WheelScroller { flickable: scrollArea1.contentItem }
-                    width: parent.width * (Platform.isMobile ? 0.92 : 0.6)
-                    contentWidth: parent.width * (Platform.isMobile ? 0.92 : 0.6)
+                    width: Math.min(parent.width - (Platform.isMobile ? 24 : 48), 720)
+                    contentWidth: width
                     anchors.horizontalCenter: parent.horizontalCenter
                     height: parent.height
                     // Trailing space so the last setting clears the floating bottom nav bar.
@@ -8137,7 +8344,7 @@ Window {
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.topMargin: Platform.isMobile ? 0 : 40
                         anchors.bottomMargin: Platform.isMobile ? 0 : 40
-                        spacing: 5
+                        spacing: 14
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.preferredHeight: Platform.isMobile ? 0 : 50
@@ -8148,7 +8355,7 @@ Window {
                             spacing: 10
                             Text {
                                 text: qsTr("Settings")
-                                font.pixelSize: 20
+                                font.pixelSize: Platform.isMobile ? 26 : 30
                                 color: theme.accent
                                 Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
                                 bottomPadding: Platform.isMobile ? 10 : 30
@@ -8171,16 +8378,10 @@ Window {
                             //         stack.push(changePasswordPage)
                             //     }
                             // }
-                            RightBarButton {
+                            SettingsEntryButton {
                                 id: saveSettingsButton2
                                 Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                icon.source: "resources/save.svg"
-                                buttonColor: theme.accent
-                                backgroundColor: theme.background
                                 text: qsTr("Save")
-                                font.pixelSize: 12
-                                font.family: geologicaFont.name
-                                font.weight: Font.Light
                                 Timer {
                                     id: saveButtonResetTimer2
                                     interval: 1000
@@ -8209,719 +8410,41 @@ Window {
                             //     Layout.fillHeight: true
                             // }
                         }
-                        SettingsGroup {
-                            accentColor: theme.accent
-                            textColor: theme.halfAccent
-                            groupText: qsTr("Account")
-                            Layout.fillWidth: true
-                        }
-                        RightBarButton {
-                            id: infoPubKeyButton
-                            Layout.alignment: Qt.AlignTop
-                            Layout.fillWidth: true
-                            icon.source: "resources/fingerprint.svg"
-                            buttonColor: theme.accent
-                            backgroundColor: theme.background
-                            property string originalText: qsTr("Public key:\n") + Account.getPublicKey()
-                            text: qsTr("Public key:\n") + Account.getPublicKey()
-                            font.pixelSize: Platform.isMobile ? 10 : 12
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                            Timer {
-                                id: copiedTimer
-                                interval: 1000
-                                onTriggered: {
-                                    infoPubKeyButton.text = infoPubKeyButton.originalText
-                                }
-                            }
-                            onClicked: {
-                                ClipboardHelper.setText(Account.getPublicKey())
-                                text = qsTr("Public key copied to clipboard")
-                                copiedTimer.restart()
-                            }
-                        }
-                        RowLayout {
-                            Layout.topMargin: 15
-                            Layout.bottomMargin: 15
-                            Layout.fillWidth: true
-                            Rectangle { // avatar
-                                id: avatarContainer
-                                property string avatar: Settings.getTextSetting("firstName").length > 0 ? Settings.getTextSetting("firstName").charAt(0).toUpperCase() : "A"
-                                Layout.preferredWidth: 52
-                                Layout.preferredHeight: 52
-                                Layout.alignment: Qt.AlignVCenter
-                                radius: width / 2
-                                color: theme.minimumAccent
-                                layer.enabled: true
-                                Text {
-                                    id: avatarLetter
-                                    anchors.centerIn: parent
-                                    text: avatarContainer.avatar
-                                    font.pixelSize: 28
-                                    font.family: geologicaFont.name
-                                    color: theme.accent
-                                    visible: Account.hasAvatar("0") === false
-                                }
-                                Image { // avatar from file
-                                    id: avatarImg
-                                    anchors.fill: parent
-                                    visible: false
-                                    source: "image://avatars/0"
-                                    mipmap: true
-                                    fillMode: Image.PreserveAspectCrop
-                                    smooth: true
-                                    antialiasing: true
-                                    layer.enabled: true
-                                    layer.smooth: true
-                                }
-                                Connections {
-                                    target: Account
-                                    function onAvatarChanged() {
-                                        avatarImg.source = "image://avatars/0?t=" + Date.now()
-                                        maskEffectImage.visible = Account.hasAvatar("0")
-                                        avatarLetter.visible = !Account.hasAvatar("0")
-                                    }
-                                }
-                                Rectangle { // avatar mask
-                                    id: mask
-                                    anchors.fill: parent
-                                    radius: avatarContainer.radius
-                                    visible: false
-                                    layer.enabled: true
-                                    layer.smooth: true
-                                }
-                                MultiEffect { // avatar circle effect
-                                    id: maskEffectImage
-                                    anchors.fill: parent
-                                    source: avatarImg
-                                    maskEnabled: true
-                                    maskSource: mask
-                                    visible: Account.hasAvatar("0")
-                                    smooth: true
-                                    antialiasing: true
-                                    maskSpreadAtMin: 1.0
-                                    maskThresholdMin: 0.6
-                                }
-                                Rectangle {
-                                    visible: true
-                                    width: 14
-                                    height: 14
-                                    radius: 7
-                                    color: "#1bb141"
-                                    border.color: theme.background
-                                    border.width: 2
-                                    anchors.right: parent.right
-                                    anchors.bottom: parent.bottom
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        optionsMenu5.open()
-                                    }
-                                }
-                            } // avatar
-                            Menu {
-                                id: optionsMenu5
-                                y: parent.height
-                                topInset: 0
-                                bottomInset: 0
-                                padding: 0
-                                property bool leftAlign: false
-                                property bool isRed: false
-                                background: Rectangle {
-                                    implicitWidth: 100
-                                    color: mainWindow.chatPanelSurface
-                                    border.color: mainWindow.chatPanelBorderColor
-                                    border.width: 1
-                                    radius: 14
-
-                                    PanelBorder {
-                                        edgeColor: mainWindow.chatPanelBorderColor
-                                    }
-                                }
-                                MyMenuItem {
-                                    text: qsTr("Delete")
-                                    onTriggered: {
-                                        console.log('Delete avatar clicked')
-                                        MainSignals.emitAvatarDeleted()
-                                        maskEffectImage.visible = false
-                                        avatarLetter.visible = true
-                                    }
-                                    leftAlign: optionsMenu5.leftAlign
-                                    isRed: true
-                                    width: 100
-                                    colorAccent: theme.accent
-                                    colorBackground: theme.background
-                                    colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
-                                    iconSource: "resources/remove.svg"
-                                }
-                            }
-                            StyledName {
-                                id: firstNameText
-                                firstName: {
-                                    var live = firstNameInput.inputText
-                                    if (live && live.length > 0)
-                                        return live
-                                    // Fall back to the saved name so a transient empty
-                                    // (IME quirk on focus) never flashes "Anonymous".
-                                    var saved = Settings.getTextSetting("firstName")
-                                    return (saved && saved.length > 0) ? saved : qsTr("Anonymous")
-                                }
-                                lastName: {
-                                    var live = lastNameInput.inputText
-                                    if (live && live.length > 0)
-                                        return live
-                                    return Settings.getTextSetting("lastName")
-                                }
-                                styleCss: Settings.getTextSetting("nameStyle")
-                                pixelSize: 14
-                                fontFamily: geologicaFont.name
-                                fontWeight: Font.Light
-                                fallbackColor: theme.accent
-                                Layout.alignment: Qt.AlignVCenter | Qt.AlignLeft
-                                Layout.leftMargin: 10
-                                elide: Text.ElideRight
-                                Layout.preferredWidth: Platform.isMobile ? 100 : 140
-                            }
-                            Rectangle { // spacer
-                                color: "transparent"
+                        SettingsPanel {
+                            heading: qsTr("Account")
+                            GridLayout {
+                                id: accountLayout
+                                readonly property bool split: width >= 480
                                 Layout.fillWidth: true
-                                Layout.fillHeight: true
-                            }
-                            ActionButton {
-                                id: changeAvatarButton
-                                text: qsTr("Change Avatar")
-                                buttonColor: theme.accent
-                                textColor: theme.background
-                                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                Layout.preferredHeight: 40
-                                // Layout.preferredWidth: Platform.isMobile ? 112 : 140
-                                font.family: geologicaFont.name
-                                font.weight: Font.Light
-                                font.pixelSize: Platform.isMobile ? 10 : 12
-                                
-                                onClicked: {
-                                    Account.selectAndSaveAvatar()
-                                }
-                            }
-                            Rectangle {
-                                color: "transparent"
-                                Layout.preferredWidth: Platform.isMobile ? 0 : 20
-                                Layout.maximumWidth: Platform.isMobile ? 0 : 20
-                                Layout.minimumWidth: Platform.isMobile ? 0 : 20
-                                Layout.fillHeight: true
-                            }
-                        }
-                        TextSetting {
-                            id: firstNameInput
-                            accentColor: theme.accent
-                            lowAccentColor: theme.lowAccent
-                            lowestAccentColor: theme.lowestAccent
-                            backgroundColor: theme.background
-                            settingText: qsTr("First Name")
-                            settingName: "firstName"
-                        }
-                        TextSetting {
-                            id: lastNameInput
-                            accentColor: theme.accent
-                            lowAccentColor: theme.lowAccent
-                            lowestAccentColor: theme.lowestAccent
-                            backgroundColor: theme.background
-                            settingText: qsTr("Last Name")
-                            settingName: "lastName"
-                        }
-                        ManyTextSetting {
-                            id: aboutMeInput
-                            accentColor: theme.accent
-                            lowAccentColor: theme.lowAccent
-                            lowestAccentColor: theme.lowestAccent
-                            backgroundColor: theme.background
-                            settingText: qsTr("About Me")
-                            settingName: "aboutMe"
-                        }
-                        SettingsGroup {
-                            accentColor: theme.accent
-                            textColor: theme.halfAccent
-                            groupText: qsTr("Unique name style")
-                            Layout.fillWidth: true
-                        }
-                        NameStyleField {
-                            id: nameStyleField
-                            Layout.fillWidth: true
-                            Layout.topMargin: 10
-                            accentColor: theme.accent
-                            lowAccentColor: theme.lowAccent
-                            lowestAccentColor: theme.lowestAccent
-                            backgroundColor: theme.background
-                            previewFirstName: firstNameInput.inputText
-                            previewLastName: lastNameInput.inputText
-                        }
-                        SettingsGroup {
-                            accentColor: theme.accent
-                            textColor: theme.halfAccent
-                            groupText: qsTr("General Settings")
-                            Layout.fillWidth: true
-                        }
-                        // BoolSetting {
-                        //     accentColor: theme.accent
-                        //     settingText: qsTr("Start with system")
-                        //     settingName: "startWithSystem"
-                        // }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 10
-                            LanguagesBox {
-                                id: languageBox1
-
-                                Layout.preferredHeight: 50
-                                Layout.preferredWidth: settingsPage.compactLayout ? (settingsPage.settingsContentWidth - 10) / 2 : 140
-                                Layout.fillWidth: settingsPage.compactLayout
-
-                                Layout.topMargin: 10
-
-                                transparentBool: false
-
-                                backgroundColor: theme.background
-                                accentColor: theme.accent
-                                menuTextColor: theme.text
-                                lowestAccentColor: mainWindow.adjustContrast(theme.accent, 1.7)
-                                surfaceColor: mainWindow.chatPanelSurface
-                                borderColor: mainWindow.chatPanelBorderColor
-                            }
-
-                            Item {
-                                id: themeChangerBox
-
-                                Layout.preferredHeight: 50
-                                Layout.preferredWidth: settingsPage.compactLayout ? (settingsPage.settingsContentWidth - 10) / 2 : 140
-                                Layout.fillWidth: settingsPage.compactLayout
-
-                                Layout.topMargin: 10
-
-                                property bool transparentBool: false
-
-                                Rectangle {
-                                    id: themeChangeButton
-                                    anchors.fill: parent
-
-                                    color: theme.background
-                                    border.color: themeChangerBox.transparentBool ? "transparent" : theme.accent
-                                    border.width: 1
-                                    radius: 0
-
-                                    Row {
-                                        anchors.centerIn: parent
-                                        spacing: 15
-
-                                        ColorImage {
-                                            source: "resources/brush.svg"
-                                            width: 24
-                                            height: 24
-                                            accentColor: theme.accent
-                                        }
-
-                                        Text {
-                                            text: qsTr("Theme")
-                                            color: theme.accent
-                                            font.pixelSize: 14
-                                            font.family: geologicaFont.name
-                                            verticalAlignment: Text.AlignVCenter
-                                            anchors.verticalCenter: parent.verticalCenter
-                                        }
+                                Layout.minimumWidth: 0
+                                columns: split ? 2 : 1
+                                columnSpacing: 24
+                                rowSpacing: 18
+                                ColumnLayout {
+                                    Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
+                                    Layout.preferredWidth: accountLayout.split ? Math.round(accountLayout.width * 0.32) : accountLayout.width
+                                    Layout.maximumWidth: Layout.preferredWidth
+                                    Layout.minimumWidth: 0
+                                    spacing: 5
+                                    ProfileAvatar {
+                                        id: settingsAvatar
+                                        Layout.preferredWidth: accountLayout.split ? 108 : 94
+                                        Layout.preferredHeight: Layout.preferredWidth
+                                        initial: firstNameText.firstName.charAt(0).toUpperCase() || "A"
+                                        allowRemoval: true
+                                        onRemoveRequested: optionsMenu5.open()
                                     }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            themesMenu.open()
-                                        }
-                                    }
-                                }
-
-                                Menu {
-                                    id: themesMenu
-                                    y: themeChangeButton.y + themeChangeButton.height
-                                    x: themeChangeButton.x + (themeChangeButton.width - themesMenu.width) / 2
-                                    topInset: 0
-                                    bottomInset: 0
-                                    padding: 0
-                                    property bool leftAlign: true
-                                    property bool isRed: false
-                                    background: Rectangle {
-                                        implicitWidth: 125
-                                        color: mainWindow.chatPanelSurface
-                                        border.color: mainWindow.chatPanelBorderColor
-                                        border.width: 1
-                                        radius: 14
-
-                                        PanelBorder {
-                                            edgeColor: mainWindow.chatPanelBorderColor
-                                        }
-                                    }
-                                    MyMenuItemWithColorIcon {
-                                        text: "Dark"
-                                        onTriggered: {
-                                            setTheme("dark")
-                                        }
-                                        leftAlign: languagesMenu.leftAlign
-                                        isRed: false
-                                        width: 125
-                                        iconsource: "resources/brush.svg"
-                                        iconColor: telegraphTheme.accent
-                                        colorBackground: telegraphTheme.background
-                                        colorHighlighted: Qt.darker(telegraphTheme.background, 1.2)
-                                    }
-                                    MyMenuItemWithColorIcon {
-                                        text: "Violet"
-                                        onTriggered: {
-                                            setTheme("violet")
-                                        }
-                                        leftAlign: languagesMenu.leftAlign
-                                        isRed: false
-                                        width: 125
-                                        iconsource: "resources/brush.svg"
-                                        iconColor: violetTheme.accent
-                                        colorBackground: violetTheme.background
-                                        colorHighlighted: Qt.darker(violetTheme.background, 1.2)
-                                    }
-                                    MyMenuItemWithColorIcon {
-                                        text: "OLED"
-                                        onTriggered: {
-                                            setTheme("highContrast")
-                                        }
-                                        leftAlign: languagesMenu.leftAlign
-                                        isRed: false
-                                        width: 125
-                                        iconsource: "resources/brush.svg"
-                                        iconColor: highContrastTheme.accent
-                                        colorBackground: highContrastTheme.background
-                                        colorHighlighted: Qt.darker(highContrastTheme.background, 1.2)
-                                    }
-                                    MyMenuItemWithColorIcon {
-                                        text: "Amber"
-                                        onTriggered: {
-                                            setTheme("amber")
-                                        }
-                                        leftAlign: languagesMenu.leftAlign
-                                        isRed: false
-                                        width: 125
-                                        iconsource: "resources/brush.svg"
-                                        iconColor: amberTheme.accent
-                                        colorBackground: amberTheme.background
-                                        colorHighlighted: Qt.darker(amberTheme.background, 1.2)
-                                    }
-                                    MyMenuItemWithColorIcon {
-                                        text: "Ocean"
-                                        onTriggered: {
-                                            setTheme("ocean")
-                                        }
-                                        leftAlign: languagesMenu.leftAlign
-                                        isRed: false
-                                        width: 125
-                                        iconsource: "resources/brush.svg"
-                                        iconColor: oceanTheme.accent
-                                        colorBackground: oceanTheme.background
-                                        colorHighlighted: Qt.darker(oceanTheme.background, 1.2)
-                                    }
-                                    MyMenuItemWithColorIcon {
-                                        text: "Rose"
-                                        onTriggered: {
-                                            setTheme("rose")
-                                        }
-                                        leftAlign: languagesMenu.leftAlign
-                                        isRed: false
-                                        width: 125
-                                        iconsource: "resources/brush.svg"
-                                        iconColor: roseTheme.accent
-                                        colorBackground: roseTheme.background
-                                        colorHighlighted: Qt.darker(roseTheme.background, 1.2)
-                                    }
-                                    MyMenuItemWithColorIcon {
-                                        text: "Terminal"
-                                        onTriggered: {
-                                            setTheme("terminal")
-                                        }
-                                        leftAlign: languagesMenu.leftAlign
-                                        isRed: false
-                                        width: 125
-                                        iconsource: "resources/brush.svg"
-                                        iconColor: darkTheme.accent
-                                        colorBackground: darkTheme.background
-                                        colorHighlighted: Qt.lighter(darkTheme.background, 1.4)
-                                    }
-                                    MyMenuItemWithColorIcon {
-                                        text: "Night"
-                                        onTriggered: {
-                                            setTheme("night")
-                                        }
-                                        leftAlign: languagesMenu.leftAlign
-                                        isRed: false
-                                        width: 125
-                                        iconsource: "resources/brush.svg"
-                                        iconColor: nightTheme.accent
-                                        colorBackground: nightTheme.background
-                                        colorHighlighted: Qt.darker(nightTheme.background, 1.2)
-                                    }
-                                    MyMenuItemWithColorIcon {
-                                        text: "Graphite"
-                                        onTriggered: {
-                                            setTheme("graphite")
-                                        }
-                                        leftAlign: languagesMenu.leftAlign
-                                        isRed: false
-                                        width: 125
-                                        iconsource: "resources/brush.svg"
-                                        iconColor: graphiteTheme.accent
-                                        colorBackground: graphiteTheme.background
-                                        colorHighlighted: Qt.darker(graphiteTheme.background, 1.2)
-                                    }
-                                    MyMenuItemWithColorIcon {
-                                        text: "Indigo"
-                                        onTriggered: {
-                                            setTheme("indigo")
-                                        }
-                                        leftAlign: languagesMenu.leftAlign
-                                        isRed: false
-                                        width: 125
-                                        iconsource: "resources/brush.svg"
-                                        iconColor: indigoTheme.accent
-                                        colorBackground: indigoTheme.background
-                                        colorHighlighted: Qt.darker(indigoTheme.background, 1.2)
-                                    }
-                                    MyMenuItemWithColorIcon {
-                                        text: "Coral"
-                                        onTriggered: {
-                                            setTheme("coral")
-                                        }
-                                        leftAlign: languagesMenu.leftAlign
-                                        isRed: false
-                                        width: 125
-                                        iconsource: "resources/brush.svg"
-                                        iconColor: coralTheme.accent
-                                        colorBackground: coralTheme.background
-                                        colorHighlighted: Qt.darker(coralTheme.background, 1.2)
-                                    }
-                                    MyMenuItemWithColorIcon {
-                                        text: "Sage"
-                                        onTriggered: {
-                                            setTheme("sage")
-                                        }
-                                        leftAlign: languagesMenu.leftAlign
-                                        isRed: false
-                                        width: 125
-                                        iconsource: "resources/brush.svg"
-                                        iconColor: sageTheme.accent
-                                        colorBackground: sageTheme.background
-                                        colorHighlighted: Qt.darker(sageTheme.background, 1.2)
-                                    }
-                                    MyMenuItemWithColorIcon {
-                                        text: "Copper"
-                                        onTriggered: {
-                                            setTheme("copper")
-                                        }
-                                        leftAlign: languagesMenu.leftAlign
-                                        isRed: false
-                                        width: 125
-                                        iconsource: "resources/brush.svg"
-                                        iconColor: copperTheme.accent
-                                        colorBackground: copperTheme.background
-                                        colorHighlighted: Qt.darker(copperTheme.background, 1.2)
-                                    }
-                                    MyMenuItemWithColorIcon {
-                                        text: "Nord"
-                                        onTriggered: {
-                                            setTheme("nord")
-                                        }
-                                        leftAlign: languagesMenu.leftAlign
-                                        isRed: false
-                                        width: 125
-                                        iconsource: "resources/brush.svg"
-                                        iconColor: nordTheme.accent
-                                        colorBackground: nordTheme.background
-                                        colorHighlighted: Qt.darker(nordTheme.background, 1.2)
-                                    }
-                                }
-                            }
-
-
-                        }
-                        SettingsGroup {
-                            Layout.fillWidth: true
-                            accentColor: theme.accent
-                            textColor: theme.halfAccent
-                            groupText: qsTr("Updates")
-                        }
-
-                        TextSetting {
-                            id: updatesRepositoryInput
-                            accentColor: theme.accent
-                            lowAccentColor: theme.lowAccent
-                            lowestAccentColor: theme.lowestAccent
-                            backgroundColor: theme.background
-                            settingText: qsTr("Repository")
-                            settingName: "updatesRepository"
-                        }
-
-                        SettingsGroup {
-                            Layout.fillWidth: true
-                            accentColor: theme.accent
-                            textColor: theme.halfAccent
-                            groupText: qsTr("Notifications")
-                        }
-                        BoolSetting {
-                            maximumContentWidth: settingsPage.settingsContentWidth
-                            accentColor: theme.accent
-                            settingText: qsTr("Enable Notifications")
-                            settingName: "notificationsEnabled"
-                        }
-                        BoolSetting {
-                            maximumContentWidth: settingsPage.settingsContentWidth
-                            accentColor: theme.accent
-                            settingText: qsTr("Enable sounds")
-                            settingName: "soundsEnabled"
-                        }
-                        BoolSetting {
-                            maximumContentWidth: settingsPage.settingsContentWidth
-                            accentColor: theme.accent
-                            settingText: qsTr("Enable sound from active chat")
-                            settingName: "soundFromActiveChatEnabled"
-                        }
-                        SettingsGroup {
-                            Layout.fillWidth: true
-                            accentColor: theme.accent
-                            textColor: theme.halfAccent
-                            groupText: qsTr("Calls")
-                        }
-                        BoolSetting {
-                            maximumContentWidth: settingsPage.settingsContentWidth
-                            accentColor: theme.accent
-                            settingText: qsTr("Enable sounds")
-                            settingName: "callSoundsEnabled"
-                            defaultValue: true
-                        }
-                        BoolSetting {
-                            visible: AndroidSystemUi.available
-                            maximumContentWidth: settingsPage.settingsContentWidth
-                            accentColor: theme.accent
-                            settingText: qsTr("Enable vibration")
-                            settingName: "callVibrationEnabled"
-                            defaultValue: true
-                        }
-
-                        SettingsGroup {
-                            Layout.fillWidth: true
-                            accentColor: theme.accent
-                            textColor: theme.halfAccent
-                            groupText: qsTr("Media")
-                        }
-                        BoolSetting {
-                            maximumContentWidth: settingsPage.settingsContentWidth
-                            accentColor: theme.accent
-                            settingText: qsTr("Live media-preview")
-                            settingName: "liveMediaPreview"
-                            defaultValue: true
-                        }
-                        SettingsGroup {
-                            Layout.fillWidth: true
-                            accentColor: theme.accent
-                            textColor: theme.halfAccent
-                            groupText: qsTr("Auto-download")
-                        }
-                        BoolSetting {
-                            maximumContentWidth: settingsPage.settingsContentWidth
-                            accentColor: theme.accent
-                            settingText: qsTr("Photos and videos")
-                            settingName: "autoDownloadMedia"
-                            defaultValue: true
-                        }
-                        BoolSetting {
-                            maximumContentWidth: settingsPage.settingsContentWidth
-                            accentColor: theme.accent
-                            settingText: qsTr("Files")
-                            settingName: "autoDownloadFiles"
-                            defaultValue: false
-                        }
-                        BoolSetting {
-                            maximumContentWidth: settingsPage.settingsContentWidth
-                            accentColor: theme.accent
-                            settingText: qsTr("Voice messages")
-                            settingName: "autoDownloadVoice"
-                            defaultValue: true
-                        }
-                        SettingsGroup {
-                            Layout.fillWidth: true
-                            accentColor: theme.accent
-                            textColor: theme.halfAccent
-                            groupText: qsTr("Audio")
-                        }
-                        RowLayout {
-                            Layout.preferredWidth: settingsPage.settingsContentWidth
-                            Layout.maximumWidth: settingsPage.settingsContentWidth
-                            Layout.minimumWidth: settingsPage.settingsContentWidth
-                            Layout.preferredHeight: 44
-                            Layout.topMargin: 10
-
-                            Text {
-                                text: qsTr("Microphone")
-                                font.pixelSize: 14
-                                color: theme.accent
-                                Layout.alignment: Qt.AlignLeft
-                                font.family: geologicaFont.name
-                                font.weight: Font.Light
-                                rightPadding: 10
-                            }
-
-                            Rectangle {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 34
-                                color: "transparent"
-
-                                ComboBox {
-                                    id: audioInputComboBox
-                                    anchors.fill: parent
-                                    model: audioDeviceManager.inputDevices
-                                    textRole: "description"
-                                    currentIndex: audioDeviceManager.selectedInputIndex
-
-                                    onActivated: function(index) {
-                                        audioDeviceManager.setSelectedInputIndex(index)
-                                    }
-
-                                    contentItem: Text {
-                                        leftPadding: 10
-                                        rightPadding: audioInputComboBox.indicator.width + audioInputComboBox.spacing
-                                        text: audioInputComboBox.displayText
-                                        font.pixelSize: 13
-                                        font.family: geologicaFont.name
-                                        font.weight: Font.Light
-                                        color: theme.accent
-                                        verticalAlignment: Text.AlignVCenter
-                                        elide: Text.ElideRight
-                                    }
-
-                                    indicator: ColorImage {
-                                        x: audioInputComboBox.width - width - 10
-                                        y: (audioInputComboBox.height - height) / 2
-                                        width: 14
-                                        height: 14
-                                        source: "resources/arrow_left.svg"
-                                        rotation: -90
-                                        accentColor: theme.accent
-                                    }
-
-                                    background: Rectangle {
-                                        color: "transparent"
-                                        border.color: theme.lowAccent
-                                        radius: 0
-                                    }
-
-                                    popup: Popup {
-                                        y: audioInputComboBox.height
-                                        width: audioInputComboBox.width
+                                    Menu {
+                                        id: optionsMenu5
+                                        parent: settingsAvatar
+                                        y: settingsAvatar.height
+                                        topInset: 0
+                                        bottomInset: 0
                                         padding: 0
+                                        property bool leftAlign: false
+                                        property bool isRed: false
                                         background: Rectangle {
+                                            implicitWidth: 100
                                             color: mainWindow.chatPanelSurface
                                             border.color: mainWindow.chatPanelBorderColor
                                             border.width: 1
@@ -8931,98 +8454,703 @@ Window {
                                                 edgeColor: mainWindow.chatPanelBorderColor
                                             }
                                         }
-
-                                        contentItem: ListView {
-                                            clip: true
-                                            implicitHeight: contentHeight
-                                            model: audioInputComboBox.popup.visible ? audioInputComboBox.delegateModel : null
-                                            currentIndex: audioInputComboBox.highlightedIndex
+                                        MyMenuItem {
+                                            text: qsTr("Delete")
+                                            onTriggered: {
+                                                MainSignals.emitAvatarDeleted()
+                                                settingsAvatar.hasPhoto = false
+                                            }
+                                            leftAlign: optionsMenu5.leftAlign
+                                            isRed: true
+                                            width: 100
+                                            colorAccent: theme.accent
+                                            colorBackground: theme.background
+                                            colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
+                                            iconSource: "resources/remove.svg"
                                         }
                                     }
-
-                                    delegate: ItemDelegate {
-                                        required property int index
-                                        required property var model
-
-                                        width: audioInputComboBox.width
-                                        padding: 10
-
-                                        background: Rectangle {
-                                            // Transparent base reveals the popup's elevated surface; hover
-                                            // brightens it ~3% via a theme-agnostic white overlay.
-                                            color: highlighted ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
-                                            radius: 8
-                                            anchors.fill: parent
-                                            anchors.margins: 2
+                                    StyledName {
+                                        id: firstNameText
+                                        Layout.topMargin: 3
+                                        firstName: {
+                                            var live = firstNameInput.inputText
+                                            if (live && live.length > 0)
+                                                return live
+                                            // Fall back to the saved name so a transient empty
+                                            // (IME quirk on focus) never flashes "Anonymous".
+                                            var saved = Settings.getTextSetting("firstName")
+                                            return (saved && saved.length > 0) ? saved : qsTr("Anonymous")
                                         }
-
-                                        contentItem: Text {
-                                            text: model.description
-                                            font.pixelSize: 13
-                                            font.family: geologicaFont.name
-                                            font.weight: Font.Light
-                                            color: theme.accent
-                                            elide: Text.ElideRight
-                                            verticalAlignment: Text.AlignVCenter
+                                        lastName: {
+                                            var live = lastNameInput.inputText
+                                            if (live && live.length > 0)
+                                                return live
+                                            return Settings.getTextSetting("lastName")
                                         }
+                                        styleCss: nameStyleField.styleCss
+                                        pixelSize: 14
+                                        fontFamily: geologicaFont.name
+                                        fontWeight: Font.Normal
+                                        fallbackColor: theme.accent
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        horizontalAlignment: Text.AlignHCenter
+                                        elide: Text.ElideRight
+                                    }
+                                    AvatarHint { font.weight: Font.Normal }
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: accountLayout.split ? accountLayout.width - Math.round(accountLayout.width * 0.32) - accountLayout.columnSpacing : accountLayout.width
+                                    Layout.minimumWidth: 0
+                                    spacing: 10
+                                    GridLayout {
+                                        Layout.fillWidth: true
+                                        columns: width >= 390 ? 2 : 1
+                                        columnSpacing: 12
+                                        rowSpacing: 10
+                                        TextSetting {
+                                            id: firstNameInput
+                                            textWeight: Font.Normal
+                                            Layout.preferredWidth: 1
+                                            Layout.topMargin: 0
+                                            accentColor: theme.accent
+                                            lowAccentColor: theme.lowAccent
+                                            lowestAccentColor: theme.lowestAccent
+                                            backgroundColor: theme.background
+                                            settingText: qsTr("First Name")
+                                            settingName: "firstName"
+                                        }
+                                        TextSetting {
+                                            id: lastNameInput
+                                            textWeight: Font.Normal
+                                            Layout.preferredWidth: 1
+                                            Layout.topMargin: 0
+                                            accentColor: theme.accent
+                                            lowAccentColor: theme.lowAccent
+                                            lowestAccentColor: theme.lowestAccent
+                                            backgroundColor: theme.background
+                                            settingText: qsTr("Last Name")
+                                            settingName: "lastName"
+                                        }
+                                    }
+                                    ManyTextSetting {
+                                        id: aboutMeInput
+                                        textWeight: Font.Normal
+                                        Layout.topMargin: 0
+                                        accentColor: theme.accent
+                                        lowAccentColor: theme.lowAccent
+                                        lowestAccentColor: theme.lowestAccent
+                                        backgroundColor: theme.background
+                                        settingText: qsTr("About Me")
+                                        settingName: "aboutMe"
                                     }
                                 }
                             }
-
-                            Rectangle {
-                                color: "transparent"
-                                Layout.preferredWidth: settingsPage.compactLayout ? 0 : 20
-                                Layout.maximumWidth: settingsPage.compactLayout ? 0 : 20
-                                Layout.minimumWidth: settingsPage.compactLayout ? 0 : 20
-                                Layout.fillHeight: true
+                            SettingsAction {
+                                id: infoPubKeyButton
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.preferredWidth: Math.min(accountLayout.width, 520)
+                                Layout.minimumWidth: 0
+                                Layout.topMargin: 6
+                                icon.source: "resources/fingerprint.svg"
+                                buttonColor: theme.accent
+                                backgroundColor: "transparent"
+                                hoverEnabled: true
+                                background: Rectangle {
+                                    radius: infoPubKeyButton.cornerRadius
+                                    color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b,
+                                                   infoPubKeyButton.down ? 0.19 : infoPubKeyButton.hovered ? 0.13 : 0)
+                                    Behavior on color { ColorAnimation { duration: 100 } }
+                                }
+                                readonly property string publicKey: Account.getPublicKey()
+                                readonly property string label: copiedTimer.running
+                                    ? qsTr("Public key copied to clipboard") : qsTr("Public key:\n").trim()
+                                text: label + (keyValue.visible ? "\n" + publicKey : "")
+                                topPadding: 0
+                                bottomPadding: 0
+                                font.pixelSize: Platform.isMobile ? 10 : 12
+                                font.family: geologicaFont.name
+                                font.weight: Font.Normal
+                                contentItem: Item {
+                                    RowLayout {
+                                        anchors.centerIn: parent
+                                        width: Math.min(implicitWidth, parent.width)
+                                        spacing: 10
+                                        ColorImage {
+                                            Layout.preferredWidth: 18
+                                            Layout.preferredHeight: 18
+                                            source: infoPubKeyButton.icon.source
+                                            accentColor: infoPubKeyButton.buttonColor
+                                        }
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            spacing: 0
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: infoPubKeyButton.label
+                                                horizontalAlignment: Text.AlignLeft
+                                                font: infoPubKeyButton.font
+                                                color: infoPubKeyButton.buttonColor
+                                                elide: Text.ElideRight
+                                            }
+                                            Text {
+                                                id: keyValue
+                                                Layout.fillWidth: true
+                                                visible: !copiedTimer.running && text.length > 0
+                                                text: infoPubKeyButton.publicKey
+                                                horizontalAlignment: Text.AlignLeft
+                                                font: infoPubKeyButton.font
+                                                color: infoPubKeyButton.buttonColor
+                                                elide: Text.ElideMiddle
+                                            }
+                                        }
+                                    }
+                                }
+                                Timer {
+                                    id: copiedTimer
+                                    interval: 1000
+                                }
+                                onClicked: {
+                                    ClipboardHelper.setText(publicKey)
+                                    copiedTimer.restart()
+                                }
                             }
                         }
-                        SettingsGroup {
-                            Layout.fillWidth: true
-                            accentColor: theme.accent
-                            textColor: theme.halfAccent
-                            groupText: qsTr("For advanced users")
+                        SettingsPanel {
+                            heading: qsTr("Unique name style")
+                            NameStyleField {
+                                id: nameStyleField
+                                textWeight: Font.Normal
+                                Layout.fillWidth: true
+                                Layout.topMargin: 0
+                                accentColor: theme.accent
+                                lowAccentColor: theme.lowAccent
+                                lowestAccentColor: theme.lowestAccent
+                                backgroundColor: theme.background
+                                previewFirstName: firstNameInput.inputText
+                                previewLastName: lastNameInput.inputText
+                            }
                         }
-                        TextSetting {
-                            id: serverAddressInput
-                            accentColor: theme.accent
-                            lowAccentColor: theme.lowAccent
-                            lowestAccentColor: theme.lowestAccent
-                            backgroundColor: theme.background
-                            settingText: qsTr("Server Address")
-                            settingName: "serverAddress"
+                        SettingsPanel {
+                            heading: qsTr("General Settings")
+                            // BoolSetting {
+                            //     accentColor: theme.accent
+                            //     settingText: qsTr("Start with system")
+                            //     settingName: "startWithSystem"
+                            // }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+                                LanguagesBox {
+                                    id: languageBox1
+
+                                    Layout.preferredHeight: 50
+                                    Layout.preferredWidth: 140
+                                    Layout.fillWidth: settingsPageRoot.width < 640
+
+                                    Layout.topMargin: 0
+
+                                    transparentBool: true
+
+                                    backgroundColor: theme.background
+                                    accentColor: theme.accent
+                                    menuTextColor: theme.text
+                                    lowestAccentColor: mainWindow.adjustContrast(theme.accent, 1.7)
+                                    surfaceColor: mainWindow.chatPanelSurface
+                                    borderColor: mainWindow.chatPanelBorderColor
+                                }
+
+                                Item {
+                                    id: themeChangerBox
+
+                                    Layout.preferredHeight: 50
+                                    Layout.preferredWidth: 140
+                                    Layout.fillWidth: settingsPageRoot.width < 640
+
+                                    Layout.topMargin: 0
+
+                                    Rectangle {
+                                        id: themeChangeButton
+                                        anchors.fill: parent
+
+                                        color: "transparent"
+
+                                        Row {
+                                            anchors.centerIn: parent
+                                            spacing: 15
+
+                                            ColorImage {
+                                                source: "resources/brush.svg"
+                                                width: 24
+                                                height: 24
+                                                accentColor: theme.accent
+                                            }
+
+                                            Text {
+                                                text: qsTr("Theme")
+                                                color: theme.accent
+                                                font.pixelSize: 14
+                                                font.family: geologicaFont.name
+                                                verticalAlignment: Text.AlignVCenter
+                                                anchors.verticalCenter: parent.verticalCenter
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                themesMenu.open()
+                                            }
+                                        }
+                                    }
+
+                                    Menu {
+                                        id: themesMenu
+                                        y: themeChangeButton.y + themeChangeButton.height
+                                        x: themeChangeButton.x + (themeChangeButton.width - themesMenu.width) / 2
+                                        topInset: 0
+                                        bottomInset: 0
+                                        padding: 0
+                                        property bool leftAlign: true
+                                        property bool isRed: false
+                                        background: Rectangle {
+                                            implicitWidth: 125
+                                            color: mainWindow.chatPanelSurface
+                                            border.color: mainWindow.chatPanelBorderColor
+                                            border.width: 1
+                                            radius: 14
+
+                                            PanelBorder {
+                                                edgeColor: mainWindow.chatPanelBorderColor
+                                            }
+                                        }
+                                        MyMenuItemWithColorIcon {
+                                            text: "Dark"
+                                            onTriggered: {
+                                                setTheme("dark")
+                                            }
+                                            leftAlign: themesMenu.leftAlign
+                                            isRed: false
+                                            width: 125
+                                            iconsource: "resources/brush.svg"
+                                            iconColor: telegraphTheme.accent
+                                            colorBackground: telegraphTheme.background
+                                            colorHighlighted: Qt.darker(telegraphTheme.background, 1.2)
+                                        }
+                                        MyMenuItemWithColorIcon {
+                                            text: "Violet"
+                                            onTriggered: {
+                                                setTheme("violet")
+                                            }
+                                            leftAlign: themesMenu.leftAlign
+                                            isRed: false
+                                            width: 125
+                                            iconsource: "resources/brush.svg"
+                                            iconColor: violetTheme.accent
+                                            colorBackground: violetTheme.background
+                                            colorHighlighted: Qt.darker(violetTheme.background, 1.2)
+                                        }
+                                        MyMenuItemWithColorIcon {
+                                            text: "OLED"
+                                            onTriggered: {
+                                                setTheme("highContrast")
+                                            }
+                                            leftAlign: themesMenu.leftAlign
+                                            isRed: false
+                                            width: 125
+                                            iconsource: "resources/brush.svg"
+                                            iconColor: highContrastTheme.accent
+                                            colorBackground: highContrastTheme.background
+                                            colorHighlighted: Qt.darker(highContrastTheme.background, 1.2)
+                                        }
+                                        MyMenuItemWithColorIcon {
+                                            text: "Amber"
+                                            onTriggered: {
+                                                setTheme("amber")
+                                            }
+                                            leftAlign: themesMenu.leftAlign
+                                            isRed: false
+                                            width: 125
+                                            iconsource: "resources/brush.svg"
+                                            iconColor: amberTheme.accent
+                                            colorBackground: amberTheme.background
+                                            colorHighlighted: Qt.darker(amberTheme.background, 1.2)
+                                        }
+                                        MyMenuItemWithColorIcon {
+                                            text: "Ocean"
+                                            onTriggered: {
+                                                setTheme("ocean")
+                                            }
+                                            leftAlign: themesMenu.leftAlign
+                                            isRed: false
+                                            width: 125
+                                            iconsource: "resources/brush.svg"
+                                            iconColor: oceanTheme.accent
+                                            colorBackground: oceanTheme.background
+                                            colorHighlighted: Qt.darker(oceanTheme.background, 1.2)
+                                        }
+                                        MyMenuItemWithColorIcon {
+                                            text: "Rose"
+                                            onTriggered: {
+                                                setTheme("rose")
+                                            }
+                                            leftAlign: themesMenu.leftAlign
+                                            isRed: false
+                                            width: 125
+                                            iconsource: "resources/brush.svg"
+                                            iconColor: roseTheme.accent
+                                            colorBackground: roseTheme.background
+                                            colorHighlighted: Qt.darker(roseTheme.background, 1.2)
+                                        }
+                                        MyMenuItemWithColorIcon {
+                                            text: "Terminal"
+                                            onTriggered: {
+                                                setTheme("terminal")
+                                            }
+                                            leftAlign: themesMenu.leftAlign
+                                            isRed: false
+                                            width: 125
+                                            iconsource: "resources/brush.svg"
+                                            iconColor: darkTheme.accent
+                                            colorBackground: darkTheme.background
+                                            colorHighlighted: Qt.lighter(darkTheme.background, 1.4)
+                                        }
+                                        MyMenuItemWithColorIcon {
+                                            text: "Night"
+                                            onTriggered: {
+                                                setTheme("night")
+                                            }
+                                            leftAlign: themesMenu.leftAlign
+                                            isRed: false
+                                            width: 125
+                                            iconsource: "resources/brush.svg"
+                                            iconColor: nightTheme.accent
+                                            colorBackground: nightTheme.background
+                                            colorHighlighted: Qt.darker(nightTheme.background, 1.2)
+                                        }
+                                        MyMenuItemWithColorIcon {
+                                            text: "Graphite"
+                                            onTriggered: {
+                                                setTheme("graphite")
+                                            }
+                                            leftAlign: themesMenu.leftAlign
+                                            isRed: false
+                                            width: 125
+                                            iconsource: "resources/brush.svg"
+                                            iconColor: graphiteTheme.accent
+                                            colorBackground: graphiteTheme.background
+                                            colorHighlighted: Qt.darker(graphiteTheme.background, 1.2)
+                                        }
+                                        MyMenuItemWithColorIcon {
+                                            text: "Indigo"
+                                            onTriggered: {
+                                                setTheme("indigo")
+                                            }
+                                            leftAlign: themesMenu.leftAlign
+                                            isRed: false
+                                            width: 125
+                                            iconsource: "resources/brush.svg"
+                                            iconColor: indigoTheme.accent
+                                            colorBackground: indigoTheme.background
+                                            colorHighlighted: Qt.darker(indigoTheme.background, 1.2)
+                                        }
+                                        MyMenuItemWithColorIcon {
+                                            text: "Coral"
+                                            onTriggered: {
+                                                setTheme("coral")
+                                            }
+                                            leftAlign: themesMenu.leftAlign
+                                            isRed: false
+                                            width: 125
+                                            iconsource: "resources/brush.svg"
+                                            iconColor: coralTheme.accent
+                                            colorBackground: coralTheme.background
+                                            colorHighlighted: Qt.darker(coralTheme.background, 1.2)
+                                        }
+                                        MyMenuItemWithColorIcon {
+                                            text: "Sage"
+                                            onTriggered: {
+                                                setTheme("sage")
+                                            }
+                                            leftAlign: themesMenu.leftAlign
+                                            isRed: false
+                                            width: 125
+                                            iconsource: "resources/brush.svg"
+                                            iconColor: sageTheme.accent
+                                            colorBackground: sageTheme.background
+                                            colorHighlighted: Qt.darker(sageTheme.background, 1.2)
+                                        }
+                                        MyMenuItemWithColorIcon {
+                                            text: "Copper"
+                                            onTriggered: {
+                                                setTheme("copper")
+                                            }
+                                            leftAlign: themesMenu.leftAlign
+                                            isRed: false
+                                            width: 125
+                                            iconsource: "resources/brush.svg"
+                                            iconColor: copperTheme.accent
+                                            colorBackground: copperTheme.background
+                                            colorHighlighted: Qt.darker(copperTheme.background, 1.2)
+                                        }
+                                        MyMenuItemWithColorIcon {
+                                            text: "Nord"
+                                            onTriggered: {
+                                                setTheme("nord")
+                                            }
+                                            leftAlign: themesMenu.leftAlign
+                                            isRed: false
+                                            width: 125
+                                            iconsource: "resources/brush.svg"
+                                            iconColor: nordTheme.accent
+                                            colorBackground: nordTheme.background
+                                            colorHighlighted: Qt.darker(nordTheme.background, 1.2)
+                                        }
+                                    }
+                                }
+
+
+                            }
                         }
-                        SettingsGroup {
+                        GridLayout {
                             Layout.fillWidth: true
-                            accentColor: theme.redAccent
-                            textColor: theme.redAccent
-                            groupText: qsTr("Security")
+                            columns: width >= 600 ? 2 : 1
+                            uniformCellWidths: true
+                            columnSpacing: 14
+                            rowSpacing: 14
+                            SettingsPanel {
+                                Layout.alignment: Qt.AlignTop
+                                heading: qsTr("Notifications")
+                                BoolSetting {
+                                    accentColor: theme.accent
+                                    settingText: qsTr("Enable Notifications")
+                                    settingName: "notificationsEnabled"
+                                }
+                                BoolSetting {
+                                    accentColor: theme.accent
+                                    settingText: qsTr("Enable sounds")
+                                    settingName: "soundsEnabled"
+                                }
+                                BoolSetting {
+                                    accentColor: theme.accent
+                                    settingText: qsTr("Enable sound from active chat")
+                                    settingName: "soundFromActiveChatEnabled"
+                                }
+                            }
+                            SettingsPanel {
+                                Layout.alignment: Qt.AlignTop
+                                heading: qsTr("Auto-download")
+                                BoolSetting {
+                                    accentColor: theme.accent
+                                    settingText: qsTr("Photos and videos")
+                                    settingName: "autoDownloadMedia"
+                                    defaultValue: true
+                                }
+                                BoolSetting {
+                                    accentColor: theme.accent
+                                    settingText: qsTr("Files")
+                                    settingName: "autoDownloadFiles"
+                                    defaultValue: false
+                                }
+                                BoolSetting {
+                                    accentColor: theme.accent
+                                    settingText: qsTr("Voice messages")
+                                    settingName: "autoDownloadVoice"
+                                    defaultValue: true
+                                }
+                            }
+                            SettingsPanel {
+                                Layout.alignment: Qt.AlignTop
+                                heading: qsTr("Calls")
+                                BoolSetting {
+                                    accentColor: theme.accent
+                                    settingText: qsTr("Enable sounds")
+                                    settingName: "callSoundsEnabled"
+                                    defaultValue: true
+                                }
+                                BoolSetting {
+                                    visible: AndroidSystemUi.available
+                                    accentColor: theme.accent
+                                    settingText: qsTr("Enable vibration")
+                                    settingName: "callVibrationEnabled"
+                                    defaultValue: true
+                                }
+                            }
+                            SettingsPanel {
+                                Layout.alignment: Qt.AlignTop
+                                heading: qsTr("Media")
+                                BoolSetting {
+                                    accentColor: theme.accent
+                                    settingText: qsTr("Live media-preview")
+                                    settingName: "liveMediaPreview"
+                                    defaultValue: true
+                                }
+                            }
                         }
-                        RightBarButton {
-                            id: hackedButton
-                            Layout.alignment: Qt.AlignTop
-                            Layout.fillWidth: true
-                            icon.source: "resources/hacker.svg"
-                            buttonColor: theme.redAccent
-                            backgroundColor: theme.background
-                            text: qsTr("I've been hacked")
-                            font.pixelSize: Platform.isMobile ? 12 : 14
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                            onClicked: stack.push(hackedPage)
+                        SettingsPanel {
+                            heading: qsTr("Audio")
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 44
+                                Layout.topMargin: 0
+
+                                Text {
+                                    text: qsTr("Microphone")
+                                    font.pixelSize: 14
+                                    color: theme.accent
+                                    Layout.alignment: Qt.AlignLeft
+                                    font.family: geologicaFont.name
+                                    font.weight: Font.Normal
+                                    rightPadding: 10
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 34
+                                    color: "transparent"
+
+                                    ComboBox {
+                                        id: audioInputComboBox
+                                        anchors.fill: parent
+                                        model: audioDeviceManager.inputDevices
+                                        textRole: "description"
+                                        currentIndex: audioDeviceManager.selectedInputIndex
+
+                                        onActivated: function(index) {
+                                            audioDeviceManager.setSelectedInputIndex(index)
+                                        }
+
+                                        leftPadding: 0
+                                        rightPadding: 0
+                                        contentItem: Text {
+                                            leftPadding: audioFieldSurface.textInset
+                                            rightPadding: 16 + audioInputComboBox.indicator.width + audioInputComboBox.spacing
+                                            text: audioInputComboBox.displayText
+                                            font.pixelSize: 13
+                                            font.family: geologicaFont.name
+                                            font.weight: Font.Normal
+                                            color: theme.accent
+                                            verticalAlignment: Text.AlignVCenter
+                                            elide: Text.ElideRight
+                                        }
+
+                                        indicator: ColorImage {
+                                            x: audioInputComboBox.width - width - 10
+                                            y: (audioInputComboBox.height - height) / 2
+                                            width: 14
+                                            height: 14
+                                            source: "resources/arrow_left.svg"
+                                            rotation: -90
+                                            accentColor: theme.accent
+                                        }
+
+                                        background: GlassFieldSurface {
+                                            id: audioFieldSurface
+                                            baseColor: theme.background
+                                            edgeColor: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.10)
+                                        }
+
+                                        popup: Popup {
+                                            y: audioInputComboBox.height
+                                            width: audioInputComboBox.width
+                                            padding: 0
+                                            background: Rectangle {
+                                                color: mainWindow.chatPanelSurface
+                                                border.color: mainWindow.chatPanelBorderColor
+                                                border.width: 1
+                                                radius: 14
+
+                                                PanelBorder {
+                                                    edgeColor: mainWindow.chatPanelBorderColor
+                                                }
+                                            }
+
+                                            contentItem: ListView {
+                                                clip: true
+                                                implicitHeight: contentHeight
+                                                model: audioInputComboBox.popup.visible ? audioInputComboBox.delegateModel : null
+                                                currentIndex: audioInputComboBox.highlightedIndex
+                                            }
+                                        }
+
+                                        delegate: ItemDelegate {
+                                            required property int index
+                                            required property var model
+
+                                            width: audioInputComboBox.width
+                                            padding: 10
+
+                                            background: Rectangle {
+                                                // Transparent base reveals the popup's elevated surface; hover
+                                                // brightens it ~3% via a theme-agnostic white overlay.
+                                                color: highlighted ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
+                                                radius: 8
+                                                anchors.fill: parent
+                                                anchors.margins: 2
+                                            }
+
+                                            contentItem: Text {
+                                                text: model.description
+                                                font.pixelSize: 13
+                                                font.family: geologicaFont.name
+                                                font.weight: Font.Normal
+                                                color: theme.accent
+                                                elide: Text.ElideRight
+                                                verticalAlignment: Text.AlignVCenter
+                                            }
+                                        }
+                                    }
+                                }
+
+                            }
                         }
-                        RightBarButton {
-                            id: resetAccountButton
-                            Layout.alignment: Qt.AlignTop
-                            Layout.fillWidth: true
-                            icon.source: "resources/remove.svg"
-                            buttonColor: theme.redAccent
-                            backgroundColor: theme.background
-                            text: qsTr("Reset app & delete account")
-                            font.pixelSize: Platform.isMobile ? 12 : 14
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                            onClicked: stack.push(resetPage)
+                        SettingsPanel {
+                            heading: qsTr("For advanced users")
+                            TextSetting {
+                                id: serverAddressInput
+                                textWeight: Font.Normal
+                                Layout.topMargin: 0
+                                accentColor: theme.accent
+                                lowAccentColor: theme.lowAccent
+                                lowestAccentColor: theme.lowestAccent
+                                backgroundColor: theme.background
+                                settingText: qsTr("Server Address")
+                                settingName: "serverAddress"
+                                placeholderText: "example.org:443"
+                            }
+                            TextSetting {
+                                id: updatesRepositoryInput
+                                textWeight: Font.Normal
+                                Layout.topMargin: 0
+                                accentColor: theme.accent
+                                lowAccentColor: theme.lowAccent
+                                lowestAccentColor: theme.lowestAccent
+                                backgroundColor: theme.background
+                                settingText: qsTr("Repository")
+                                settingName: "updatesRepository"
+                                placeholderText: "owner/repository"
+                            }
+                        }
+                        SettingsPanel {
+                            heading: qsTr("Danger Zone")
+                            headingColor: theme.redAccent
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+                                DangerAction {
+                                    icon.source: "resources/hacker.svg"
+                                    text: qsTr("I've been hacked")
+                                    onClicked: stack.push(hackedPage)
+                                }
+                                DangerAction {
+                                    icon.source: "resources/remove.svg"
+                                    text: qsTr("Reset app & delete account")
+                                    onClicked: stack.push(resetPage)
+                                }
+                            }
                         }
                         Rectangle {
                             Layout.fillWidth: true
@@ -9116,7 +9244,7 @@ Window {
                                     color: theme.halfAccent
                                     font.pixelSize: 13
                                     font.family: geologicaFont.name
-                                    font.weight: Font.Light
+                                    font.weight: Font.Normal
                                     wrapMode: Text.WordWrap
                                     lineHeight: 1.2
                                 }
@@ -9131,7 +9259,7 @@ Window {
                             color: theme.redAccent
                             font.pixelSize: 12
                             font.family: geologicaFont.name
-                            font.weight: Font.Light
+                            font.weight: Font.Normal
                             wrapMode: Text.WordWrap
                         }
 
@@ -9162,7 +9290,7 @@ Window {
                                     color: theme.accent
                                     font.pixelSize: 13
                                     font.family: geologicaFont.name
-                                    font.weight: Font.Light
+                                    font.weight: Font.Normal
                                 }
                                 MouseArea {
                                     id: cancelHover
@@ -9192,7 +9320,7 @@ Window {
                                     color: theme.redAccent
                                     font.pixelSize: 13
                                     font.family: geologicaFont.name
-                                    font.weight: Font.Light
+                                    font.weight: Font.Normal
                                 }
                                 MouseArea {
                                     id: discardHover
@@ -10128,165 +10256,65 @@ Window {
             heading: qsTr("set up your profile")
             detail: qsTr("You can change this anytime in Settings")
             fields: [
-                Item {
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: Platform.isMobile ? 90 : 70
-                    Layout.preferredHeight: Platform.isMobile ? 90 : 70
-
-                    Rectangle {
-                        id: profileSetupAvatarCircle
-                        anchors.fill: parent
-                        radius: width / 2
-                        color: theme.minimumAccent
-                        layer.enabled: true
-
-                        Text {
-                            id: profileSetupAvatarLetter
-                            anchors.centerIn: parent
-                            text: setupFirstNameField.inputText.length > 0
-                                  ? setupFirstNameField.inputText[0].toUpperCase()
-                                  : "?"
-                            font.pixelSize: Platform.isMobile ? 40 : 30
-                            font.family: geologicaFont.name
-                            color: theme.accent
-                            visible: !Account.hasAvatar("0")
+                SettingsPanel {
+                    ProfileAvatar {
+                        initial: setupFirstNameField.inputText.charAt(0).toUpperCase() || "?"
+                    }
+                    AvatarHint {}
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: width >= 390 ? 2 : 1
+                        columnSpacing: 12
+                        rowSpacing: 10
+                        TextSetting {
+                            id: setupFirstNameField
+                            Layout.preferredWidth: 1
+                            Layout.fillWidth: true
+                            Layout.topMargin: 0
+                            accentColor: theme.accent
+                            lowAccentColor: theme.lowAccent
+                            lowestAccentColor: theme.lowestAccent
+                            backgroundColor: theme.background
+                            settingText: qsTr("First Name")
+                            settingName: "firstName"
                         }
-
-                        Image {
-                            id: profileSetupAvatarImg
-                            anchors.fill: parent
-                            visible: false
-                            source: "image://avatars/0"
-                            mipmap: true
-                            fillMode: Image.PreserveAspectCrop
-                            smooth: true
-                            antialiasing: true
-                            layer.enabled: true
-                            layer.smooth: true
-                        }
-
-                        Rectangle {
-                            id: profileSetupAvatarMask
-                            anchors.fill: parent
-                            radius: parent.radius
-                            visible: false
-                            layer.enabled: true
-                            layer.smooth: true
-                        }
-
-                        MultiEffect {
-                            id: profileSetupAvatarEffect
-                            anchors.fill: parent
-                            source: profileSetupAvatarImg
-                            maskEnabled: true
-                            maskSource: profileSetupAvatarMask
-                            visible: Account.hasAvatar("0")
-                            smooth: true
-                            antialiasing: true
-                            maskSpreadAtMin: 1.0
-                            maskThresholdMin: 0.6
-                        }
-
-                        Connections {
-                            target: Account
-                            function onAvatarChanged() {
-                                profileSetupAvatarImg.source = "image://avatars/0?t=" + Date.now()
-                                profileSetupAvatarEffect.visible = Account.hasAvatar("0")
-                                profileSetupAvatarLetter.visible = !Account.hasAvatar("0")
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: Account.selectAndSaveAvatar()
+                        TextSetting {
+                            id: setupLastNameField
+                            Layout.preferredWidth: 1
+                            Layout.topMargin: 0
+                            Layout.fillWidth: true
+                            accentColor: theme.accent
+                            lowAccentColor: theme.lowAccent
+                            lowestAccentColor: theme.lowestAccent
+                            backgroundColor: theme.background
+                            settingText: qsTr("Last Name")
+                            settingName: "lastName"
                         }
                     }
-
-                    Rectangle {
-                        width: Platform.isMobile ? 28 : 22
-                        height: Platform.isMobile ? 28 : 22
-                        radius: width / 2
-                        color: theme.accent
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-
-                        ColorImage {
-                            anchors.centerIn: parent
-                            width: Platform.isMobile ? 14 : 11
-                            height: Platform.isMobile ? 14 : 11
-                            source: "resources/photo.svg"
-                            accentColor: theme.background
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: Account.selectAndSaveAvatar()
-                        }
+                    ManyTextSetting {
+                        id: setupAboutMeField
+                        Layout.topMargin: 0
+                        Layout.fillWidth: true
+                        accentColor: theme.accent
+                        lowAccentColor: theme.lowAccent
+                        lowestAccentColor: theme.lowestAccent
+                        backgroundColor: theme.background
+                        settingText: qsTr("About Me")
+                        settingName: "aboutMe"
                     }
                 },
-                Text {
-                    text: qsTr("tap to set avatar")
-                    font.pixelSize: 11
-                    font.family: geologicaFont.name
-                    font.weight: Font.Light
-                    color: theme.halfAccent
-                    Layout.alignment: Qt.AlignHCenter
-                    topPadding: Platform.isMobile ? 8 : 4
-                },
-                TextSetting {
-                    id: setupFirstNameField
-                    Layout.fillWidth: true
-                    Layout.topMargin: Platform.isMobile ? 18 : 10
-                    accentColor: theme.accent
-                    lowAccentColor: theme.lowAccent
-                    lowestAccentColor: theme.lowestAccent
-                    backgroundColor: theme.background
-                    settingText: qsTr("First Name")
-                    settingName: "firstName"
-                },
-                TextSetting {
-                    id: setupLastNameField
-                    Layout.fillWidth: true
-                    accentColor: theme.accent
-                    lowAccentColor: theme.lowAccent
-                    lowestAccentColor: theme.lowestAccent
-                    backgroundColor: theme.background
-                    settingText: qsTr("Last Name")
-                    settingName: "lastName"
-                },
-                ManyTextSetting {
-                    id: setupAboutMeField
-                    Layout.fillWidth: true
-                    accentColor: theme.accent
-                    lowAccentColor: theme.lowAccent
-                    lowestAccentColor: theme.lowestAccent
-                    backgroundColor: theme.background
-                    settingText: qsTr("About Me")
-                    settingName: "aboutMe"
-                },
-                SettingsGroup {
-                    accentColor: theme.accent
-                    textColor: theme.halfAccent
-                    groupText: qsTr("Unique name style")
-                    Layout.fillWidth: true
-                },
-                NameStyleField {
-                    id: setupNameStyleField
-                    Layout.fillWidth: true
-                    Layout.topMargin: 8
-                    accentColor: theme.accent
-                    lowAccentColor: theme.lowAccent
-                    lowestAccentColor: theme.lowestAccent
-                    backgroundColor: theme.background
-                    previewFirstName: setupFirstNameField.inputText
-                    previewLastName: setupLastNameField.inputText
-                },
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: Platform.isMobile ? 32 : 14
-                    color: "transparent"
+                SettingsPanel {
+                    heading: qsTr("Unique name style")
+                    NameStyleField {
+                        id: setupNameStyleField
+                        Layout.fillWidth: true
+                        accentColor: theme.accent
+                        lowAccentColor: theme.lowAccent
+                        lowestAccentColor: theme.lowestAccent
+                        backgroundColor: theme.background
+                        previewFirstName: setupFirstNameField.inputText
+                        previewLastName: setupLastNameField.inputText
+                    }
                 },
                 EntryButton {
                     text: qsTr("get started")
@@ -10576,23 +10604,20 @@ Window {
                         font.family: geologicaFont.name
                         font.weight: Font.Light
                     }
-                    Rectangle {
+                    GlassFieldSurface {
                         id: inputContainer
                         width: parent.width * 0.9
                         height: 36
                         anchors.top: contactCodeLabel.bottom
                         anchors.topMargin: 6
                         anchors.left: parent.left
-                        radius: Math.min(height / 2, 22)
-                        color: Qt.tint(theme.background, Qt.rgba(1, 1, 1, 0.01))
-                        PanelBorder {
-                            edgeColor: mainWindow.chatPanelBorderColor
-                        }
+                        baseColor: theme.background
+                        edgeColor: mainWindow.chatPanelBorderColor
                         TextField {
                             id: inputContactCode
                             anchors.fill: parent
                             text: ""
-                            leftPadding: 12
+                            leftPadding: inputContainer.textInset
                             rightPadding: 12
                             selectedTextColor: theme.background
                             topPadding: 5
@@ -11019,19 +11044,18 @@ Window {
                     // verify what they are handing out. Selectable for copying on
                     // desktop; tap-to-copy on mobile (for sending to camera-less
                     // desktop users).
-                    Rectangle {
+                    GlassFieldSurface {
                         Layout.alignment: Qt.AlignHCenter
                         Layout.preferredWidth: qrRoot.qrTextWidth
                         Layout.preferredHeight: qrPayloadText.implicitHeight + 16
-                        radius: Math.min(height / 2, 22)
-                        color: Qt.tint(theme.background, Qt.rgba(1, 1, 1, 0.01))
-                        PanelBorder {
-                            edgeColor: mainWindow.chatPanelBorderColor
-                        }
+                        baseColor: theme.background
+                        edgeColor: mainWindow.chatPanelBorderColor
                         TextEdit {
                             id: qrPayloadText
                             anchors.fill: parent
                             anchors.margins: 8
+                            anchors.leftMargin: parent.textInset
+                            anchors.rightMargin: parent.textInset
                             text: qrRoot.qrPayload
                             readOnly: true
                             // Click-to-copy (below) covers the whole field on every
