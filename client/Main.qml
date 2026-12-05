@@ -550,6 +550,13 @@ Window {
         id: telegraphTheme
     }
 
+    GlassPreferences { id: glassPreferences }
+
+    WallpaperPreferences {
+        id: wallpaperPreferences
+        ink: mainWindow.theme ? mainWindow.theme.accent : "white"
+    }
+
     ThemeCatalog {
         id: themeCatalog
     }
@@ -564,8 +571,16 @@ Window {
     // PanelBorder.qml) — the faint accent tint (aroundZeroAccent) so the rim
     // picks up the theme colour instead of a neutral white overlay.
     readonly property color chatPanelBorderColor: theme ? theme.aroundZeroAccent : "transparent"
-    readonly property color messageBubbleFill: theme ? theme.aroundZeroAccent : "transparent"
-    readonly property color messageBubbleRim: theme ? mixColors(compositeOver(messageBubbleFill, theme.background), Qt.rgba(1, 1, 1, 1), 0.01) : "transparent"
+    readonly property color glassBorderColor: {
+        const color = chatPanelBorderColor
+        const value = glassPreferences.borderOpacity
+        if (!glassPreferences.active || value === 50)
+            return color
+        const alpha = value < 50 ? color.a * value / 50 : color.a + (1 - color.a) * (value - 50) / 50
+        return Qt.alpha(color, alpha)
+    }
+    readonly property color messageBubbleFill: theme ? compositeOver(theme.aroundZeroAccent, theme.background) : "transparent"
+    readonly property color messageBubbleRim: theme ? mixColors(messageBubbleFill, Qt.rgba(1, 1, 1, 1), 0.01) : "transparent"
     property bool exitBackPending: false
     property bool backGestureHandled: false
     property bool liveMediaPreviewEnabled: Settings.getBoolSetting("liveMediaPreview", true)
@@ -1704,6 +1719,14 @@ Window {
         // so it stays put across Chats · Settings · Add contact · My QR instead of
         // being covered when those pages get pushed. The active tab tracks the
         // current stack page; taps route through mainWindow.openChatsTab().
+        WallpaperGlass {
+            anchors.fill: bottomNavBar
+            visible: bottomNavBar.visible && glassPreferences.active
+            preferences: glassPreferences
+            backdropItem: stack
+            cornerRadius: bottomNavBar.radius
+            backdrop: theme.background
+        }
         Rectangle {
             id: bottomNavBar
             readonly property string activeKey: {
@@ -1735,10 +1758,10 @@ Window {
             anchors.bottomMargin: 18 - (stack.anchors.bottomMargin - mainWindow.safeBottomInset)
             height: 58
             radius: height / 2
-            color: mainWindow.chatPanelSurface
+            color: glassPreferences.active ? "transparent" : mainWindow.chatPanelSurface
 
             PanelBorder {
-                edgeColor: mainWindow.chatPanelBorderColor
+                edgeColor: mainWindow.glassBorderColor
             }
 
             RowLayout {
@@ -2636,7 +2659,7 @@ Window {
     component ChatRowBackground: Rectangle {
         property bool selected: false
         radius: 6
-        color: mainWindow.messageBubbleFill
+        color: theme.aroundZeroAccent
         opacity: selected ? 1 : 0.75
         PanelBorder {
             edgeColor: mainWindow.messageBubbleRim
@@ -2858,6 +2881,86 @@ Window {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
             onClicked: Account.selectAndSaveAvatar()
+        }
+    }
+
+    component GlassPreview: Item {
+        id: preview
+        readonly property bool floating: !glassPreferences.docked
+        clip: true
+
+        Rectangle {
+            id: conversation
+            anchors.fill: parent
+            color: theme.background
+            ChatWallpaper {
+                anchors.fill: parent
+                preferences: wallpaperPreferences
+            }
+            Repeater {
+                model: [qsTr("Hello!"), qsTr("Good to see you!")]
+                delegate: Rectangle {
+                    required property int index
+                    required property string modelData
+                    x: index === 0 ? 14 : parent.width - width - 14
+                    y: index === 0 ? 18 : 74
+                    width: bubbleText.implicitWidth + 26
+                    height: 36
+                    radius: 14
+                    color: mainWindow.messageBubbleFill
+                    PanelBorder { edgeColor: mainWindow.messageBubbleRim }
+                    Text {
+                        id: bubbleText
+                        anchors.centerIn: parent
+                        text: modelData
+                        color: theme.text
+                        font.family: geologicaFont.name
+                        font.pixelSize: 14
+                    }
+                }
+            }
+        }
+        WallpaperGlass {
+            anchors.fill: composer
+            visible: glassPreferences.active
+            preferences: glassPreferences
+            backdropItem: conversation
+            cornerRadius: composer.radius
+            backdrop: theme.background
+        }
+        GlassFieldSurface {
+            id: composer
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: preview.floating ? 8 : 0
+            height: preview.floating ? 56 : 48
+            radius: preview.floating ? height / 2 : 0
+            baseColor: preview.floating ? mainWindow.chatPanelSurface : theme.background
+            color: glassPreferences.active ? "transparent" : baseColor
+            edgeColor: preview.floating ? mainWindow.glassBorderColor : "transparent"
+            Rectangle {
+                visible: !preview.floating
+                width: parent.width
+                height: 1
+                color: mainWindow.glassBorderColor
+            }
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
+                spacing: 12
+                ColorImage { source: "resources/attach.svg"; accentColor: theme.accent }
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("Type a message...")
+                    font.family: geologicaFont.name
+                    font.pixelSize: 14
+                    color: theme.halfAccent
+                    elide: Text.ElideRight
+                }
+                ColorImage { source: "resources/send.svg"; accentColor: theme.accent }
+            }
         }
     }
 
@@ -3254,7 +3357,11 @@ Window {
                 homeServerConnected = homeServerPhase >= 3
             }
 
-            Component.onCompleted: refreshHomeServerStatus()
+            Component.onCompleted: {
+                wallpaperPreferences.restore()
+                glassPreferences.restore()
+                refreshHomeServerStatus()
+            }
 
             Connections {
                 target: Settings
@@ -4127,6 +4234,8 @@ Window {
                     }
                     Item { // mainChatContainer
                         id: mainChatContainer
+                        readonly property bool floatingPanels: mainPagePage.isMobileLayout || !glassPreferences.docked
+                        readonly property int desktopContentInset: mainPagePage.isMobileLayout ? 0 : 10
                         property bool pendingScrollToBottom: false
                         property bool autoFollowBottom: false
                         property int scrollToBottomAttemptsRemaining: 0
@@ -4220,29 +4329,21 @@ Window {
                         Layout.preferredWidth: mainPagePage.isMobileLayout ? parent.width : parent.width * 0.5
                         Layout.fillHeight: true
                         Layout.fillWidth: true
-                        Layout.margins: mainPagePage.isMobileLayout ? 0 : 10
-                        Layout.bottomMargin: 0
-                        Layout.topMargin: 0
                         Layout.alignment: Qt.AlignRight
 
-                        // Solid backdrop behind the floating panels (mobile only).
-                        // Declared first so it paints behind everything; fills the
-                        // margins around the header/composer pills with the normal
-                        // chat background so they float on theme.background.
-                        Rectangle {
-                            id: chatBackdrop
-                            anchors.fill: parent
-                            visible: mainPagePage.isMobileLayout
-                            color: theme.background
+                        WallpaperGlass {
+                            anchors.fill: chatHeaderRect
+                            visible: glassPreferences.active
+                            preferences: glassPreferences
+                            backdropItem: messagesContainer
+                            cornerRadius: chatHeaderRect.radius
+                            backdrop: theme.background
                         }
-
                         Rectangle {
                             id: chatHeaderRect
-                            // On mobile the header becomes a rounded pill that floats
-                            // with a margin on every side; on desktop it stays flush.
-                            readonly property bool floating: mainPagePage.isMobileLayout
+                            readonly property bool floating: mainChatContainer.floatingPanels
                             readonly property int actionWidth: floating ? 38 : height
-                            color: floating ? mainWindow.chatPanelSurface : theme.background
+                            color: glassPreferences.active ? "transparent" : (floating ? mainWindow.chatPanelSurface : theme.background)
                             radius: floating ? height / 2 : 0
                             anchors.top: parent.top
                             anchors.left: parent.left
@@ -4253,12 +4354,13 @@ Window {
                             height: 56
 
                             PanelBorder {
-                                visible: mainPagePage.isMobileLayout ? true : false
-                                edgeColor: mainWindow.chatPanelBorderColor
+                                visible: chatHeaderRect.floating
+                                edgeColor: mainWindow.glassBorderColor
                             }
 
                             ChatPaneDivider {
                                 visible: !chatHeaderRect.floating
+                                color: glassPreferences.active ? mainWindow.glassBorderColor : Qt.alpha(theme.text, 0.04)
                                 width: parent.width
                                 height: 1
                                 anchors.bottom: parent.bottom
@@ -4269,7 +4371,7 @@ Window {
                                 width: mainPagePage.isMobileLayout ? 40 : 34
                                 height: mainPagePage.isMobileLayout ? 40 : 34
                                 anchors.left: parent.left
-                                anchors.leftMargin: mainPagePage.isMobileLayout ? 50 : 10
+                                anchors.leftMargin: mainPagePage.isMobileLayout ? 50 : 10 + mainChatContainer.desktopContentInset
                                 anchors.verticalCenter: parent.verticalCenter
                                 showGradient: headerAvatarLetter.visible
                                 color: theme.minimumAccent
@@ -4363,8 +4465,8 @@ Window {
                             }
                             ColumnLayout {
                                 anchors.fill: parent
-                                anchors.leftMargin: mainPagePage.isMobileLayout ? 102 : 60
-                                anchors.rightMargin: mainPagePage.isMobileLayout ? 126 : 10
+                                anchors.leftMargin: mainPagePage.isMobileLayout ? 102 : 60 + mainChatContainer.desktopContentInset
+                                anchors.rightMargin: mainPagePage.isMobileLayout ? 126 : parent.width - timerButton.x
                                 anchors.topMargin: 8
                                 anchors.bottomMargin: 10
                                 anchors.left: parent.left
@@ -4743,7 +4845,7 @@ Window {
                                 height: parent.height
                                 width: chatHeaderRect.actionWidth
                                 anchors.right: Platform.isMobile ? chatMenuButton.left : parent.right
-                                anchors.rightMargin: 0
+                                anchors.rightMargin: mainChatContainer.desktopContentInset
                                 anchors.leftMargin: 0
                                 anchors.verticalCenter: parent.verticalCenter
                                 icon.source: "resources/call.svg"
@@ -4867,14 +4969,16 @@ Window {
                                 }
                             }
                         }
-                        Rectangle { // messagesContainer
+                        Item { // messagesContainer
                             id: messagesContainer
-                            anchors.top: chatHeaderRect.bottom
-                            anchors.bottom: topBorder.top
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            color: theme.background
+                            // The floating controls sample this layer, which excludes the controls themselves.
+                            z: -1
+                            anchors.fill: parent
                             clip: true
+                            ChatWallpaper {
+                                anchors.fill: parent
+                                preferences: wallpaperPreferences
+                            }
                             Menu {
                                 id: sharedMessageMenu
                                 y: parent.height
@@ -4952,9 +5056,14 @@ Window {
                             ListView { // messagesList
                                 id: messagesList
                                 anchors.fill: parent
-                                anchors.topMargin: 10
-                                anchors.leftMargin: mainPagePage.isMobileLayout ? 12 : 0
-                                anchors.rightMargin: mainPagePage.isMobileLayout ? 12 : 0
+                                // Keep the resting endpoints clear of controls, but draw the
+                                // neighboring rows through the glass as the conversation scrolls.
+                                anchors.topMargin: chatHeaderRect.y + chatHeaderRect.height + 10
+                                anchors.bottomMargin: messagesContainer.height - (revokedNotice.visible ? revokedNotice.y : composeExtras.y)
+                                displayMarginBeginning: anchors.topMargin
+                                displayMarginEnd: anchors.bottomMargin
+                                anchors.leftMargin: mainPagePage.isMobileLayout ? 12 : mainChatContainer.desktopContentInset
+                                anchors.rightMargin: mainPagePage.isMobileLayout ? 12 : mainChatContainer.desktopContentInset
                                 spacing: 0
                                 model: messageModel
                                 reuseItems: false
@@ -5262,10 +5371,10 @@ Window {
                                             (isAlbum ? preferredAlbumWidth : (isAudio ? preferredAudioWidth : ((isImage || isVideo) ? preferredMediaWidth : (isFile ? preferredFileWidth : Math.max(80, Math.min(fullTextWidth, maxPossibleWidth)))))))))
                                         height: (isDate || isInfo) ? (dateText.implicitHeight + 12) : (contentColumn.height + 16)
                                         radius: 14
-                                        color: (isDate || isInfo || mediaMessage) ? "transparent" : mainWindow.messageBubbleFill
+                                        color: (isDate || isInfo) ? "transparent" : (mediaMessage ? theme.background : mainWindow.messageBubbleFill)
                                         // Rim tracing the full rounded silhouette (see PanelBorder.qml),
                                         // only on real filled bubbles — date/info separators and the
-                                        // transparent single-media message (square-cropped image) get none.
+                                        // single-media message (square-cropped image) get none.
                                         PanelBorder {
                                             visible: !(isDate || isInfo || bubble.mediaMessage)
                                             cornerRadius: bubble.radius
@@ -6522,11 +6631,11 @@ Window {
                         // when nothing is active, so the input sits flush as before.
                         Column {
                             id: composeExtras
-                            readonly property bool floating: mainPagePage.isMobileLayout
+                            readonly property bool floating: mainChatContainer.floatingPanels
                             anchors.left: parent.left
                             anchors.right: parent.right
-                            anchors.leftMargin: floating ? 8 : 5
-                            anchors.rightMargin: floating ? 8 : 5
+                            anchors.leftMargin: floating ? 8 : 5 + mainChatContainer.desktopContentInset
+                            anchors.rightMargin: floating ? 8 : 5 + mainChatContainer.desktopContentInset
                             anchors.bottom: chatInputBar.top
                             // Lift off the input pill so the strips read as separate
                             // floating cards instead of fusing with the composer.
@@ -6725,33 +6834,39 @@ Window {
                         }
 
                         Rectangle {
-                            id: topBorder
                             anchors.left: parent.left
                             anchors.right: parent.right
                             anchors.bottom: composeExtras.top
-                            // Hidden on mobile: the floating composer pill provides
-                            // its own separation, a full-width rule would cut across it.
-                            visible: !mainPagePage.isMobileLayout
+                            visible: !mainChatContainer.floatingPanels && chatInputBar.visible
                             height: visible ? 1 : 0
-                            color: theme.aroundZeroAccent
+                            color: mainWindow.glassBorderColor
                         }
 
-                        // Rounded raised surface behind the composer (mobile only).
+                        // The composer samples the conversation behind the input controls.
                         // Declared before chatInputBar so it paints behind the row;
                         // padded out past the row so the buttons sit inside the pill.
+                        WallpaperGlass {
+                            anchors.fill: inputBarBg
+                            visible: inputBarBg.visible && glassPreferences.active
+                            preferences: glassPreferences
+                            backdropItem: messagesContainer
+                            cornerRadius: inputBarBg.radius
+                            backdrop: theme.background
+                        }
                         GlassFieldSurface {
                             id: inputBarBg
-                            visible: mainPagePage.isMobileLayout
-                            radius: (view.Layout.minimumHeight - anchors.topMargin - anchors.bottomMargin) / 2
+                            color: glassPreferences.active ? "transparent" : baseColor
+                            visible: chatInputBar.visible
+                            radius: mainChatContainer.floatingPanels ? (view.Layout.minimumHeight - anchors.topMargin - anchors.bottomMargin) / 2 : 0
                             anchors.fill: chatInputBar
-                            anchors.topMargin: -4
-                            anchors.bottomMargin: -4
-                            anchors.leftMargin: -6
+                            anchors.topMargin: mainChatContainer.floatingPanels ? -4 : 0
+                            anchors.bottomMargin: mainChatContainer.floatingPanels ? -4 : 0
+                            anchors.leftMargin: mainChatContainer.floatingPanels ? -6 : -chatInputBar.anchors.leftMargin
                             // No right overhang: the pill ends at the composer's right
                             // edge so the accent send circle lands flush in the corner.
-                            anchors.rightMargin: 0
-                            baseColor: mainWindow.chatPanelSurface
-                            edgeColor: mainWindow.chatPanelBorderColor
+                            anchors.rightMargin: mainChatContainer.floatingPanels ? 0 : -chatInputBar.anchors.rightMargin
+                            baseColor: mainChatContainer.floatingPanels ? mainWindow.chatPanelSurface : theme.background
+                            edgeColor: mainChatContainer.floatingPanels ? mainWindow.glassBorderColor : "transparent"
                         }
                         RowLayout {
                             id: chatInputBar
@@ -6871,7 +6986,7 @@ Window {
                             // gesture/nav area instead of hugging the screen edge —
                             // and a slightly larger gap so it doesn't stick to the
                             // keyboard when it's open (16 base + 6 to offset the pill).
-                            anchors.bottomMargin: mainPagePage.isMobileLayout ? (keyboardVisible ? 30 : 22) : 0
+                            anchors.bottomMargin: mainPagePage.isMobileLayout ? (keyboardVisible ? 30 : 22) : (mainChatContainer.floatingPanels ? 12 : 0)
                             Behavior on anchors.bottomMargin { NumberAnimation { duration: 120 } }
                             anchors.left: parent.left
                             anchors.right: parent.right
@@ -6879,8 +6994,8 @@ Window {
                             // Left: 14 − 6px inputBarBg overhang ≈ 8px gap (matches the
                             // header). Right: 8 with no overhang, so the pill edge — and the
                             // accent send circle nested in its right cap — sits flush at 8px.
-                            anchors.leftMargin: mainPagePage.isMobileLayout ? 14 : 0
-                            anchors.rightMargin: mainPagePage.isMobileLayout ? 8 : 0
+                            anchors.leftMargin: mainChatContainer.floatingPanels ? 14 : mainChatContainer.desktopContentInset
+                            anchors.rightMargin: mainChatContainer.floatingPanels ? 8 : mainChatContainer.desktopContentInset
 
                             BottomButton {
                                 id: attachButton
@@ -7937,13 +8052,14 @@ Window {
                             } // BottomButton
                         } // RowLayout
                         Item { // hacked notice - shown in place of the input bar for a revoked contact
+                            id: revokedNotice
                             visible: mainChatContainer.currentContactRevoked
                             anchors.bottom: parent.bottom
                             anchors.bottomMargin: Platform.isMobile ? 12 : 0
                             anchors.left: parent.left
                             anchors.right: parent.right
-                            anchors.leftMargin: 5
-                            anchors.rightMargin: 5
+                            anchors.leftMargin: 5 + mainChatContainer.desktopContentInset
+                            anchors.rightMargin: 5 + mainChatContainer.desktopContentInset
                             height: Math.max(Platform.isMobile ? 38 : 36, hackedNoticeRow.implicitHeight + 12)
                             RowLayout {
                                 id: hackedNoticeRow
@@ -8620,12 +8736,11 @@ Window {
                     contentWidth: width
                     anchors.horizontalCenter: parent.horizontalCenter
                     height: parent.height
-                    // Trailing space so the last setting clears the floating bottom nav bar.
-                    // Only while the pill is actually resting there — once the IME opens
-                    // (edge-to-edge Android) the pill stays pinned under the keyboard instead
-                    // of rising with it, so this reserve would just show as a bare strip of
-                    // background above the keyboard.
-                    bottomPadding: Platform.isMobile ? ((Platform.isAndroid && AndroidSystemUi.available && AndroidSystemUi.edgeToEdge && AndroidSystemUi.keyboardHeight > 0) ? 0 : 90) : 0
+                    // Allow settings to pass under the glass; reserve space only at the end of the scroll.
+                    bottomPadding: 0
+                    contentHeight: columnLayout.implicitHeight + (Platform.isMobile
+                        && !(Platform.isAndroid && AndroidSystemUi.available && AndroidSystemUi.edgeToEdge
+                             && AndroidSystemUi.keyboardHeight > 0) ? 90 : 0)
                     ScrollBar.vertical: ScrollBar {
                         policy: ScrollBar.AlwaysOff
                     }
@@ -9209,6 +9324,81 @@ Window {
 
                             }
                         }
+                        SettingsPanel {
+                            heading: qsTr("Chat wallpaper")
+                            WallpaperControls {
+                                id: wallpaperControls
+                                onPalettePicked: {
+                                    if (!Platform.isMobile)
+                                        return
+                                    const viewport = scrollArea1.contentItem
+                                    const top = wallpaperControls.mapToItem(viewport.contentItem, 0, 0).y - 6
+                                    if (viewport.contentY > top) {
+                                        viewport.cancelFlick()
+                                        viewport.contentY = Math.max(viewport.originY, top)
+                                    }
+                                }
+                                settingsFontFamily: geologicaFont.name
+                                previewBorderColor: mainWindow.messageBubbleRim
+                                surfaceColor: mainWindow.chatPanelSurface
+                                borderColor: mainWindow.chatPanelBorderColor
+                                preferences: wallpaperPreferences
+                                backgroundColor: theme.background
+                                textColor: theme.text
+                                accentColor: theme.accent
+                            }
+
+                        }
+                        SettingsPanel {
+                            heading: qsTr("Liquid glass")
+                            BoolSetting {
+                                accentColor: theme.accent
+                                settingName: "liquidGlassEnabled"
+                                settingText: qsTr("Enable liquid glass")
+                                onToggled: checked => glassPreferences.active = checked
+                            }
+                            BoolSetting {
+                                visible: Platform.isDesktop
+                                accentColor: theme.accent
+                                settingName: "liquidGlassDocked"
+                                settingText: qsTr("Docked")
+                                defaultValue: false
+                                onToggled: checked => glassPreferences.docked = checked
+                            }
+                            GridLayout {
+                                Layout.fillWidth: true
+                                visible: glassPreferences.active
+                                columns: Platform.isDesktop ? 2 : 1
+                                uniformCellWidths: true
+                                columnSpacing: 20
+                                rowSpacing: 4
+                                Repeater {
+                                    model: glassPreferences.active ? [
+                                        { key: "blur", label: qsTr("Blur") },
+                                        { key: "refraction", label: qsTr("Refraction") },
+                                        { key: "tint", label: qsTr("Theme tint") },
+                                        { key: "borderOpacity", label: qsTr("Border opacity") },
+                                        { key: "highlightBrightness", label: qsTr("Highlight brightness") }
+                                    ] : []
+                                    delegate: SettingsAdjustment {
+                                        required property var modelData
+                                        key: modelData.key
+                                        label: modelData.label
+                                        preferences: glassPreferences
+                                        range: glassPreferences.ranges[key]
+                                        settingsFontFamily: geologicaFont.name
+                                        accentColor: theme.accent
+                                    }
+                                }
+                            }
+                            Loader {
+                                active: Platform.isDesktop
+                                visible: active
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: active ? 148 : 0
+                                sourceComponent: GlassPreview {}
+                            }
+                        }
                         GridLayout {
                             Layout.fillWidth: true
                             columns: width >= 600 ? 2 : 1
@@ -9306,8 +9496,13 @@ Window {
                                     Layout.preferredHeight: 34
                                     color: "transparent"
 
-                                    ComboBox {
+                                    SettingsComboBox {
                                         id: audioInputComboBox
+                                        font.family: geologicaFont.name
+                                        accentColor: theme.accent
+                                        baseColor: theme.background
+                                        surfaceColor: mainWindow.chatPanelSurface
+                                        borderColor: mainWindow.chatPanelBorderColor
                                         anchors.fill: parent
                                         model: audioDeviceManager.inputDevices
                                         textRole: "description"
@@ -9315,86 +9510,6 @@ Window {
 
                                         onActivated: function(index) {
                                             audioDeviceManager.setSelectedInputIndex(index)
-                                        }
-
-                                        leftPadding: 0
-                                        rightPadding: 0
-                                        contentItem: Text {
-                                            leftPadding: audioFieldSurface.textInset
-                                            rightPadding: 16 + audioInputComboBox.indicator.width + audioInputComboBox.spacing
-                                            text: audioInputComboBox.displayText
-                                            font.pixelSize: 13
-                                            font.family: geologicaFont.name
-                                            font.weight: Font.Normal
-                                            color: theme.accent
-                                            verticalAlignment: Text.AlignVCenter
-                                            elide: Text.ElideRight
-                                        }
-
-                                        indicator: ColorImage {
-                                            x: audioInputComboBox.width - width - 10
-                                            y: (audioInputComboBox.height - height) / 2
-                                            width: 14
-                                            height: 14
-                                            source: "resources/arrow_left.svg"
-                                            rotation: -90
-                                            accentColor: theme.accent
-                                        }
-
-                                        background: GlassFieldSurface {
-                                            id: audioFieldSurface
-                                            baseColor: theme.background
-                                            edgeColor: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.10)
-                                        }
-
-                                        popup: Popup {
-                                            y: audioInputComboBox.height
-                                            width: audioInputComboBox.width
-                                            padding: 0
-                                            background: Rectangle {
-                                                color: mainWindow.chatPanelSurface
-                                                border.color: mainWindow.chatPanelBorderColor
-                                                border.width: 1
-                                                radius: 14
-
-                                                PanelBorder {
-                                                    edgeColor: mainWindow.chatPanelBorderColor
-                                                }
-                                            }
-
-                                            contentItem: ListView {
-                                                clip: true
-                                                implicitHeight: contentHeight
-                                                model: audioInputComboBox.popup.visible ? audioInputComboBox.delegateModel : null
-                                                currentIndex: audioInputComboBox.highlightedIndex
-                                            }
-                                        }
-
-                                        delegate: ItemDelegate {
-                                            required property int index
-                                            required property var model
-
-                                            width: audioInputComboBox.width
-                                            padding: 10
-
-                                            background: Rectangle {
-                                                // Transparent base reveals the popup's elevated surface; hover
-                                                // brightens it ~3% via a theme-agnostic white overlay.
-                                                color: highlighted ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
-                                                radius: 8
-                                                anchors.fill: parent
-                                                anchors.margins: 2
-                                            }
-
-                                            contentItem: Text {
-                                                text: model.description
-                                                font.pixelSize: 13
-                                                font.family: geologicaFont.name
-                                                font.weight: Font.Normal
-                                                color: theme.accent
-                                                elide: Text.ElideRight
-                                                verticalAlignment: Text.AlignVCenter
-                                            }
                                         }
                                     }
                                 }

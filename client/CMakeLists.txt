@@ -203,10 +203,11 @@ set(QT_CLIENT_COMPONENTS
     Multimedia
     LinguistTools
     ShaderTools
+    Svg
 )
 
 if(NOT ANDROID)
-    list(APPEND QT_CLIENT_COMPONENTS Widgets Svg)
+    list(APPEND QT_CLIENT_COMPONENTS Widgets)
 endif()
 
 # Force the path on macOS (Apple Silicon)
@@ -345,6 +346,8 @@ qt_add_executable(patronus
     src/updatemanager.h
     src/appversion.h
     src/secondtimer.h
+    src/wallpapersurface.cpp
+    src/wallpapersurface.h
     src/qrgenerator.cpp
     src/qrgenerator.h
     src/qrscanner.cpp
@@ -407,8 +410,10 @@ endif()
 
 qt_add_shaders(patronus avatar_shaders
     PREFIX "/"
-    FILES shaders/avatarGradient.frag
+    FILES shaders/avatarGradient.frag shaders/wallpaperGlass.frag shaders/glassBlurHorizontal.frag
 )
+
+file(GLOB WALLPAPER_ICONS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS "resources/wallpapers/*.svg")
 
 qt_add_qml_module(patronus
     ${PATRONUS_QML_MODULE_ARGS}
@@ -420,6 +425,13 @@ qt_add_qml_module(patronus
 
         KeyboardResizer.qml
 
+        ChatWallpaper.qml
+        WallpaperPreferences.qml
+        SettingsComboBox.qml
+        WallpaperControls.qml
+        GlassPreferences.qml
+        SettingsAdjustment.qml
+        WallpaperArt.js
         AvatarBackground.qml
         CallWindow.qml
         MobileCallView.qml
@@ -446,6 +458,7 @@ qt_add_qml_module(patronus
         ActionButton.qml
         GradientLine.qml
         GlassFieldSurface.qml
+        WallpaperGlass.qml
         PanelBorder.qml
         BackButton.qml
         RightBarButton.qml
@@ -471,6 +484,8 @@ qt_add_qml_module(patronus
         EmojiData.js
         EmojiPicker.qml
     RESOURCES
+        ${WALLPAPER_ICONS}
+        resources/wallpapers/CREDITS.txt
         resources/close.svg
         resources/minimize.svg
         resources/maximize.svg
@@ -627,6 +642,7 @@ target_link_libraries(patronus PRIVATE
     Qt6::Network
     Qt6::Qml
     Qt6::Quick
+    Qt6::Svg
     Qt6::Sql
     Qt6::WebSockets
     Qt6::Concurrent
@@ -636,7 +652,7 @@ target_link_libraries(patronus PRIVATE
 )
 
 if(NOT ANDROID)
-    target_link_libraries(patronus PRIVATE Qt6::Widgets Qt6::Svg)
+    target_link_libraries(patronus PRIVATE Qt6::Widgets)
 endif()
 
 # Force the extra image-format plugins (WebP/TIFF/ICNS) into the deployment.

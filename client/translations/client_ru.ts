@@ -496,6 +496,50 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Docked</source>
+        <translation>Закрепить панели</translation>
+    </message>
+    <message>
+        <source>Hello!</source>
+        <translation>Привет!</translation>
+    </message>
+    <message>
+        <source>Good to see you!</source>
+        <translation>Рад тебя видеть!</translation>
+    </message>
+    <message>
+        <source>Liquid glass</source>
+        <translation>Жидкое стекло</translation>
+    </message>
+    <message>
+        <source>Enable liquid glass</source>
+        <translation>Включить жидкое стекло</translation>
+    </message>
+    <message>
+        <source>Blur</source>
+        <translation>Размытие</translation>
+    </message>
+    <message>
+        <source>Refraction</source>
+        <translation>Преломление</translation>
+    </message>
+    <message>
+        <source>Highlight brightness</source>
+        <translation>Яркость блика</translation>
+    </message>
+    <message>
+        <source>Border opacity</source>
+        <translation>Непрозрачность обводки</translation>
+    </message>
+    <message>
+        <source>Theme tint</source>
+        <translation>Затемнение цветом темы</translation>
+    </message>
+    <message>
+        <source>Chat wallpaper</source>
+        <translation>Фон чата</translation>
+    </message>
+    <message>
         <source>Service</source>
         <translation>Сервис</translation>
     </message>
@@ -2285,6 +2329,129 @@ We cannot guarantee the confidentiality of correspondence if the device on which
         <location line="+25"/>
         <source>Voice message file is unavailable</source>
         <translation>Файл голосового сообщения недоступен</translation>
+    </message>
+</context>
+<context>
+    <name>WallpaperControls</name>
+    <message>
+        <source>Ember</source>
+        <translation>Угли</translation>
+    </message>
+    <message>
+        <source>Forest</source>
+        <translation>Лес</translation>
+    </message>
+    <message>
+        <source>Glacier</source>
+        <translation>Ледник</translation>
+    </message>
+    <message>
+        <source>Berry</source>
+        <translation>Ягоды</translation>
+    </message>
+    <message>
+        <source>Prism</source>
+        <translation>Призма</translation>
+    </message>
+    <message>
+        <source>New Year</source>
+        <translation>Новый год</translation>
+    </message>
+    <message>
+        <source>Computers</source>
+        <translation>Компьютеры</translation>
+    </message>
+    <message>
+        <source>Hacker</source>
+        <translation>Хакер</translation>
+    </message>
+    <message>
+        <source>Gaming</source>
+        <translation>Игры</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>Цвет</translation>
+    </message>
+    <message>
+        <source>Theme color</source>
+        <translation>Цвет темы</translation>
+    </message>
+    <message>
+        <source>Aurora</source>
+        <translation>Северное сияние</translation>
+    </message>
+    <message>
+        <source>Sunset</source>
+        <translation>Закат</translation>
+    </message>
+    <message>
+        <source>Ocean</source>
+        <translation>Океан</translation>
+    </message>
+    <message>
+        <source>Blossom</source>
+        <translation>Цветение</translation>
+    </message>
+    <message>
+        <source>Density</source>
+        <translation>Плотность</translation>
+    </message>
+    <message>
+        <source>Outdoors</source>
+        <translation>Поход</translation>
+    </message>
+    <message>
+        <source>Café</source>
+        <translation>Кафе</translation>
+    </message>
+    <message>
+        <source>Music</source>
+        <translation>Музыка</translation>
+    </message>
+    <message>
+        <source>Chat wallpaper</source>
+        <translation>Фон чата</translation>
+    </message>
+    <message>
+        <source>Plain</source>
+        <translation>Без рисунка</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <translation>Космос</translation>
+    </message>
+    <message>
+        <source>Botanical</source>
+        <translation>Ботаника</translation>
+    </message>
+    <message>
+        <source>Sea</source>
+        <translation>Море</translation>
+    </message>
+    <message>
+        <source>Opacity</source>
+        <translation>Непрозрачность</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>Расстояние между рисунками</translation>
+    </message>
+    <message>
+        <source> px</source>
+        <translation> пикс.</translation>
+    </message>
+    <message>
+        <source>Size variation</source>
+        <translation>Разброс размеров</translation>
+    </message>
+    <message>
+        <source>Rotation range</source>
+        <translation>Угол поворота</translation>
+    </message>
+    <message>
+        <source>Shuffle pattern</source>
+        <translation>Перемешать рисунки</translation>
     </message>
 </context>
 </TS>

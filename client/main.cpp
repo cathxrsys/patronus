@@ -51,6 +51,7 @@
 #include "src/mobilepushmanager.h"
 #include "src/onlinemanager.h"
 #include "src/qrgenerator.h"
+#include "src/wallpapersurface.h"
 #include "src/qrscanner.h"
 #include "src/secondtimer.h"
 #include "src/settingsmanager.h"
@@ -280,6 +281,7 @@ int main(int argc, char* argv[]) {
 
   qmlRegisterType<DatabaseManager>("App.Database", 1, 0, "DatabaseManager");
 
+  qmlRegisterType<WallpaperSurface>("App.Ui", 1, 0, "WallpaperSurface");
   qmlRegisterType<WheelScroller>("App.Ui", 1, 0, "WheelScroller");
 
   qmlRegisterType<QrImageItem>("Qr", 1, 0, "QrImageItem");

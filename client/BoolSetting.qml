@@ -7,6 +7,7 @@ import QtQuick.Shapes
 
 RowLayout {
     id: setting
+    signal toggled(bool checked)
     property color accentColor: "white"
     property string settingText: "Setting Text"
     property string settingName: "settingName"
@@ -37,6 +38,7 @@ RowLayout {
         padding: 0
         Accessible.name: settingText
         checked: Settings.getBoolSetting(settingName, defaultValue)
+        onToggled: setting.toggled(checked)
         onCheckedChanged: Settings.setBoolSetting(settingName, checked)
 
         readonly property color strokeColor: checked ? setting.accentColor : Qt.alpha(setting.accentColor, 0.32)

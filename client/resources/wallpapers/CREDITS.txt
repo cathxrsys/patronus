@@ -1,0 +1,16 @@
+Wallpaper illustrations from https://github.com/game-icons/icons
+Licensed under Creative Commons Attribution 3.0 Unported
+https://creativecommons.org/licenses/by/3.0/
+Black backgrounds removed. Foregrounds tinted and transformed in the client.
+
+Lorc — https://github.com/game-icons/icons/tree/master/lorc
+ringed-planet, satellite, rocket-flight, lotus-flower, acorn, vanilla-flower, sprout, pine-tree, jellyfish, octopus, angler-fish, campfire, compass, mountains, boots, cake-slice, teapot, guitar, snowman, snowflake-1, firework-rocket, ringing-bell, microchip, processor, circuitry, gamepad-cross
+
+Delapouite — https://github.com/game-icons/icons/tree/master/delapouite
+astronaut-helmet, lunar-module, telescope, moon-orbit, observatory, fern, sunflower, dandelion-flower, manta-ray, sperm-whale, coral, porcupinefish, clownfish, camping-tent, backpack, wood-canoe, binoculars, croissant, coffee-beans, coffee-cup, cupcake, strawberry, bread, headphones, saxophone, drum, trumpet, piano-keys, pan-flute, tambourine, santa-hat, present, candy-canes, winter-gloves, computer-fan, keyboard, laptop, server-rack, usb-key, mouse, cyber-eye, spy, lockpicks, padlock-open, lock-spy, game-console, joystick, trophy-cup, meeple, rolling-dices
+
+Darkzaitzev — https://github.com/game-icons/icons/tree/master/darkzaitzev
+hooded-figure
+
+Skoll — https://github.com/game-icons/icons/tree/master/skoll
+combination-lock, console-controller, retro-controller
