@@ -1484,6 +1484,10 @@ You can compare it with the fingerprint shown on their device.</source>
         <translation>Барлығы өшірілуде…</translation>
     </message>
     <message>
+        <source>Message statuses</source>
+        <translation>Хабарлама күйлері</translation>
+    </message>
+    <message>
         <location line="+75"/>
         <source>Message sending to server</source>
         <translation>Хабарлама серверге жіберілуде</translation>

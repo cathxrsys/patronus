@@ -19,6 +19,8 @@ MenuItem {
         cursorShape: Qt.PointingHandCursor
     }
 
+    property int iconLeftMargin: 15
+    property int extraLabelMargin: 0
     property bool leftAlign: false
     property bool isRed: false
     property string hotKey: ""
@@ -48,7 +50,7 @@ MenuItem {
 
     readonly property int contentPadding: 10  // RowLayout anchors.margins (5 + 5)
     readonly property int iconBlockWidth: control.iconSource.length > 0
-        ? (15 + 18 + 5)                       // leftMargin + icon + row spacing
+        ? (iconLeftMargin + 18 + 5 + extraLabelMargin)
         : (control.leftAlign ? 15 : 0)        // text indent when there is no icon
     readonly property int hotKeyBlockWidth: hotKeyMetrics.text.length > 0
         ? (5 + Math.ceil(hotKeyMetrics.advanceWidth) + 10)
@@ -65,13 +67,14 @@ MenuItem {
     contentItem: RowLayout {
         anchors.fill: parent
         anchors.margins: 5
+        spacing: 5
 
         ColorImage {
             source: control.iconSource
             accentColor: control.isRed ? control.colorRedAccent : control.colorAccent
             visible: control.iconSource.length > 0
             Layout.alignment: Qt.AlignVCenter
-            Layout.leftMargin: 15
+            Layout.leftMargin: control.iconLeftMargin
             Layout.preferredWidth: 18
             Layout.preferredHeight: 18
         }
@@ -85,7 +88,7 @@ MenuItem {
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignVCenter
 
-            Layout.leftMargin: leftAlign ? (control.iconSource !== "" ? 0 : 15) : 0
+            Layout.leftMargin: control.iconSource !== "" ? control.extraLabelMargin : (leftAlign ? 15 : 0)
             Layout.rightMargin: leftAlign ? 0 : 10
         }
 

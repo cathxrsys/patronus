@@ -1242,6 +1242,10 @@ You can compare it with the fingerprint shown on their device.</source>
         <translation>Проигрывать звук от активного чата</translation>
     </message>
     <message>
+        <source>Message statuses</source>
+        <translation>Статусы сообщений</translation>
+    </message>
+    <message>
         <location line="+998"/>
         <source>Message sending to server</source>
         <translation>Сообщение отправляется на сервер</translation>

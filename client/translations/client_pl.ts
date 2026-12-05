@@ -1484,6 +1484,10 @@ Możesz porównać go z odciskiem wyświetlanym na ich urządzeniu.</translation
         <translation>Usuwanie wszystkiego…</translation>
     </message>
     <message>
+        <source>Message statuses</source>
+        <translation>Statusy wiadomości</translation>
+    </message>
+    <message>
         <location line="+75"/>
         <source>Message sending to server</source>
         <translation>Wysyłanie wiadomości do serwera</translation>

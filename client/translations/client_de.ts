@@ -1484,6 +1484,10 @@ Sie können ihn mit dem Fingerabdruck auf seinem Gerät vergleichen.</translatio
         <translation>Alles wird gelöscht…</translation>
     </message>
     <message>
+        <source>Message statuses</source>
+        <translation>Nachrichtenstatus</translation>
+    </message>
+    <message>
         <location line="+75"/>
         <source>Message sending to server</source>
         <translation>Nachricht wird an Server gesendet</translation>

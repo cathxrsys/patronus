@@ -1484,6 +1484,10 @@ Poți să o compari cu amprenta afișată pe dispozitivul lor.</translation>
         <translation>Se șterge totul…</translation>
     </message>
     <message>
+        <source>Message statuses</source>
+        <translation>Stările mesajelor</translation>
+    </message>
+    <message>
         <location line="+75"/>
         <source>Message sending to server</source>
         <translation>Mesaj trimis către server</translation>

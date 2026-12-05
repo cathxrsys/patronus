@@ -1484,6 +1484,10 @@ You can compare it with the fingerprint shown on their device.</source>
         <translation>正在清除所有内容…</translation>
     </message>
     <message>
+        <source>Message statuses</source>
+        <translation>消息状态</translation>
+    </message>
+    <message>
         <location line="+75"/>
         <source>Message sending to server</source>
         <translation>消息正在发送至服务器</translation>

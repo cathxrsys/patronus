@@ -1484,6 +1484,10 @@ Puoi confrontarla con l&apos;impronta mostrata sul loro dispositivo.</translatio
         <translation>Cancellazione di tutto in corso…</translation>
     </message>
     <message>
+        <source>Message statuses</source>
+        <translation>Stati dei messaggi</translation>
+    </message>
+    <message>
         <location line="+75"/>
         <source>Message sending to server</source>
         <translation>Invio messaggio al server</translation>

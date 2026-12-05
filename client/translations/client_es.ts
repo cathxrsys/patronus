@@ -1484,6 +1484,10 @@ Puedes compararla con la huella que se muestra en su dispositivo.</translation>
         <translation>Borrando todo…</translation>
     </message>
     <message>
+        <source>Message statuses</source>
+        <translation>Estados de los mensajes</translation>
+    </message>
+    <message>
         <location line="+75"/>
         <source>Message sending to server</source>
         <translation>Enviando mensaje al servidor</translation>

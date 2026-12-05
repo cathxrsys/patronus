@@ -1785,6 +1785,7 @@ Window {
                                 color: navTab.active ? theme.accent : theme.lowAccent
                                 font.family: geologicaFont.name
                                 font.pixelSize: 9
+                                font.weight: Font.Medium
                             }
                         }
 
@@ -2623,6 +2624,38 @@ Window {
             function onSettingChanged(name, value) {
                 if (name === "serverAddress") inviteQr.refresh()
             }
+        }
+    }
+
+    component ChatPaneDivider: Rectangle {
+        width: 1
+        height: parent.height
+        color: Qt.alpha(theme.text, 0.04)
+    }
+
+    component ChatRowBackground: Rectangle {
+        property bool selected: false
+        radius: 6
+        color: mainWindow.messageBubbleFill
+        opacity: selected ? 1 : 0.75
+        PanelBorder {
+            edgeColor: mainWindow.messageBubbleRim
+        }
+    }
+
+    component ContactInfoButton: RightBarButton {
+        id: action
+        Layout.fillWidth: true
+        Layout.alignment: Qt.AlignTop
+        Layout.leftMargin: 3
+        Layout.rightMargin: 3
+        Layout.topMargin: 6
+        font.family: geologicaFont.name
+        font.weight: Font.Normal
+        buttonColor: theme.accent
+        hoverForeground: buttonColor
+        background: ChatRowBackground {
+            visible: action.hovered || action.pressed || action.visualFocus
         }
     }
 
@@ -3474,67 +3507,48 @@ Window {
                                             edgeColor: mainWindow.chatPanelBorderColor
                                         }
                                     }
-                                    MyMenuItem {
-                                        text: qsTr("Settings")
+                                    component ChatsMenuItem: MyMenuItem {
                                         leftAlign: true
+                                        iconLeftMargin: 8
+                                        extraLabelMargin: 8
                                         colorAccent: theme.accent
                                         colorBackground: theme.background
                                         colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
+                                    }
+                                    ChatsMenuItem {
+                                        text: qsTr("Settings")
                                         onTriggered: stack.push(settingsPage)
                                         iconSource: "resources/settings.svg"
                                     }
-                                    MyMenuItem {
+                                    ChatsMenuItem {
                                         text: qsTr("Updates")
-                                        leftAlign: true
-                                        colorAccent: theme.accent
-                                        colorBackground: theme.background
-                                        colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
                                         onTriggered: stack.push(updatesPage)
                                         iconSource: "resources/update.svg"
                                     }
-                                    MyMenuItem {
+                                    ChatsMenuItem {
                                         text: qsTr("Donate")
-                                        leftAlign: true
-                                        colorAccent: theme.accent
-                                        colorBackground: theme.background
-                                        colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
                                         onTriggered: stack.push(donatePage)
                                         iconSource: "resources/donate.svg"
                                     }
-                                    MyMenuItem {
+                                    ChatsMenuItem {
                                         text: qsTr("Add contact")
-                                        leftAlign: true
-                                        colorAccent: theme.accent
-                                        colorBackground: theme.background
-                                        colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
                                         onTriggered: stack.push(addContactPage)
                                         iconSource: "resources/add_contact.svg"
                                     }
-                                    MyMenuItem {
+                                    ChatsMenuItem {
                                         text: qsTr("My QR")
-                                        leftAlign: true
-                                        colorAccent: theme.accent
-                                        colorBackground: theme.background
-                                        colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
                                         onTriggered: stack.push(qrCodePage)
                                         iconSource: "resources/qr.svg"
                                     }
-                                    MyMenuItem {
+                                    ChatsMenuItem {
                                         text: qsTr("Troubleshooting")
-                                        leftAlign: true
-                                        colorAccent: theme.accent
-                                        colorBackground: theme.background
-                                        colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
                                         onTriggered: stack.push(troubleshootingPage)
                                         iconSource: "resources/internet.svg"
                                     }
-                                    MyMenuItem {
+                                    ChatsMenuItem {
                                         text: qsTr("I've been hacked")
-                                        leftAlign: true
                                         isRed: true
                                         colorRedAccent: theme.redAccent
-                                        colorBackground: theme.background
-                                        colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
                                         onTriggered: stack.push(hackedPage)
                                         iconSource: "resources/hacker.svg"
                                     }
@@ -3693,15 +3707,6 @@ Window {
                                         chats.currentIndex = cur - 1
                                     else if (from > to && cur >= to && cur < from)
                                         chats.currentIndex = cur + 1
-                                }
-                            }
-                            component ChatRowBackground: Rectangle {
-                                property bool selected: false
-                                radius: 6
-                                color: mainWindow.messageBubbleFill
-                                opacity: selected ? 1 : 0.75
-                                PanelBorder {
-                                    edgeColor: mainWindow.messageBubbleRim
                                 }
                             }
                             delegate: ItemDelegate {
@@ -4095,12 +4100,7 @@ Window {
                         Layout.maximumWidth: visible ? 2 : 0
                         Layout.fillHeight: true
                         Layout.alignment: Qt.AlignRight
-                        Rectangle {
-                            anchors.centerIn: parent
-                            width: 1
-                            height: parent.height
-                            color: Qt.alpha(theme.text, 0.04)
-                        }
+                        ChatPaneDivider { anchors.centerIn: parent }
                         MouseArea {
                             cursorShape: Qt.SizeHorCursor
                             height: parent.height
@@ -4241,6 +4241,7 @@ Window {
                             // On mobile the header becomes a rounded pill that floats
                             // with a margin on every side; on desktop it stays flush.
                             readonly property bool floating: mainPagePage.isMobileLayout
+                            readonly property int actionWidth: floating ? 38 : height
                             color: floating ? mainWindow.chatPanelSurface : theme.background
                             radius: floating ? height / 2 : 0
                             anchors.top: parent.top
@@ -4254,6 +4255,13 @@ Window {
                             PanelBorder {
                                 visible: mainPagePage.isMobileLayout ? true : false
                                 edgeColor: mainWindow.chatPanelBorderColor
+                            }
+
+                            ChatPaneDivider {
+                                visible: !chatHeaderRect.floating
+                                width: parent.width
+                                height: 1
+                                anchors.bottom: parent.bottom
                             }
 
                             Rectangle { // header avatar
@@ -4494,9 +4502,9 @@ Window {
                                 }
 
                                 height: parent.height
-                                width: height
+                                width: chatHeaderRect.actionWidth
                                 anchors.right: callButton.left
-                                anchors.rightMargin: -14
+                                anchors.rightMargin: chatHeaderRect.floating ? 0 : -14
                                 anchors.leftMargin: 0
                                 anchors.verticalCenter: parent.verticalCenter
                                 anchors.verticalCenterOffset: currentTimerValue !== 0 ? -5 : 0
@@ -4733,9 +4741,9 @@ Window {
                             BottomButton { // callButton
                                 id: callButton
                                 height: parent.height
-                                width: height
+                                width: chatHeaderRect.actionWidth
                                 anchors.right: Platform.isMobile ? chatMenuButton.left : parent.right
-                                anchors.rightMargin: Platform.isMobile ? -17 : 0
+                                anchors.rightMargin: 0
                                 anchors.leftMargin: 0
                                 anchors.verticalCenter: parent.verticalCenter
                                 icon.source: "resources/call.svg"
@@ -4814,9 +4822,9 @@ Window {
                                 id: chatMenuButton
                                 visible: mainPagePage.isMobileLayout
                                 height: parent.height
-                                width: height
+                                width: chatHeaderRect.actionWidth
                                 anchors.right: parent.right
-                                anchors.rightMargin: 5
+                                anchors.rightMargin: 10
                                 anchors.leftMargin: 0
                                 anchors.verticalCenter: parent.verticalCenter
                                 icon.source: "resources/menu.svg"
@@ -6734,7 +6742,7 @@ Window {
                         GlassFieldSurface {
                             id: inputBarBg
                             visible: mainPagePage.isMobileLayout
-                            radius: height / 2
+                            radius: (view.Layout.minimumHeight - anchors.topMargin - anchors.bottomMargin) / 2
                             anchors.fill: chatInputBar
                             anchors.topMargin: -4
                             anchors.bottomMargin: -4
@@ -6747,6 +6755,8 @@ Window {
                         }
                         RowLayout {
                             id: chatInputBar
+                            readonly property int singleLineHeight: mainPagePage.isMobileLayout ? 38 : 48
+                            spacing: 2
                             // Android IME reset logic удалена
 
                             // Insert a picked emoji at the caret (or at the end if the
@@ -6869,24 +6879,23 @@ Window {
                             // Left: 14 − 6px inputBarBg overhang ≈ 8px gap (matches the
                             // header). Right: 8 with no overhang, so the pill edge — and the
                             // accent send circle nested in its right cap — sits flush at 8px.
-                            anchors.leftMargin: mainPagePage.isMobileLayout ? 14 : 5
-                            anchors.rightMargin: mainPagePage.isMobileLayout ? 8 : 5
+                            anchors.leftMargin: mainPagePage.isMobileLayout ? 14 : 0
+                            anchors.rightMargin: mainPagePage.isMobileLayout ? 8 : 0
 
                             BottomButton {
                                 id: attachButton
-                                Layout.preferredWidth: 36
-                                Layout.minimumWidth: 36
-                                Layout.maximumWidth: 36
-                                Layout.preferredHeight: Platform.isMobile ? 38 : 36
-                                Layout.minimumHeight: Platform.isMobile ? 38 : 36
-                                Layout.maximumHeight: Platform.isMobile ? 38 : 36
+                                Layout.preferredWidth: Platform.isMobile ? 36 : 40
+                                Layout.minimumWidth: Platform.isMobile ? 36 : 40
+                                Layout.maximumWidth: Platform.isMobile ? 36 : 40
+                                Layout.preferredHeight: chatInputBar.singleLineHeight
+                                Layout.minimumHeight: chatInputBar.singleLineHeight
+                                Layout.maximumHeight: chatInputBar.singleLineHeight
                                 Layout.alignment: Qt.AlignBottom // bottom button
                                 Layout.leftMargin: Platform.isMobile ? 2 : 0
-                                Layout.rightMargin: Platform.isMobile ? 1 : 0
                                 icon.source: voiceMessageManager.recording ? "resources/cancel.svg" : "resources/attach.svg"
                                 icon.color: voiceMessageManager.recording ? theme.redAccent : (view.visibleEditorText.trim().length === 0 || attachmentStaging.count > 0) ? theme.accent : theme.lowAccent
-                                icon.width: Platform.isMobile ? 32 : 25
-                                icon.height: Platform.isMobile ? 32 : 25
+                                icon.width: Platform.isMobile ? 32 : 30
+                                icon.height: Platform.isMobile ? 32 : 30
                                 enabled: voiceMessageManager.recording || attachmentStaging.count > 0 || view.visibleEditorText.trim().length === 0
 
                                 onClicked: {
@@ -7070,15 +7079,13 @@ Window {
                             BottomButton { // emoji picker toggle — sits just right of attach
                                 id: emojiButton
                                 visible: !voiceMessageManager.recording
-                                Layout.preferredWidth: 36
-                                Layout.minimumWidth: 36
-                                Layout.maximumWidth: 36
-                                Layout.preferredHeight: Platform.isMobile ? 38 : 36
-                                Layout.minimumHeight: Platform.isMobile ? 38 : 36
-                                Layout.maximumHeight: Platform.isMobile ? 38 : 36
+                                Layout.preferredWidth: Platform.isMobile ? 36 : 40
+                                Layout.minimumWidth: Platform.isMobile ? 36 : 40
+                                Layout.maximumWidth: Platform.isMobile ? 36 : 40
+                                Layout.preferredHeight: chatInputBar.singleLineHeight
+                                Layout.minimumHeight: chatInputBar.singleLineHeight
+                                Layout.maximumHeight: chatInputBar.singleLineHeight
                                 Layout.alignment: Qt.AlignBottom
-                                Layout.leftMargin: Platform.isMobile ? 1 : 0
-                                Layout.rightMargin: Platform.isMobile ? 1 : 0
                                 // Mobile: the panel replaces the keyboard, so while it's open
                                 // the button swaps to a keyboard glyph — a tap on it closes the
                                 // panel and brings the real keyboard back. Desktop keeps the smile
@@ -7087,8 +7094,8 @@ Window {
                                 // Always available (unlike attach, which disables while typing),
                                 // so it always reads as active/accent-colored.
                                 icon.color: theme.accent
-                                icon.width: Platform.isMobile ? 26 : 20
-                                icon.height: Platform.isMobile ? 26 : 20
+                                icon.width: Platform.isMobile ? 26 : 24
+                                icon.height: Platform.isMobile ? 26 : 24
 
                                 onClicked: {
                                     if (chats.currentIndex === -1)
@@ -7220,16 +7227,16 @@ Window {
                                 }
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 50
-                                Layout.minimumHeight: Platform.isMobile ? 38 : 36
+                                Layout.minimumHeight: chatInputBar.singleLineHeight
                                 Layout.maximumHeight: 120
                                 // Cached height — updated imperatively so Layout.preferredHeight only
                                 // changes when lines actually change, not on every cursor X-movement.
-                                property real _cachedH: Platform.isMobile ? 38 : 36
+                                property real _cachedH: chatInputBar.singleLineHeight
                                 function _updateH() {
                                     var cr = messageInput.cursorRectangle
                                     var cursorBottom = cr.y + cr.height + messageInput.bottomPadding
                                     var h = Math.max(messageInput.implicitHeight, cursorBottom)
-                                    _cachedH = Math.min(Math.max(Platform.isMobile ? 38 : 36, h), 120)
+                                    _cachedH = Math.min(Math.max(chatInputBar.singleLineHeight, h), 120)
                                 }
                                 Connections {
                                     target: messageInput
@@ -7293,10 +7300,10 @@ Window {
                                             onRunningChanged: caret.opacity = 1
                                         }
                                     }
-                                    leftPadding: inputBarBg.visible ? inputBarBg.textInset : 10
+                                    leftPadding: mainPagePage.isMobileLayout ? 8 : 6
                                     rightPadding: 10
-                                    topPadding: Platform.isMobile ? 9 : 10
-                                    bottomPadding: Platform.isMobile ? 9 : 10
+                                    topPadding: Platform.isMobile ? 9 : 16
+                                    bottomPadding: Platform.isMobile ? 9 : 16
                                     enabled: !voiceMessageManager.recording
                                     persistentSelection: true
                                     property bool androidLongPressActive: false
@@ -7815,12 +7822,12 @@ Window {
                             }
                             BottomButton {
                                 id: voiceButton
-                                Layout.preferredWidth: Platform.isMobile ? 46 : 36
-                                Layout.minimumWidth: Platform.isMobile ? 46 : 36
-                                Layout.maximumWidth: Platform.isMobile ? 46 : 36
-                                Layout.preferredHeight: Platform.isMobile ? 38 : 36
-                                Layout.minimumHeight: Platform.isMobile ? 38 : 36
-                                Layout.maximumHeight: Platform.isMobile ? 38 : 36
+                                Layout.preferredWidth: Platform.isMobile ? 46 : 40
+                                Layout.minimumWidth: Platform.isMobile ? 46 : 40
+                                Layout.maximumWidth: Platform.isMobile ? 46 : 40
+                                Layout.preferredHeight: chatInputBar.singleLineHeight
+                                Layout.minimumHeight: chatInputBar.singleLineHeight
+                                Layout.maximumHeight: chatInputBar.singleLineHeight
                                 Layout.alignment: Qt.AlignBottom
                                 // Mobile: the mic yields to the accent send circle once
                                 // there's something to send (desktop keeps both visible).
@@ -7828,8 +7835,8 @@ Window {
                                 icon.source: voiceMessageManager.recording ? "resources/send.svg" : "resources/mic.svg"
                                 // Mobile: dark glyph on the accent circle (same as send).
                                 icon.color: Platform.isMobile ? theme.background : ((view.visibleEditorText.trim().length === 0 && attachmentStaging.count === 0) ? theme.accent : theme.lowAccent)
-                                icon.width: Platform.isMobile ? 24 : 20
-                                icon.height: Platform.isMobile ? 24 : 20
+                                icon.width: Platform.isMobile ? 24 : 24
+                                icon.height: Platform.isMobile ? 24 : 24
                                 enabled: view.visibleEditorText.trim().length === 0 && attachmentStaging.count === 0
 
                                 // Accent circle (mobile): same as the send button, so the mic
@@ -7879,12 +7886,12 @@ Window {
                             }
                             BottomButton { // send button
                                 id: sendButton
-                                Layout.preferredWidth: Platform.isMobile ? 46 : 36
-                                Layout.minimumWidth: Platform.isMobile ? 46 : 36
-                                Layout.maximumWidth: Platform.isMobile ? 46 : 36
-                                Layout.preferredHeight: Platform.isMobile ? 38 : 36
-                                Layout.minimumHeight: Platform.isMobile ? 38 : 36
-                                Layout.maximumHeight: Platform.isMobile ? 38 : 36
+                                Layout.preferredWidth: Platform.isMobile ? 46 : 40
+                                Layout.minimumWidth: Platform.isMobile ? 46 : 40
+                                Layout.maximumWidth: Platform.isMobile ? 46 : 40
+                                Layout.preferredHeight: chatInputBar.singleLineHeight
+                                Layout.minimumHeight: chatInputBar.singleLineHeight
+                                Layout.maximumHeight: chatInputBar.singleLineHeight
                                 Layout.alignment: Qt.AlignBottom // bottom button
                                 Layout.rightMargin: 0
                                 icon.source: "resources/send.svg"
@@ -7892,8 +7899,8 @@ Window {
                                 icon.color: Platform.isMobile
                                     ? (sendButton.enabled ? theme.background : theme.lowAccent)
                                     : ((!voiceMessageManager.recording && (view.visibleEditorText.trim().length > 0 || attachmentStaging.count > 0)) ? theme.accent : theme.lowAccent)
-                                icon.width: Platform.isMobile ? 24 : 20
-                                icon.height: Platform.isMobile ? 24 : 20
+                                icon.width: Platform.isMobile ? 24 : 24
+                                icon.height: Platform.isMobile ? 24 : 24
                                 enabled: !voiceMessageManager.recording && (view.visibleEditorText.trim().length > 0 || attachmentStaging.count > 0)
                                 // Mobile: only when there's something to send (mic shows otherwise).
                                 visible: !voiceMessageManager.recording && (!Platform.isMobile || view.visibleEditorText.trim().length > 0 || attachmentStaging.count > 0)
@@ -7975,12 +7982,13 @@ Window {
                         opacity: 1.0
                         layer.enabled: true
                         visible: activeResizer
-                        gradient: Gradient {
-                            GradientStop { position: 0.0; color: "transparent" }
-                            GradientStop { position: 0.5; color: theme.lowestAccent }
-                            GradientStop { position: 1.0; color: "transparent" }
-                            orientation: Gradient.Vertical
-                        }
+                        // gradient: Gradient {
+                        //     GradientStop { position: 0.0; color: "transparent" }
+                        //     GradientStop { position: 0.5; color: theme.lowestAccent }
+                        //     GradientStop { position: 1.0; color: "transparent" }
+                        //     orientation: Gradient.Vertical
+                        // }
+                        ChatPaneDivider { anchors.centerIn: parent }
                         MouseArea {
                             cursorShape: Qt.SizeHorCursor
                             height: parent.height
@@ -8264,33 +8272,19 @@ Window {
                                         }
                                     }
                                 }
-                                RightBarButton { // infoSecureButton
+                                ContactInfoButton {
                                     id: infoSecureButton
-                                    Layout.alignment: Qt.AlignTop
-                                    Layout.fillWidth: true
                                     icon.source: "resources/secure.svg"
-                                    buttonColor: theme.accent
-                                    backgroundColor: theme.background
                                     text: qsTr("Chat is protected by end-to-end encryption")
-                                    font.pixelSize: 12
-                                    font.family: geologicaFont.name
-                                    font.weight: Font.Light
                                     onClicked: {
                                         stack.push(e2eInfoPage)
                                     }
                                 }
-                                RightBarButton { // infoPubKeyButton
+                                ContactInfoButton {
                                     id: infoPubKeyButton
-                                    Layout.alignment: Qt.AlignTop
-                                    Layout.fillWidth: true
                                     icon.source: "resources/fingerprint.svg"
-                                    buttonColor: theme.accent
-                                    backgroundColor: theme.background
                                     property string originalText: qsTr("Public key:\n") + contactsModel.getPubKeyFingerprint(chats.currentIndex)
                                     text: qsTr("Public key:\n") + contactsModel.getPubKeyFingerprint(chats.currentIndex) // ! move to a variable
-                                    font.pixelSize: 12
-                                    font.family: geologicaFont.name
-                                    font.weight: Font.Light
                                     Timer {
                                         id: copiedTimer
                                         interval: 1000
@@ -8304,20 +8298,13 @@ Window {
                                         copiedTimer.restart()
                                     }
                                 }
-                                RightBarButton { // infoSessionFingerprintButton
+                                ContactInfoButton {
                                     id: infoSessionFingerprintButton
 
                                     property string sessionFingerprint: contactsModel.getSessionFingerprint(chats.currentIndex)
 
-                                    Layout.alignment: Qt.AlignTop
-                                    Layout.fillWidth: true
                                     icon.source: "resources/key.svg"
-                                    buttonColor: theme.accent
-                                    backgroundColor: theme.background
                                     text: qsTr("Session fingerprint:\n") + infoSessionFingerprintButton.sessionFingerprint
-                                    font.pixelSize: 12
-                                    font.family: geologicaFont.name
-                                    font.weight: Font.Light
                                     onClicked: {
                                         stack.push(sessionFingerprintPage, {
                                             "fingerprint": infoSessionFingerprintButton.sessionFingerprint,
@@ -8344,18 +8331,11 @@ Window {
                                 //         }
                                 //     }
                                 // }
-                                RightBarButton { // infoServerButton
+                                ContactInfoButton {
                                     id: infoServerButton
-                                    Layout.alignment: Qt.AlignTop
-                                    Layout.fillWidth: true
                                     icon.source: "resources/server.svg"
-                                    buttonColor: theme.accent
-                                    backgroundColor: theme.background
                                     property string originalText: contactsModel.getServer(chats.currentIndex)
                                     text: contactsModel.getServer(chats.currentIndex)
-                                    font.pixelSize: 12
-                                    font.family: geologicaFont.name
-                                    font.weight: Font.Light
                                     Timer {
                                         id: serverCopiedTimer
                                         interval: 1000
@@ -8394,17 +8374,11 @@ Window {
                                 //         console.log("Share QR clicked")
                                 //     }
                                 // }
-                                RightBarButton { // removeChatButton
+                                ContactInfoButton {
                                     id: removeChatButton
-                                    Layout.alignment: Qt.AlignTop
-                                    Layout.fillWidth: true
                                     icon.source: "resources/remove.svg"
                                     buttonColor: theme.redAccent
-                                    backgroundColor: theme.background
                                     text: qsTr("Remove chat")
-                                    font.pixelSize: 12
-                                    font.family: geologicaFont.name
-                                    font.weight: Font.Light
                                     onClicked: {
                                         MainSignals.emitContactRemove(
                                             contactsModel.getServer(chats.currentIndex),
@@ -8412,17 +8386,11 @@ Window {
                                         );
                                     }
                                 }
-                                RightBarButton { // removeChatButton
+                                ContactInfoButton {
                                     id: clearChatButton
-                                    Layout.alignment: Qt.AlignTop
-                                    Layout.fillWidth: true
                                     icon.source: "resources/clear.svg"
                                     buttonColor: theme.redAccent
-                                    backgroundColor: theme.background
                                     text: qsTr("Clear history")
-                                    font.pixelSize: 12
-                                    font.family: geologicaFont.name
-                                    font.weight: Font.Light
                                     onClicked: {
                                         MainSignals.emitClearHistory(
                                             contactsModel.getServer(chats.currentIndex),
@@ -8432,35 +8400,14 @@ Window {
                                             mainPagePage.showChatPane()
                                     }
                                 }
-                                RightBarButton { // donateRightButton
+                                ContactInfoButton {
                                     id: donateRightButton
                                     Layout.topMargin: 10
-                                    Layout.alignment: Qt.AlignTop
-                                    Layout.fillWidth: true
                                     icon.source: "resources/donate.svg"
                                     buttonColor: theme.yellowAccent
-                                    backgroundColor: theme.background
                                     text: qsTr("Donate")
-                                    font.pixelSize: 12
-                                    font.family: geologicaFont.name
-                                    font.weight: Font.Light
                                     onClicked: {
                                         stack.push(donatePage)
-                                    }
-                                }
-                                RightBarButton {
-                                    id: updatesRightButton
-                                    Layout.alignment: Qt.AlignTop
-                                    Layout.fillWidth: true
-                                    icon.source: "resources/update.svg"
-                                    buttonColor: theme.accent
-                                    backgroundColor: theme.background
-                                    text: qsTr("Updates")
-                                    font.pixelSize: 12
-                                    font.family: geologicaFont.name
-                                    font.weight: Font.Light
-                                    onClicked: {
-                                        stack.push(updatesPage)
                                     }
                                 }
                                 Rectangle { // filler
@@ -9872,102 +9819,63 @@ Window {
             }
         }
     }
-    Component { // messageStasusInfoPage
+    Component {
         id: messageStatusInfoPage
-        Page {
+        EntryPage {
             objectName: "messageStatusInfoPage"
-            Rectangle {
-                anchors.fill: parent
-                color: theme.background
-                BackButton {
-                    id: backButton
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.topMargin: 20
-                    anchors.leftMargin: 20
+            heading: qsTr("Message statuses")
+
+            component StatusRow: RowLayout {
+                id: row
+                required property url iconSource
+                required property string description
+                property bool spinning: false
+                Layout.fillWidth: true
+                Layout.minimumHeight: 40
+                spacing: 14
+
+                ColorImage {
+                    Layout.preferredWidth: 22
+                    Layout.preferredHeight: 22
+                    source: row.iconSource
+                    accentColor: theme.accent
+                    RotationAnimator on rotation {
+                        from: 0
+                        to: 360
+                        duration: 800
+                        running: row.spinning && row.visible
+                        loops: Animation.Infinite
+                    }
                 }
-                ColumnLayout {
-                    anchors.centerIn: parent
-                    spacing: 30
-                    RowLayout {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: 10
-                        ColorImage {
-                            source: "resources/sending.svg"
-                            Layout.preferredWidth: 20
-                            Layout.preferredHeight: 20
-
-                            accentColor: theme.accent
-
-                            RotationAnimator on rotation {
-                                from: 0
-                                to: 360
-                                duration: 800
-                                running: true
-                                loops: Animation.Infinite
-                            }
-                        }
-                        Text {
-                            text: qsTr("Message sending to server")
-                            color: theme.accent
-                            font.pixelSize: 16
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light                            
-                        }
-                    }
-                    RowLayout {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: 10
-                        ColorImage {
-                            source: "resources/internet.svg"
-                            Layout.preferredWidth: 20
-                            accentColor: theme.accent
-                            Layout.preferredHeight: 20
-                        }
-                        Text {
-                            text: qsTr("Message sent to server but not yet delivered")
-                            color: theme.accent
-                            font.pixelSize: 16
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                        }
-                    }
-                    RowLayout {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: 10
-                        ColorImage {
-                            source: "resources/checked.svg"
-                            Layout.preferredWidth: 20
-                            accentColor: theme.accent
-                            Layout.preferredHeight: 20
-                        }
-                        Text {
-                            text: qsTr("Message delivered to recipient")
-                            color: theme.accent
-                            font.pixelSize: 16
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                        }
-                    }
-                    RowLayout {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: 10
-                        ColorImage {
-                            source: "resources/double_checked.svg"
-                            Layout.preferredWidth: 20
-                            accentColor: theme.accent
-                            Layout.preferredHeight: 20
-                        }
-                        Text {
-                            text: qsTr("Message read by recipient")
-                            color: theme.accent
-                            font.pixelSize: 16
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                        }
-                    }
+                Text {
+                    Layout.fillWidth: true
+                    text: row.description
+                    color: theme.text
+                    font.family: geologicaFont.name
+                    font.pixelSize: 16
+                    wrapMode: Text.Wrap
                 }
             }
+
+            fields: [
+                StatusRow {
+                    iconSource: "resources/sending.svg"
+                    description: qsTr("Message sending to server")
+                    spinning: true
+                },
+                StatusRow {
+                    iconSource: "resources/internet.svg"
+                    description: qsTr("Message sent to server but not yet delivered")
+                },
+                StatusRow {
+                    iconSource: "resources/checked.svg"
+                    description: qsTr("Message delivered to recipient")
+                },
+                StatusRow {
+                    iconSource: "resources/double_checked.svg"
+                    description: qsTr("Message read by recipient")
+                }
+            ]
         }
     }
     Component { // e2eInfoPage - page explaining end-to-end encryption and how it works in this messenger

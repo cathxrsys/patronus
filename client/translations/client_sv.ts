@@ -1484,6 +1484,10 @@ Du kan jämföra det med fingeravtrycket som visas på deras enhet.</translation
         <translation>Raderar allt…</translation>
     </message>
     <message>
+        <source>Message statuses</source>
+        <translation>Meddelandestatus</translation>
+    </message>
+    <message>
         <location line="+75"/>
         <source>Message sending to server</source>
         <translation>Meddelande skickas till server</translation>

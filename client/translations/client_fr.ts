@@ -1484,6 +1484,10 @@ Vous pouvez la comparer avec l&apos;empreinte affichée sur son appareil.</trans
         <translation>Effacement en cours…</translation>
     </message>
     <message>
+        <source>Message statuses</source>
+        <translation>Statuts des messages</translation>
+    </message>
+    <message>
         <location line="+75"/>
         <source>Message sending to server</source>
         <translation>Message envoyé au serveur</translation>

@@ -6,6 +6,7 @@ import QtQuick.Effects
 import QtQuick.Shapes
 
 RowLayout {
+    id: setting
     property color accentColor: "white"
     property string settingText: "Setting Text"
     property string settingName: "settingName"
@@ -38,7 +39,7 @@ RowLayout {
         checked: Settings.getBoolSetting(settingName, defaultValue)
         onCheckedChanged: Settings.setBoolSetting(settingName, checked)
 
-        readonly property color strokeColor: checked ? "#ffffff" : "#56585a"
+        readonly property color strokeColor: checked ? setting.accentColor : Qt.alpha(setting.accentColor, 0.32)
 
         background: Rectangle {
             visible: toggle.visualFocus

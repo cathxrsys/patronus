@@ -1484,6 +1484,10 @@ U kunt deze vergelijken met de vingerafdruk op hun apparaat.</translation>
         <translation>Alles wordt gewist…</translation>
     </message>
     <message>
+        <source>Message statuses</source>
+        <translation>Berichtstatussen</translation>
+    </message>
+    <message>
         <location line="+75"/>
         <source>Message sending to server</source>
         <translation>Bericht wordt naar server verzonden</translation>

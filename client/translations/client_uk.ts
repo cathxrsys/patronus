@@ -1484,6 +1484,10 @@ You can compare it with the fingerprint shown on their device.</source>
         <translation>Видалення всього…</translation>
     </message>
     <message>
+        <source>Message statuses</source>
+        <translation>Статуси повідомлень</translation>
+    </message>
+    <message>
         <location line="+75"/>
         <source>Message sending to server</source>
         <translation>Повідомлення надсилається на сервер</translation>

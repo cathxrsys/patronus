@@ -1484,6 +1484,10 @@ Voit verrata sitä heidän laitteellaan näkyvään sormenjälkeen.</translation
         <translation>Poistetaan kaikkea…</translation>
     </message>
     <message>
+        <source>Message statuses</source>
+        <translation>Viestien tilat</translation>
+    </message>
+    <message>
         <location line="+75"/>
         <source>Message sending to server</source>
         <translation>Viestiä lähetetään palvelimelle</translation>
