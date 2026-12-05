@@ -668,6 +668,10 @@
 </translation>
     </message>
     <message>
+        <source>Session fingerprint</source>
+        <translation>Amprentă sesiune</translation>
+    </message>
+    <message>
         <location line="+87"/>
         <source>Remove chat</source>
         <translation>Elimină conversația</translation>
@@ -1571,10 +1575,22 @@ Poți să o compari cu amprenta afișată pe dispozitivul lor.</translation>
     </message>
     <message>
         <location line="-555"/>
-        <source>End-to-end encryption (E2EE) ensures that only you and your conversation partner can read your messages. No third parties, including servers, can access the content of your conversations. This is guaranteed by the use of modern encryption standards such as PQDH (Kyber1024 &amp; X25519), SHA256, HKDF-SHA256, HMAC-SHA256, Ed25519, and Double Ratchet. Imagine that the server is just a relay; it sees absolutely no data except your public data signature key and metadata such as your IP address, interaction activity, and interaction direction. Use Tor or i2p to hide your IP address from the server. Use a password to encrypt all data on your side. 
+        <source>End-to-end encryption</source>
+        <translation>Criptarea end-to-end</translation>
+    </message>
+    <message>
+        <source>End-to-end encryption (E2EE) ensures that only you and your conversation partner can read your messages. No third parties, including servers, can access the content of your conversations.</source>
+        <translation>Criptarea end-to-end (E2EE) asigură că numai tu și partenerul tău de conversație puteți citi mesajele. Niciun terț, inclusiv serverele, nu poate accesa conținutul conversațiilor tale.</translation>
+    </message>
+    <message>
+        <source>Encryption technologies</source>
+        <translation>Tehnologii de criptare</translation>
+    </message>
+    <message>
+        <source>Imagine that the server is just a relay; it sees absolutely no data except your public data signature key and metadata such as your IP address, interaction activity, and interaction direction. Use Tor or i2p to hide your IP address from the server. Use a password to encrypt all data on your side.
 
 We cannot guarantee the confidentiality of correspondence if the device on which the client application data is stored is hacked.</source>
-        <translation>Criptarea end-to-end (E2EE) asigură că numai tu și partenerul tău de conversație puteți citi mesajele. Niciun terț, inclusiv serverele, nu poate accesa conținutul conversațiilor tale. Acest lucru este garantat prin utilizarea standardelor moderne de criptare precum PQDH (Kyber1024 &amp; X25519), SHA256, HKDF-SHA256, HMAC-SHA256, Ed25519 și Double Ratchet. Imaginează-ți că serverul este doar un releu; nu vede absolut niciun date în afară de cheia ta publică de semnătură și metadate precum adresa ta IP, activitatea de interacțiune și direcția interacțiunii. Folosește Tor sau i2p pentru a ascunde adresa ta IP de server. Folosește o parolă pentru a cripta toate datele de pe partea ta.
+        <translation>Imaginează-ți că serverul este doar un releu; nu vede absolut niciun date în afară de cheia ta publică de semnătură și metadate precum adresa ta IP, activitatea de interacțiune și direcția interacțiunii. Folosește Tor sau i2p pentru a ascunde adresa ta IP de server. Folosește o parolă pentru a cripta toate datele de pe partea ta.
 
 Nu putem garanta confidențialitatea corespondenței dacă dispozitivul pe care sunt stocate datele aplicației client este spart.</translation>
     </message>

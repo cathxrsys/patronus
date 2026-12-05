@@ -684,6 +684,10 @@
 </translation>
     </message>
     <message>
+        <source>Session fingerprint</source>
+        <translation>Отпечаток сессии</translation>
+    </message>
+    <message>
         <location line="+87"/>
         <source>Remove chat</source>
         <translation>Удалить чат</translation>
@@ -1587,10 +1591,22 @@ You can compare it with the fingerprint shown on their device.</source>
     </message>
     <message>
         <location line="+226"/>
-        <source>End-to-end encryption (E2EE) ensures that only you and your conversation partner can read your messages. No third parties, including servers, can access the content of your conversations. This is guaranteed by the use of modern encryption standards such as PQDH (Kyber1024 &amp; X25519), SHA256, HKDF-SHA256, HMAC-SHA256, Ed25519, and Double Ratchet. Imagine that the server is just a relay; it sees absolutely no data except your public data signature key and metadata such as your IP address, interaction activity, and interaction direction. Use Tor or i2p to hide your IP address from the server. Use a password to encrypt all data on your side. 
+        <source>End-to-end encryption</source>
+        <translation>Сквозное шифрование</translation>
+    </message>
+    <message>
+        <source>End-to-end encryption (E2EE) ensures that only you and your conversation partner can read your messages. No third parties, including servers, can access the content of your conversations.</source>
+        <translation>Сквозное шифрование (E2EE) гарантирует, что только вы и ваш собеседник можете читать ваши сообщения. Никакие третьи стороны, включая серверы, не могут получить доступ к содержанию ваших разговоров.</translation>
+    </message>
+    <message>
+        <source>Encryption technologies</source>
+        <translation>Технологии шифрования</translation>
+    </message>
+    <message>
+        <source>Imagine that the server is just a relay; it sees absolutely no data except your public data signature key and metadata such as your IP address, interaction activity, and interaction direction. Use Tor or i2p to hide your IP address from the server. Use a password to encrypt all data on your side.
 
 We cannot guarantee the confidentiality of correspondence if the device on which the client application data is stored is hacked.</source>
-        <translation>Сквозное шифрование (E2EE) гарантирует, что только вы и ваш собеседник можете читать ваши сообщения. Никакие третьи стороны, включая серверы, не могут получить доступ к содержанию ваших разговоров. Это гарантируется использованием современных стандартов шифрования, таких как PQDH (Kyber1024 и X25519), SHA256, HKDF-SHA256, HMAC-SHA256, Ed25519 и Double Ratchet. Представьте, что сервер — это просто ретранслятор; он не видит абсолютно никаких данных, кроме вашего публичного ключа подписи данных и метаданных, таких как ваш IP-адрес, активность взаимодействия и направление взаимодействия. Используйте Tor или i2p, чтобы скрыть свой IP-адрес от сервера. Используйте пароль для шифрования всех данных на своей стороне. 
+        <translation>Представьте, что сервер — это просто ретранслятор; он не видит абсолютно никаких данных, кроме вашего публичного ключа подписи данных и метаданных, таких как ваш IP-адрес, активность взаимодействия и направление взаимодействия. Используйте Tor или i2p, чтобы скрыть свой IP-адрес от сервера. Используйте пароль для шифрования всех данных на своей стороне.
 
 Мы не можем гарантировать конфиденциальность переписки, если устройство, на котором хранятся данные клиентского приложения, будет взломано.</translation>
     </message>

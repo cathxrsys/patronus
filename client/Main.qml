@@ -2222,12 +2222,13 @@ Window {
 
     Component { // donate page - page with donation details
         id: donatePage
-        Page {
+        EntryPage {
             id: donatePageRoot
             objectName: "donatePage"
 
             readonly property string githubUrl: "https://github.com/cathxrsys/patronus"
-            readonly property int btnSize: Platform.isMobile ? 120 : 90
+            heading: qsTr("Donate")
+            detail: qsTr("Our project is free, and we need your help.")
 
             // данные для открытого в данный момент QR
             property string qrName: ""
@@ -2256,97 +2257,77 @@ Window {
                 visible: false
             }
 
-            Rectangle {
-                anchors.fill: parent
-                color: theme.background
-
-                BackButton {
-                    id: backButton
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.topMargin: 20
-                    anchors.leftMargin: 20
+            fields: GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                columnSpacing: 10
+                rowSpacing: 10
+                DonationButton {
+                    text: "GitHub"
+                    iconSource: "resources/github.svg"
+                    onClicked: Qt.openUrlExternally(donatePageRoot.githubUrl)
                 }
-
-                Text {
-                    id: donateTitleText
-                    text: qsTr("Our project is free, and we need your help.")
-                    color: theme.accent
-                    font.pixelSize: Platform.isMobile ? 14 : 24
-                    font.family: geologicaFont.name
-                    font.weight: Font.Light
-                    horizontalAlignment: Text.AlignHCenter
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    wrapMode: Text.WordWrap
-                    width: Platform.isMobile ? parent.width * 0.9 : 550
-                    anchors.top: parent.top
-                    anchors.topMargin: Platform.isMobile ? 80 : 50
+                DonationButton {
+                    text: "BTC"
+                    iconSource: "resources/btc.svg"
+                    onClicked: donatePageRoot.openQr("BTC",
+                        "bc1qeh4hnvfr6phf2wmvz3c65s5zssz5nzculavqc9",
+                        "resources/btc.svg")
                 }
-
-                // ---------- Кнопки: на мобилке столбиком, на десктопе в ряд ----------
-                Grid {
-                    id: buttonsRow
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.top: donateTitleText.bottom
-                    anchors.topMargin: 50
-                    columns: Platform.isMobile ? 1 : 4
-                    spacing: Platform.isMobile ? 14 : 24
-
-                    // GitHub
-                    IconButton {
-                        iconSource: "resources/github.svg"
-                        onClicked: Qt.openUrlExternally(donatePageRoot.githubUrl)
-                    }
-                    // BTC
-                    IconButton {
-                        iconSource: "resources/btc.svg"
-                        onClicked: donatePageRoot.openQr("BTC",
-                            "bc1qeh4hnvfr6phf2wmvz3c65s5zssz5nzculavqc9",
-                            "resources/btc.svg")
-                    }
-                    // ETH
-                    IconButton {
-                        iconSource: "resources/eth.svg"
-                        onClicked: donatePageRoot.openQr("ETH",
-                            "0xCd63513ec76AFf7f946D280754976f6094C6047D",
-                            "resources/eth.svg")
-                    }
-                    // TRX
-                    IconButton {
-                        iconSource: "resources/trx.svg"
-                        onClicked: donatePageRoot.openQr("TRX",
-                            "TTbqkbQ7gPvo9fdhVhGvLq7uv55kRhZ4gA",
-                            "resources/trx.svg")
-                    }
+                DonationButton {
+                    text: "ETH"
+                    iconSource: "resources/eth.svg"
+                    onClicked: donatePageRoot.openQr("ETH",
+                        "0xCd63513ec76AFf7f946D280754976f6094C6047D",
+                        "resources/eth.svg")
+                }
+                DonationButton {
+                    text: "TRX"
+                    iconSource: "resources/trx.svg"
+                    onClicked: donatePageRoot.openQr("TRX",
+                        "TTbqkbQ7gPvo9fdhVhGvLq7uv55kRhZ4gA",
+                        "resources/trx.svg")
                 }
             }
 
-            // ---------- Кнопка-иконка ----------
-            component IconButton: Rectangle {
-                id: btn
-                property url iconSource
-                signal clicked()
-
-                width: donatePageRoot.btnSize
-                height: donatePageRoot.btnSize
-                radius: width * 0.3
-                color: theme.background
-                scale: mouse.pressed ? 0.92 : (mouse.containsMouse ? 1.06 : 1.0)
-                Behavior on scale { NumberAnimation { duration: 100 } }
-
-                ColorImage {
-                    anchors.centerIn: parent
-                    width: parent.width * 0.5
-                    height: width
-                    source: btn.iconSource
-                    accentColor: theme.accent
+            component DonationButton: Button {
+                id: action
+                required property url iconSource
+                Layout.fillWidth: true
+                Layout.preferredWidth: 140
+                implicitHeight: 64
+                leftPadding: 12
+                rightPadding: 12
+                topInset: 0
+                bottomInset: 0
+                hoverEnabled: true
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                background: Rectangle {
+                    radius: 8
+                    color: Qt.alpha(theme.accent, action.down ? 0.06 : action.hovered ? 0.035 : 0.015)
+                    border.width: action.visualFocus ? 2 : 0
+                    border.color: theme.accent
                 }
-                MouseArea {
-                    id: mouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: btn.clicked()
+                contentItem: Item {
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 10
+                        ColorImage {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 24
+                            height: width
+                            source: action.iconSource
+                            accentColor: theme.accent
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: action.text
+                            color: theme.text
+                            font.family: geologicaFont.name
+                            font.pixelSize: 15
+                            font.weight: Font.Medium
+                        }
+                    }
                 }
             }
 
@@ -3028,7 +3009,8 @@ Window {
         property string detail
         property bool backAvailable: true
         property alias fields: form.data
-        readonly property int compactBrandHeight: 68
+        property Component illustration
+        readonly property real compactBrandHeight: illustration ? illustrationLoader.implicitHeight : 68
         property bool centeredIntro: false
         readonly property bool wide: width >= 820 && !centeredIntro
         background: Rectangle { color: theme.background }
@@ -3074,7 +3056,7 @@ Window {
             Item {
                 id: sheet
                 width: Math.min(viewport.width - 32, entry.wide ? 900 : 484)
-                height: entry.wide ? Math.max(344, form.implicitHeight + 72)
+                height: entry.wide ? Math.max(344, form.implicitHeight + 72, illustrationLoader.implicitHeight + 32)
                                    : entry.compactBrandHeight + form.implicitHeight + 52
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: (viewport.contentHeight - height) / 2
@@ -3084,7 +3066,14 @@ Window {
                     y: 8
                     width: entry.wide ? sheet.width * 0.39 : sheet.width - 16
                     height: entry.wide ? sheet.height - 16 : entry.compactBrandHeight
+                    Loader {
+                        id: illustrationLoader
+                        anchors.centerIn: parent
+                        width: parent.width
+                        sourceComponent: entry.illustration
+                    }
                     Logo {
+                        visible: !entry.illustration
                         width: entry.wide ? 144 : 56
                         height: width
                         x: (entry.wide || entry.centeredIntro) ? (parent.width - width) / 2 : 12
@@ -8626,91 +8615,53 @@ Window {
     }
     Component { // sessionFingerprintPage - page for displaying the current session fingerprint used to verify the contact
         id: sessionFingerprintPage
-        Page {
+        EntryPage {
+            id: sessionPage
             objectName: "sessionFingerprintPage"
             property string fingerprint: ""
             property string fromServer: ""
             property string fromPubKey: ""
 
+            heading: qsTr("Session fingerprint")
+            detail: qsTr("Use this fingerprint to verify the session with your contact.\nYou can compare it with the fingerprint shown on their device.")
 
             Connections {
                 target: MainSignals
-                function onSessionFingerprintChanged(serverId, fromPubKey2, newFingerprint) {
-                    console.log('\n\n' + serverId + '\n' + fromServer + '\n' + fromPubKey2 + '\n' + fromPubKey + '\n\n')
-                    if (serverId === fromServer && fromPubKey2 === fromPubKey) {
-                        console.log('!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!')
-                        fingerprint = newFingerprint
-                        //infoSessionFingerprintButton.text = qsTr("Session fingerprint:\n") + newFingerprint
-                    }
+                function onSessionFingerprintChanged(serverId, contactKey, newFingerprint) {
+                    if (serverId === sessionPage.fromServer && contactKey === sessionPage.fromPubKey)
+                        sessionPage.fingerprint = newFingerprint
                 }
             }
 
-            Rectangle {
-                anchors.fill: parent
-                color: theme.background
-                BackButton {
-                    id: backButton
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.topMargin: 20
-                    anchors.leftMargin: 20
+            illustration: Column {
+                spacing: 16
+                Grid {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    columns: 10
+                    spacing: 2
+                    readonly property int tileSize: Math.min(20, Math.max(1, Math.floor((parent.width - 18) / 10)))
+                    Repeater {
+                        model: sessionPage.fingerprintToColors(sessionPage.fingerprint)
+                        Rectangle {
+                            width: parent.tileSize
+                            height: width
+                            radius: 2
+                            color: modelData
+                        }
+                    }
                 }
-                Column {
-                    anchors.centerIn: parent
-                    spacing: 10
-                    Grid {
-                        id: fingerprintGrid
-                        columns: 10  // 5 columns (matching the number of fingerprint groups)
-                        spacing: 2
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.bottomMargin: 40
-                        Repeater {
-                            model: fingerprintToColors(fingerprint)
-                            Rectangle {
-                                width: 20
-                                height: 20
-                                radius: 2
-                                color: modelData
-                            }
-                        }
+                EntryButton {
+                    width: parent.width
+                    secondary: true
+                    enabled: sessionPage.fingerprint.length > 0
+                    text: copiedTimer.running ? qsTr("Session id copied to clipboard") : sessionPage.fingerprint
+                    onClicked: {
+                        ClipboardHelper.setText(sessionPage.fingerprint)
+                        copiedTimer.restart()
                     }
-                    Text {
-                        id: fingerprintText
-                        property string originalText: fingerprint
-                        text: fingerprint
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        topPadding: 20
-                        color: theme.accent
-                        font.pixelSize: 16
-                        font.family: geologicaFont.name
-                        font.weight: Font.Bold
-                        Timer {
-                            id: copiedTimer
-                            interval: 1000
-                            onTriggered: {
-                                fingerprintText.text = fingerprintText.originalText
-                            }
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                ClipboardHelper.setText(fingerprint)
-                                fingerprintText.text = qsTr("Session id copied to clipboard")
-                                copiedTimer.restart()
-                            }
-                        }
-                    }
-                    Text {
-                        text: qsTr("Use this fingerprint to verify the session with your contact.\nYou can compare it with the fingerprint shown on their device.")
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        color: theme.lowAccent
-                        topPadding: 60
-                        font.pixelSize: Platform.isMobile ? 10 : 12
-                        font.family: geologicaFont.name
-                        font.weight: Font.Light
-                        wrapMode: Text.WordWrap
-                        horizontalAlignment: Text.AlignHCenter
+                    Timer {
+                        id: copiedTimer
+                        interval: 1000
                     }
                 }
             }
@@ -10490,122 +10441,138 @@ Window {
     Component { // e2eInfoPage - page explaining end-to-end encryption and how it works in this messenger
         id: e2eInfoPage
         Page {
+            id: encryptionPage
             objectName: "e2eInfoPage"
-            readonly property bool compactLayout: width < 640 || Platform.isMobile
-            Rectangle {
-                anchors.fill: parent
-                color: theme.background
+            readonly property bool desktop: Platform.isDesktop
+            readonly property bool twoColumns: desktop || width >= 820
+            background: Rectangle { color: theme.background }
+            header: Item {
+                height: 56
                 BackButton {
-                    id: backButton
-                    anchors.top: parent.top
                     anchors.left: parent.left
-                    anchors.topMargin: 20
-                    anchors.leftMargin: 20
+                    anchors.leftMargin: 16
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: 44
                 }
-                ScrollView {
-                    id: e2eInfoScroll
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.topMargin: compactLayout ? 72 : 40
-                    anchors.leftMargin: compactLayout ? 12 : 20
-                    anchors.rightMargin: compactLayout ? 12 : 20
-                    anchors.bottomMargin: compactLayout ? 12 : 20
-                    contentWidth: availableWidth
-                    contentHeight: e2eInfoLayout.implicitHeight
-                    clip: true
-                    WheelScroller { flickable: e2eInfoScroll.contentItem }
-                    ScrollBar.horizontal: null
+            }
 
-                    ColumnLayout {
-                        id: e2eInfoLayout
-                        width: Math.min(compactLayout ? parent.width : 500, parent.width)
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: compactLayout ? 14 : 10
+            Flickable {
+                id: encryptionViewport
+                anchors.fill: parent
+                contentWidth: width
+                contentHeight: Math.max(height, sections.height + (encryptionPage.twoColumns ? 64 : 72))
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                flickableDirection: Flickable.VerticalFlick
+                ScrollBar.vertical: ScrollBar {}
 
-                        Item {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: compactLayout ? 96 : 70
+                GridLayout {
+                    id: sections
+                    width: Math.min(encryptionViewport.width - (encryptionPage.twoColumns ? 64 : 72),
+                                    encryptionPage.twoColumns ? 960 : 444)
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: (encryptionViewport.contentHeight - height) / 2 - (encryptionPage.twoColumns ? 0 : 8)
+                    columns: encryptionPage.twoColumns ? 2 : 1
+                    columnSpacing: encryptionPage.width >= 820 ? 48 : 24
+                    rowSpacing: encryptionPage.desktop ? 32 : 14
+                    readonly property real leftWidth: Math.round((width - columnSpacing) * 0.39)
 
-                            RowLayout {
-                                anchors.centerIn: parent
-                                spacing: compactLayout ? 10 : 25
-
+                    Item {
+                        Layout.preferredWidth: encryptionPage.twoColumns ? sections.leftWidth : sections.width
+                        Layout.preferredHeight: encryptionPage.twoColumns ? 100 : 68
+                        Layout.rowSpan: encryptionPage.twoColumns && !encryptionPage.desktop ? 3 : 1
+                        Layout.bottomMargin: encryptionPage.twoColumns ? 0 : 6
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: encryptionPage.twoColumns ? 12 : 8
+                            Repeater {
+                                model: ["notebook.svg", "arrows.svg", "blowfish.svg", "arrows.svg", "notebook.svg"]
                                 ColorImage {
-                                    source: "resources/notebook.svg"
-                                    Layout.preferredHeight: compactLayout ? 44 : 70
-                                    Layout.preferredWidth: compactLayout ? 44 : 70
-                                    accentColor: theme.accent
-                                }
-                                ColorImage {
-                                    source: "resources/arrows.svg"
-                                    Layout.preferredHeight: compactLayout ? 28 : 50
-                                    Layout.preferredWidth: compactLayout ? 28 : 50
-                                    accentColor: theme.accent
-                                }
-                                ColorImage {
-                                    source: "resources/blowfish.svg"
-                                    Layout.preferredHeight: compactLayout ? 44 : 70
-                                    Layout.preferredWidth: compactLayout ? 44 : 70
-                                    accentColor: theme.accent
-                                }
-                                ColorImage {
-                                    source: "resources/arrows.svg"
-                                    Layout.preferredHeight: compactLayout ? 28 : 50
-                                    Layout.preferredWidth: compactLayout ? 28 : 50
-                                    accentColor: theme.accent
-                                }
-                                ColorImage {
-                                    source: "resources/notebook.svg"
-                                    Layout.preferredHeight: compactLayout ? 44 : 70
-                                    Layout.preferredWidth: compactLayout ? 44 : 70
+                                    required property string modelData
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: (modelData === "arrows.svg" ? 0.5 : 1)
+                                           * Math.min(encryptionPage.twoColumns ? 64 : 44, (parent.parent.width - 48) / 4)
+                                    height: width
+                                    source: "resources/" + modelData
                                     accentColor: theme.accent
                                 }
                             }
                         }
-
-                        GradientLine {
-                            id: gradientLineE2E
-                            colorSide: "transparent"
-                            colorOutSide: theme.lowAccent
-                            colorCenter: theme.accent
-                            Layout.fillWidth: true
-                            Layout.bottomMargin: compactLayout ? 4 : 12
-                        }
-
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 14
                         Text {
-                            id: e2eInfoText
-                            text: qsTr("End-to-end encryption (E2EE) ensures that only you and your conversation partner can read your messages. No third parties, including servers, can access the content of your conversations. This is guaranteed by the use of modern encryption standards such as PQDH (Kyber1024 & X25519), SHA256, HKDF-SHA256, HMAC-SHA256, Ed25519, and Double Ratchet. Imagine that the server is just a relay; it sees absolutely no data except your public data signature key and metadata such as your IP address, interaction activity, and interaction direction. Use Tor or i2p to hide your IP address from the server. Use a password to encrypt all data on your side. \n\nWe cannot guarantee the confidentiality of correspondence if the device on which the client application data is stored is hacked.")
-                            color: theme.accent
-                            font.pixelSize: compactLayout ? 13 : 14
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                            wrapMode: Text.WordWrap
                             Layout.fillWidth: true
-                            Layout.bottomMargin: compactLayout ? 16 : 24
+                            text: qsTr("End-to-end encryption")
+                            color: theme.text
+                            font.family: geologicaFont.name
+                            font.pixelSize: encryptionPage.twoColumns ? 34 : 27
+                            font.weight: Font.DemiBold
+                            wrapMode: Text.Wrap
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            Layout.bottomMargin: encryptionPage.desktop ? 0 : 8
+                            text: qsTr("End-to-end encryption (E2EE) ensures that only you and your conversation partner can read your messages. No third parties, including servers, can access the content of your conversations.")
+                            color: theme.text
+                            opacity: 0.8
+                            font.family: geologicaFont.name
+                            font.pixelSize: 16
+                            lineHeight: 1.18
+                            wrapMode: Text.Wrap
                         }
                     }
-                }
-                Connections {
-                    target: Platform.isAndroid && AndroidSystemUi.available ? AndroidSystemUi : null
-                    function onKeyboardHeightChanged() {
-                        if (AndroidSystemUi.keyboardHeight <= 0) {
-                            mainWindow.lastKeyboardTarget = null
-                            return
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: encryptionPage.desktop ? sections.leftWidth : Infinity
+                        Layout.alignment: Qt.AlignLeft | Qt.AlignTop
+                        spacing: 14
+                        Text {
+                            Layout.fillWidth: true
+                            text: qsTr("Encryption technologies")
+                            color: theme.text
+                            font.family: geologicaFont.name
+                            font.pixelSize: 18
+                            font.weight: Font.DemiBold
+                            wrapMode: Text.Wrap
                         }
-                        // activeFocusItem may be null if our IC-init fallback called
-                        // requestFocus(qtEditText), temporarily clearing QML focus.
-                        var focusItem = mainWindow.activeFocusItem || mainWindow.lastKeyboardTarget
-                        if (!focusItem)
-                            return
-                        var pos = focusItem.mapToItem(columnLayout, 0, 0)
-                        if (pos.y < 0 || pos.y >= columnLayout.height)
-                            return
-                        var itemBottom = pos.y + focusItem.height
-                        var visibleBottom = scrollArea1.contentItem.contentY + scrollArea1.height
-                        if (itemBottom > visibleBottom)
-                            scrollArea1.contentItem.contentY = Math.max(0, itemBottom - scrollArea1.height + 20)
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Repeater {
+                                model: ["PQDH (Kyber1024 & X25519)", "XChaCha20Poly1305", "SHA256",
+                                        "HKDF-SHA256", "HMAC-SHA256", "Ed25519", "Double Ratchet"]
+                                Rectangle {
+                                    required property string modelData
+                                    implicitWidth: algorithm.implicitWidth + 20
+                                    implicitHeight: algorithm.implicitHeight + 10
+                                    radius: 8
+                                    color: Qt.alpha(theme.accent, encryptionPage.desktop ? 0.07 : 0.10)
+                                    Text {
+                                        id: algorithm
+                                        anchors.centerIn: parent
+                                        text: parent.modelData
+                                        color: theme.accent
+                                        font.family: geologicaFont.name
+                                        font.pixelSize: 13
+                                        font.weight: Font.Medium
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignTop
+                        Layout.topMargin: encryptionPage.desktop ? 0 : 8
+                        text: qsTr("Imagine that the server is just a relay; it sees absolutely no data except your public data signature key and metadata such as your IP address, interaction activity, and interaction direction. Use Tor or i2p to hide your IP address from the server. Use a password to encrypt all data on your side.\n\nWe cannot guarantee the confidentiality of correspondence if the device on which the client application data is stored is hacked.")
+                        color: theme.text
+                        opacity: 0.8
+                        font.family: geologicaFont.name
+                        font.pixelSize: 16
+                        lineHeight: 1.18
+                        wrapMode: Text.Wrap
                     }
                 }
             }

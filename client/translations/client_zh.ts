@@ -668,6 +668,10 @@
 </translation>
     </message>
     <message>
+        <source>Session fingerprint</source>
+        <translation>会话指纹</translation>
+    </message>
+    <message>
         <location line="+87"/>
         <source>Remove chat</source>
         <translation>删除聊天</translation>
@@ -1571,10 +1575,22 @@ You can compare it with the fingerprint shown on their device.</source>
     </message>
     <message>
         <location line="-555"/>
-        <source>End-to-end encryption (E2EE) ensures that only you and your conversation partner can read your messages. No third parties, including servers, can access the content of your conversations. This is guaranteed by the use of modern encryption standards such as PQDH (Kyber1024 &amp; X25519), SHA256, HKDF-SHA256, HMAC-SHA256, Ed25519, and Double Ratchet. Imagine that the server is just a relay; it sees absolutely no data except your public data signature key and metadata such as your IP address, interaction activity, and interaction direction. Use Tor or i2p to hide your IP address from the server. Use a password to encrypt all data on your side. 
+        <source>End-to-end encryption</source>
+        <translation>端到端加密</translation>
+    </message>
+    <message>
+        <source>End-to-end encryption (E2EE) ensures that only you and your conversation partner can read your messages. No third parties, including servers, can access the content of your conversations.</source>
+        <translation>端到端加密（E2EE）确保只有您和您的对话伙伴可以阅读您的消息。包括服务器在内的任何第三方都无法访问您的对话内容。</translation>
+    </message>
+    <message>
+        <source>Encryption technologies</source>
+        <translation>加密技术</translation>
+    </message>
+    <message>
+        <source>Imagine that the server is just a relay; it sees absolutely no data except your public data signature key and metadata such as your IP address, interaction activity, and interaction direction. Use Tor or i2p to hide your IP address from the server. Use a password to encrypt all data on your side.
 
 We cannot guarantee the confidentiality of correspondence if the device on which the client application data is stored is hacked.</source>
-        <translation>端到端加密（E2EE）确保只有您和您的对话伙伴可以阅读您的消息。包括服务器在内的任何第三方都无法访问您的对话内容。这通过使用现代加密标准来保证，如 PQDH（Kyber1024 和 X25519）、SHA256、HKDF-SHA256、HMAC-SHA256、Ed25519 和 Double Ratchet。可以把服务器想象成一个中继器，除了您的公钥签名以及元数据（如您的 IP 地址、交互活动和交互方向）之外，它完全看不到任何数据。使用 Tor 或 i2p 来对服务器隐藏您的 IP 地址。使用密码加密您本地的所有数据。
+        <translation>可以把服务器想象成一个中继器，除了您的公钥签名以及元数据（如您的 IP 地址、交互活动和交互方向）之外，它完全看不到任何数据。使用 Tor 或 i2p 来对服务器隐藏您的 IP 地址。使用密码加密您本地的所有数据。
 
 如果存储客户端应用程序数据的设备遭到入侵，我们无法保证通信的机密性。</translation>
     </message>

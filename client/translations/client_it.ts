@@ -668,6 +668,10 @@
 </translation>
     </message>
     <message>
+        <source>Session fingerprint</source>
+        <translation>Impronta digitale della sessione</translation>
+    </message>
+    <message>
         <location line="+87"/>
         <source>Remove chat</source>
         <translation>Rimuovi chat</translation>
@@ -1571,12 +1575,24 @@ Puoi confrontarla con l&apos;impronta mostrata sul loro dispositivo.</translatio
     </message>
     <message>
         <location line="-555"/>
-        <source>End-to-end encryption (E2EE) ensures that only you and your conversation partner can read your messages. No third parties, including servers, can access the content of your conversations. This is guaranteed by the use of modern encryption standards such as PQDH (Kyber1024 &amp; X25519), SHA256, HKDF-SHA256, HMAC-SHA256, Ed25519, and Double Ratchet. Imagine that the server is just a relay; it sees absolutely no data except your public data signature key and metadata such as your IP address, interaction activity, and interaction direction. Use Tor or i2p to hide your IP address from the server. Use a password to encrypt all data on your side. 
+        <source>End-to-end encryption</source>
+        <translation>Crittografia end-to-end</translation>
+    </message>
+    <message>
+        <source>End-to-end encryption (E2EE) ensures that only you and your conversation partner can read your messages. No third parties, including servers, can access the content of your conversations.</source>
+        <translation>La crittografia end-to-end (E2EE) garantisce che solo tu e il tuo interlocutore possiate leggere i vostri messaggi. Nessuna terza parte, inclusi i server, può accedere al contenuto delle vostre conversazioni.</translation>
+    </message>
+    <message>
+        <source>Encryption technologies</source>
+        <translation>Tecnologie di crittografia</translation>
+    </message>
+    <message>
+        <source>Imagine that the server is just a relay; it sees absolutely no data except your public data signature key and metadata such as your IP address, interaction activity, and interaction direction. Use Tor or i2p to hide your IP address from the server. Use a password to encrypt all data on your side.
 
 We cannot guarantee the confidentiality of correspondence if the device on which the client application data is stored is hacked.</source>
-        <translation>La crittografia end-to-end (E2EE) garantisce che solo tu e il tuo interlocutore possiate leggere i vostri messaggi. Nessuna terza parte, inclusi i server, può accedere al contenuto delle vostre conversazioni. Questo è garantito dall&apos;uso di standard di crittografia moderni come PQDH (Kyber1024 &amp; X25519), SHA256, HKDF-SHA256, HMAC-SHA256, Ed25519 e Double Ratchet. Immagina che il server sia solo un relay; non vede assolutamente alcun dato tranne la tua chiave pubblica di firma e metadati come il tuo indirizzo IP, l&apos;attività di interazione e la direzione dell&apos;interazione. Usa Tor o i2p per nascondere il tuo indirizzo IP al server. Usa una password per crittografare tutti i dati dal tuo lato.
+        <translation>Immagina che il server sia solo un relay; non vede assolutamente alcun dato tranne la tua chiave pubblica di firma e metadati come il tuo indirizzo IP, l'attività di interazione e la direzione dell'interazione. Usa Tor o i2p per nascondere il tuo indirizzo IP al server. Usa una password per crittografare tutti i dati dal tuo lato.
 
-Non possiamo garantire la riservatezza della corrispondenza se il dispositivo su cui sono memorizzati i dati dell&apos;applicazione client viene violato.</translation>
+Non possiamo garantire la riservatezza della corrispondenza se il dispositivo su cui sono memorizzati i dati dell'applicazione client viene violato.</translation>
     </message>
     <message>
         <location line="+186"/>

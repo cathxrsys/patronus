@@ -668,6 +668,10 @@
 </translation>
     </message>
     <message>
+        <source>Session fingerprint</source>
+        <translation>Sormenjälki</translation>
+    </message>
+    <message>
         <location line="+87"/>
         <source>Remove chat</source>
         <translation>Poista keskustelu</translation>
@@ -1571,10 +1575,22 @@ Voit verrata sitä heidän laitteellaan näkyvään sormenjälkeen.</translation
     </message>
     <message>
         <location line="-555"/>
-        <source>End-to-end encryption (E2EE) ensures that only you and your conversation partner can read your messages. No third parties, including servers, can access the content of your conversations. This is guaranteed by the use of modern encryption standards such as PQDH (Kyber1024 &amp; X25519), SHA256, HKDF-SHA256, HMAC-SHA256, Ed25519, and Double Ratchet. Imagine that the server is just a relay; it sees absolutely no data except your public data signature key and metadata such as your IP address, interaction activity, and interaction direction. Use Tor or i2p to hide your IP address from the server. Use a password to encrypt all data on your side. 
+        <source>End-to-end encryption</source>
+        <translation>Päästä päähän -salaus</translation>
+    </message>
+    <message>
+        <source>End-to-end encryption (E2EE) ensures that only you and your conversation partner can read your messages. No third parties, including servers, can access the content of your conversations.</source>
+        <translation>Päästä päähän -salaus (E2EE) varmistaa, että vain sinä ja keskustelukumppanisi voitte lukea viestinne. Kolmannet osapuolet, mukaan lukien palvelimet, eivät voi käyttää keskustelujenne sisältöä.</translation>
+    </message>
+    <message>
+        <source>Encryption technologies</source>
+        <translation>Salaustekniikat</translation>
+    </message>
+    <message>
+        <source>Imagine that the server is just a relay; it sees absolutely no data except your public data signature key and metadata such as your IP address, interaction activity, and interaction direction. Use Tor or i2p to hide your IP address from the server. Use a password to encrypt all data on your side.
 
 We cannot guarantee the confidentiality of correspondence if the device on which the client application data is stored is hacked.</source>
-        <translation>Päästä päähän -salaus (E2EE) varmistaa, että vain sinä ja keskustelukumppanisi voitte lukea viestinne. Kolmannet osapuolet, mukaan lukien palvelimet, eivät voi käyttää keskustelujenne sisältöä. Tämä taataan käyttämällä moderneja salausstandardeja, kuten PQDH (Kyber1024 &amp; X25519), SHA256, HKDF-SHA256, HMAC-SHA256, Ed25519 ja Double Ratchet. Palvelin toimii vain välittäjänä; se ei näe mitään muuta tietoa paitsi julkisen allekirjoitusavaimen ja metatiedot, kuten IP-osoitteen, vuorovaikutuksen aktiivisuuden ja vuorovaikutuksen suunnan. Käytä Toria tai i2p:tä piilottaaksesi IP-osoitteesi palvelimelta. Käytä salasanaa salataksesi kaikki tiedot omalla puolellasi.
+        <translation>Palvelin toimii vain välittäjänä; se ei näe mitään muuta tietoa paitsi julkisen allekirjoitusavaimen ja metatiedot, kuten IP-osoitteen, vuorovaikutuksen aktiivisuuden ja vuorovaikutuksen suunnan. Käytä Toria tai i2p:tä piilottaaksesi IP-osoitteesi palvelimelta. Käytä salasanaa salataksesi kaikki tiedot omalla puolellasi.
 
 Emme voi taata viestinnän luottamuksellisuutta, jos laite, johon asiakassovelluksen tiedot on tallennettu, hakkeroituu.</translation>
     </message>
