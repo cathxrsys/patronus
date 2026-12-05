@@ -9694,504 +9694,154 @@ Window {
             }
         }
     }
-    Component { // hackedPage - "I've been hacked" panic screen: revoke the identity key after a code confirmation
-        id: hackedPage
-        Page {
-            id: hackedPagePage
-            objectName: "hackedPage"
+    component AccountConfirmationPage: EntryPage {
+        id: confirmation
+        required property url warningIcon
+        required property string actionText
+        required property string warningText
+        required property string statusText
+        required property bool completed
+        property string optionText: ""
+        readonly property bool optionChecked: option.checked
+        readonly property string confirmCode: {
+            let digits = ""
+            for (let i = 0; i < 16; ++i)
+                digits += Math.floor(Math.random() * 10)
+            return digits
+        }
+        signal confirmed()
 
-            // Anti-fat-finger confirmation code. It only guards against an accidental tap
-            // (it is shown on the same screen the attacker would also see), not against a
-            // real attacker - see the threat model in JOBS.md #10. Regenerated on open.
-            property string confirmCode: ""
-            // Persisted once the user revokes their own key, so re-opening this page
-            // shows the "already revoked" state instead of letting them run the flow
-            // again. The server treats revocation as idempotent regardless; this is
-            // the local guard against a pointless second attempt.
-            property bool alreadyRevoked: Settings.getBoolSetting("ownIdentityRevoked", false)
-
-            function generateCode() {
-                var s = ""
-                for (var i = 0; i < 16; ++i)
-                    s += Math.floor(Math.random() * 10)
-                confirmCode = s
+        detail: completed ? statusText : warningText
+        focusedField: codeField.activeFocus ? codeField : null
+        illustration: Item {
+            implicitHeight: confirmation.wide ? 144 : 64
+            ColorImage {
+                x: confirmation.wide ? (parent.width - width) / 2 : 12
+                anchors.verticalCenter: parent.verticalCenter
+                width: confirmation.wide ? 120 : 48
+                height: width
+                source: confirmation.warningIcon
+                accentColor: theme.redAccent
             }
-
-            Component.onCompleted: generateCode()
-
-            Rectangle {
-                anchors.fill: parent
-                color: theme.background
-
-                BackButton {
-                    id: backButton
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.topMargin: 20
-                    anchors.leftMargin: 20
+        }
+        fields: [
+            CheckBox {
+                id: option
+                visible: !confirmation.completed && confirmation.optionText.length > 0
+                Layout.fillWidth: true
+                spacing: 12
+                text: confirmation.optionText
+                Material.accent: theme.redAccent
+                contentItem: Text {
+                    leftPadding: option.indicator.width + option.spacing
+                    verticalAlignment: Text.AlignVCenter
+                    text: option.text
+                    color: theme.text
+                    font.family: geologicaFont.name
+                    font.pixelSize: 15
+                    wrapMode: Text.Wrap
                 }
-
-                ScrollView {
-                    id: hackedScroll
-                    anchors.top: parent.top
-                    anchors.topMargin: 80
-                    anchors.bottom: parent.bottom
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: parent.width * (Platform.isMobile ? 0.86 : 0.5)
-                    ScrollBar.vertical.policy: ScrollBar.AsNeeded
-                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-
-                    ColumnLayout {
-                        id: hackedColumn
-                        width: hackedScroll.width
-                        spacing: 16
-
-                        RowLayout {
-                            Layout.alignment: Qt.AlignHCenter
-                            spacing: 12
-
-                            ColorImage {
-                                source: "resources/hacker.svg"
-                                accentColor: theme.redAccent
-                                Layout.preferredWidth: 30
-                                Layout.preferredHeight: 30
-                                Layout.alignment: Qt.AlignVCenter
-                            }
-                            Text {
-                                text: qsTr("I've been hacked")
-                                color: theme.redAccent
-                                font.pixelSize: 22
-                                font.family: geologicaFont.name
-                                font.weight: Font.Bold
-                                Layout.alignment: Qt.AlignVCenter
-                            }
-                        }
-
-                        GradientLine {
-                            Layout.fillWidth: true
-                            height: 2
-                            colorSide: "transparent"
-                            colorOutSide: theme.redAccent
-                            colorCenter: theme.redAccent
-                        }
-
-                        Text {
-                            visible: !hackedPagePage.alreadyRevoked
-                            text: qsTr("This permanently revokes your key. Everyone you have chatted with will stop trusting it, all your sessions will be terminated, and no one will be able to start a new session with this identity.<br><br><b>This cannot be undone.</b> Afterwards you will have to create a new identity and re-verify it in person with every contact.")
-                            color: theme.accent
-                            font.pixelSize: 14
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                            textFormat: Text.RichText
-                            wrapMode: Text.WordWrap
-                            Layout.fillWidth: true
-                        }
-
-                        Text {
-                            visible: !hackedPagePage.alreadyRevoked
-                            text: qsTr("Type this code to confirm:")
-                            color: theme.halfAccent
-                            font.pixelSize: 13
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                            Layout.topMargin: 6
-                            Layout.alignment: Qt.AlignHCenter
-                        }
-
-                        Text {
-                            visible: !hackedPagePage.alreadyRevoked
-                            text: hackedPagePage.confirmCode.replace(/(.{4})(?=.)/g, "$1 ")
-                            color: theme.redAccent
-                            font.pixelSize: 18
-                            font.family: geologicaFont.name
-                            font.weight: Font.Bold
-                            font.letterSpacing: 2
-                            Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignHCenter
-                            wrapMode: Text.WrapAnywhere
-                        }
-
-                        TextField {
-                            id: codeField
-                            visible: !hackedPagePage.alreadyRevoked
-                            // The committed text plus the in-progress IME preedit, with any
-                            // non-digits stripped. On Android the last typed digit often sits
-                            // in the composing buffer (preeditText) and is not yet in `text`,
-                            // which made the confirm button stay dim for a code that looked
-                            // correct; stray spaces are dropped too.
-                            readonly property string enteredCode: (text + preeditText).replace(/[^0-9]/g, "")
-                            Layout.preferredWidth: 300
-                            Layout.maximumWidth: hackedColumn.width
-                            Layout.alignment: Qt.AlignHCenter
-                            horizontalAlignment: TextInput.AlignHCenter
-                            maximumLength: 16
-                            inputMethodHints: Qt.ImhDigitsOnly | Qt.ImhNoPredictiveText
-                            validator: RegularExpressionValidator { regularExpression: /[0-9]{0,16}/ }
-                            font.pixelSize: 16
-                            font.family: geologicaFont.name
-                            font.letterSpacing: 2
-                            color: theme.accent
-                            selectedTextColor: theme.background
-                            // Bring up the on-screen keyboard on mobile when the field gains
-                            // focus (the app manages the Android IME manually).
-                            onActiveFocusChanged: {
-                                if (activeFocus && Platform.isAndroid && AndroidSystemUi.available)
-                                    Qt.callLater(function() {
-                                        if (codeField.activeFocus) {
-                                            mainWindow.lastKeyboardTarget = codeField
-                                            AndroidSystemUi.showKeyboardWithHints(codeField.inputMethodHints)
-                                        }
-                                    })
-                            }
-                            // Re-tapping an already-focused field does not change activeFocus,
-                            // so the focus handler above would not re-open a manually dismissed
-                            // keyboard. This re-requests it on every tap.
-                            TapHandler {
-                                enabled: Platform.isAndroid && AndroidSystemUi.available
-                                onTapped: {
-                                    codeField.forceActiveFocus()
-                                    mainWindow.lastKeyboardTarget = codeField
-                                    AndroidSystemUi.showKeyboardWithHints(codeField.inputMethodHints)
-                                }
-                            }
-                            background: Rectangle {
-                                color: theme.lowestAccent
-                                radius: 4
-                                border.width: 1
-                                border.color: codeField.enteredCode.length === 16
-                                    ? (codeField.enteredCode === hackedPagePage.confirmCode ? theme.redAccent : theme.lowAccent)
-                                    : "transparent"
-                            }
-                        }
-
-                        ActionButton {
-                            id: confirmHackedButton
-                            text: qsTr("Revoke my key")
-                            buttonColor: theme.redAccent
-                            textColor: theme.background
-                            font.family: geologicaFont.name
-                            font.weight: Font.Medium
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.topMargin: 6
-                            visible: !hackedPagePage.alreadyRevoked
-                            enabled: codeField.enteredCode === hackedPagePage.confirmCode && !hackedPagePage.alreadyRevoked
-                            opacity: enabled ? 1.0 : 0.4
-                            onClicked: {
-                                // Signs the revocation certificate with the identity key and publishes
-                                // it: tombstone to every connected server (blocks new sessions + drops
-                                // our prekeys) and a signed in-band notice to every contact. Terminal
-                                // and irreversible; recovery means a brand-new identity re-verified in
-                                // person. See handleRevokeIdentity on the server.
-                                Settings.setBoolSetting("ownIdentityRevoked", true)
-                                hackedPagePage.alreadyRevoked = true
-                                connections.revokeIdentity()
-                            }
-                        }
-
-                        Text {
-                            id: statusText
-                            visible: hackedPagePage.alreadyRevoked
-                            text: qsTr("Your key is already revoked. It can no longer be used, and your contacts have been notified. Create a new identity and re-verify it in person with each contact.")
-                            color: theme.redAccent
-                            font.pixelSize: 13
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                            wrapMode: Text.WordWrap
-                            horizontalAlignment: Text.AlignHCenter
-                            Layout.fillWidth: true
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.topMargin: 6
-                        }
-
-                        // Bottom breathing room so the button/status are reachable above the
-                        // keyboard when the view scrolls.
-                        Item {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 40
-                        }
+            },
+            Text {
+                id: codePrompt
+                visible: !confirmation.completed
+                Layout.fillWidth: true
+                text: qsTr("Type this code to confirm:")
+                color: theme.text
+                font.family: geologicaFont.name
+                font.pixelSize: 15
+                wrapMode: Text.Wrap
+            },
+            Text {
+                visible: !confirmation.completed
+                Layout.fillWidth: true
+                text: confirmation.confirmCode.replace(/(.{4})(?=.)/g, "$1 ")
+                color: theme.redAccent
+                font.family: geologicaFont.name
+                font.weight: Font.DemiBold
+                font.pixelSize: 20
+                font.letterSpacing: 1
+                wrapMode: Text.Wrap
+            },
+            SettingsInput {
+                id: codeField
+                visible: !confirmation.completed
+                Layout.fillWidth: true
+                accentColor: theme.accent
+                baseColor: theme.background
+                Accessible.name: codePrompt.text
+                maximumLength: 16
+                validator: RegularExpressionValidator { regularExpression: /[0-9]{0,16}/ }
+                inputMethodHints: Qt.ImhDigitsOnly | Qt.ImhNoPredictiveText
+                // Android may keep the final digit in the composing buffer.
+                readonly property string enteredCode: (text + preeditText).replace(/[^0-9]/g, "")
+                function showKeyboard() {
+                    if (activeFocus && Platform.isAndroid && AndroidSystemUi.available) {
+                        mainWindow.lastKeyboardTarget = codeField
+                        AndroidSystemUi.showKeyboardWithHints(inputMethodHints)
                     }
                 }
-
-                // Keep the focused field visible above the Android keyboard: the StackView
-                // already shrinks by the keyboard height, so scroll the field into the
-                // remaining area (same approach as the settings page).
-                Connections {
-                    target: Platform.isAndroid && AndroidSystemUi.available ? AndroidSystemUi : null
-                    function onKeyboardHeightChanged() {
-                        if (AndroidSystemUi.keyboardHeight <= 0)
-                            return
-                        var focusItem = mainWindow.activeFocusItem || mainWindow.lastKeyboardTarget
-                        if (!focusItem)
-                            return
-                        var pos = focusItem.mapToItem(hackedColumn, 0, 0)
-                        if (pos.y < 0 || pos.y >= hackedColumn.height)
-                            return
-                        var itemBottom = pos.y + focusItem.height
-                        var visibleBottom = hackedScroll.contentItem.contentY + hackedScroll.height
-                        if (itemBottom > visibleBottom)
-                            hackedScroll.contentItem.contentY = Math.max(0, itemBottom - hackedScroll.height + 20)
+                onActiveFocusChanged: if (activeFocus) {
+                    Qt.callLater(confirmation.revealField, codeField)
+                    Qt.callLater(showKeyboard)
+                }
+                TapHandler {
+                    enabled: Platform.isAndroid && AndroidSystemUi.available
+                    onTapped: {
+                        codeField.forceActiveFocus()
+                        codeField.showKeyboard()
                     }
                 }
+            },
+            EntryButton {
+                id: submit
+                visible: !confirmation.completed
+                enabled: !confirmation.completed && codeField.enteredCode === confirmation.confirmCode
+                text: confirmation.actionText
+                background: Rectangle {
+                    radius: 8
+                    color: theme.redAccent
+                    opacity: submit.down ? 0.8 : 1
+                    border.color: theme.text
+                    border.width: submit.visualFocus ? 2 : 0
+                }
+                onClicked: confirmation.confirmed()
+            }
+        ]
+    }
+
+    Component {
+        id: hackedPage
+        AccountConfirmationPage {
+            objectName: "hackedPage"
+            heading: qsTr("I've been hacked")
+            warningIcon: "resources/hacker.svg"
+            warningText: qsTr("This permanently revokes your key. Everyone you have chatted with will stop trusting it, all your sessions will be terminated, and no one will be able to start a new session with this identity.<br><br><b>This cannot be undone.</b> Afterwards you will have to create a new identity and re-verify it in person with every contact.")
+            actionText: qsTr("Revoke my key")
+            statusText: qsTr("Your key is already revoked. It can no longer be used, and your contacts have been notified. Create a new identity and re-verify it in person with each contact.")
+            completed: Settings.getBoolSetting("ownIdentityRevoked", false)
+            onConfirmed: {
+                completed = true
+                Settings.setBoolSetting("ownIdentityRevoked", true)
+                connections.revokeIdentity()
             }
         }
     }
-    Component { // resetPage - factory-reset / delete-account screen, confirmed with a 16-digit code
+
+    Component {
         id: resetPage
-        Page {
-            id: resetPagePage
+        AccountConfirmationPage {
             objectName: "resetPage"
-
-            // Anti-fat-finger confirmation code, regenerated on open (same idea as
-            // the hacked page). Guards a permanent, irreversible wipe.
-            property string confirmCode: ""
-            // Whether to also ask every contact to clear their copy first.
-            property bool clearRemote: false
-            // Latches once the wipe starts so the button can't be pressed twice.
-            property bool resetting: false
-
-            function generateCode() {
-                var s = ""
-                for (var i = 0; i < 16; ++i)
-                    s += Math.floor(Math.random() * 10)
-                confirmCode = s
-            }
-
-            Component.onCompleted: generateCode()
-
-            Rectangle {
-                anchors.fill: parent
-                color: theme.background
-
-                BackButton {
-                    id: backButton
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.topMargin: 20
-                    anchors.leftMargin: 20
-                }
-
-                ScrollView {
-                    id: resetScroll
-                    anchors.top: parent.top
-                    anchors.topMargin: 80
-                    anchors.bottom: parent.bottom
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: parent.width * (Platform.isMobile ? 0.86 : 0.5)
-                    ScrollBar.vertical.policy: ScrollBar.AsNeeded
-                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-
-                    ColumnLayout {
-                        id: resetColumn
-                        width: resetScroll.width
-                        spacing: 16
-
-                        RowLayout {
-                            Layout.alignment: Qt.AlignHCenter
-                            spacing: 12
-
-                            ColorImage {
-                                source: "resources/remove.svg"
-                                accentColor: theme.redAccent
-                                Layout.preferredWidth: 28
-                                Layout.preferredHeight: 28
-                                Layout.alignment: Qt.AlignVCenter
-                            }
-                            Text {
-                                text: qsTr("Reset & delete account")
-                                color: theme.redAccent
-                                font.pixelSize: 22
-                                font.family: geologicaFont.name
-                                font.weight: Font.Bold
-                                Layout.alignment: Qt.AlignVCenter
-                            }
-                        }
-
-                        GradientLine {
-                            Layout.fillWidth: true
-                            height: 2
-                            colorSide: "transparent"
-                            colorOutSide: theme.redAccent
-                            colorCenter: theme.redAccent
-                        }
-
-                        Text {
-                            visible: !resetPagePage.resetting
-                            text: qsTr("This erases everything on this device — all conversations, all contacts, your account and every setting.<br><br><b>This cannot be undone.</b>")
-                            color: theme.accent
-                            font.pixelSize: 14
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                            textFormat: Text.RichText
-                            wrapMode: Text.WordWrap
-                            Layout.fillWidth: true
-                        }
-
-                        RowLayout { // in-window checkbox
-                            visible: !resetPagePage.resetting
-                            Layout.fillWidth: true
-                            Layout.topMargin: 2
-                            spacing: 10
-
-                            Rectangle {
-                                Layout.preferredWidth: 22
-                                Layout.preferredHeight: 22
-                                Layout.alignment: Qt.AlignVCenter
-                                radius: 4
-                                color: resetPagePage.clearRemote ? theme.redAccent : "transparent"
-                                border.width: 1
-                                border.color: theme.redAccent
-                                ColorImage {
-                                    anchors.centerIn: parent
-                                    visible: resetPagePage.clearRemote
-                                    source: "resources/checked.svg"
-                                    accentColor: theme.background
-                                    width: 14
-                                    height: 14
-                                }
-                            }
-                            Text {
-                                text: qsTr("Clear all conversations at your contacts first")
-                                color: theme.accent
-                                font.pixelSize: 13
-                                font.family: geologicaFont.name
-                                font.weight: Font.Light
-                                wrapMode: Text.WordWrap
-                                Layout.fillWidth: true
-                                Layout.alignment: Qt.AlignVCenter
-                            }
-                            TapHandler {
-                                onTapped: resetPagePage.clearRemote = !resetPagePage.clearRemote
-                            }
-                        }
-
-                        Text {
-                            visible: !resetPagePage.resetting
-                            text: qsTr("Type this code to confirm:")
-                            color: theme.halfAccent
-                            font.pixelSize: 13
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                            Layout.topMargin: 6
-                            Layout.alignment: Qt.AlignHCenter
-                        }
-
-                        Text {
-                            visible: !resetPagePage.resetting
-                            text: resetPagePage.confirmCode.replace(/(.{4})(?=.)/g, "$1 ")
-                            color: theme.redAccent
-                            font.pixelSize: 18
-                            font.family: geologicaFont.name
-                            font.weight: Font.Bold
-                            font.letterSpacing: 2
-                            Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignHCenter
-                            wrapMode: Text.WrapAnywhere
-                        }
-
-                        TextField {
-                            id: resetCodeField
-                            visible: !resetPagePage.resetting
-                            // text + in-progress IME preedit, non-digits stripped (Android often
-                            // keeps the last digit in the composing buffer, out of `text`).
-                            readonly property string enteredCode: (text + preeditText).replace(/[^0-9]/g, "")
-                            Layout.preferredWidth: 300
-                            Layout.maximumWidth: resetColumn.width
-                            Layout.alignment: Qt.AlignHCenter
-                            horizontalAlignment: TextInput.AlignHCenter
-                            maximumLength: 16
-                            inputMethodHints: Qt.ImhDigitsOnly | Qt.ImhNoPredictiveText
-                            validator: RegularExpressionValidator { regularExpression: /[0-9]{0,16}/ }
-                            font.pixelSize: 16
-                            font.family: geologicaFont.name
-                            font.letterSpacing: 2
-                            color: theme.accent
-                            selectedTextColor: theme.background
-                            onActiveFocusChanged: {
-                                if (activeFocus && Platform.isAndroid && AndroidSystemUi.available)
-                                    Qt.callLater(function() {
-                                        if (resetCodeField.activeFocus) {
-                                            mainWindow.lastKeyboardTarget = resetCodeField
-                                            AndroidSystemUi.showKeyboardWithHints(resetCodeField.inputMethodHints)
-                                        }
-                                    })
-                            }
-                            TapHandler {
-                                enabled: Platform.isAndroid && AndroidSystemUi.available
-                                onTapped: {
-                                    resetCodeField.forceActiveFocus()
-                                    mainWindow.lastKeyboardTarget = resetCodeField
-                                    AndroidSystemUi.showKeyboardWithHints(resetCodeField.inputMethodHints)
-                                }
-                            }
-                            background: Rectangle {
-                                color: theme.lowestAccent
-                                radius: 4
-                                border.width: 1
-                                border.color: resetCodeField.enteredCode.length === 16
-                                    ? (resetCodeField.enteredCode === resetPagePage.confirmCode ? theme.redAccent : theme.lowAccent)
-                                    : "transparent"
-                            }
-                        }
-
-                        ActionButton {
-                            id: resetConfirmButton
-                            text: qsTr("Erase everything")
-                            buttonColor: theme.redAccent
-                            textColor: theme.background
-                            font.family: geologicaFont.name
-                            font.weight: Font.Medium
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.topMargin: 6
-                            visible: !resetPagePage.resetting
-                            enabled: resetCodeField.enteredCode === resetPagePage.confirmCode && !resetPagePage.resetting
-                            opacity: enabled ? 1.0 : 0.4
-                            onClicked: {
-                                // Optionally clears conversations at every contact (e2e), then wipes
-                                // the local database and returns to onboarding. Irreversible.
-                                resetPagePage.resetting = true
-                                mainWindow.performAccountReset(resetPagePage.clearRemote)
-                            }
-                        }
-
-                        Text {
-                            id: resetStatusText
-                            visible: resetPagePage.resetting
-                            text: qsTr("Erasing everything…")
-                            color: theme.redAccent
-                            font.pixelSize: 13
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                            wrapMode: Text.WordWrap
-                            horizontalAlignment: Text.AlignHCenter
-                            Layout.fillWidth: true
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.topMargin: 6
-                        }
-
-                        Item {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 40
-                        }
-                    }
-                }
-
-                Connections {
-                    target: Platform.isAndroid && AndroidSystemUi.available ? AndroidSystemUi : null
-                    function onKeyboardHeightChanged() {
-                        if (AndroidSystemUi.keyboardHeight <= 0)
-                            return
-                        var focusItem = mainWindow.activeFocusItem || mainWindow.lastKeyboardTarget
-                        if (!focusItem)
-                            return
-                        var pos = focusItem.mapToItem(resetColumn, 0, 0)
-                        if (pos.y < 0 || pos.y >= resetColumn.height)
-                            return
-                        var itemBottom = pos.y + focusItem.height
-                        var visibleBottom = resetScroll.contentItem.contentY + resetScroll.height
-                        if (itemBottom > visibleBottom)
-                            resetScroll.contentItem.contentY = Math.max(0, itemBottom - resetScroll.height + 20)
-                    }
-                }
+            heading: qsTr("Reset & delete account")
+            warningIcon: "resources/remove.svg"
+            warningText: qsTr("This erases everything on this device — all conversations, all contacts, your account and every setting.<br><br><b>This cannot be undone.</b>")
+            optionText: qsTr("Clear all conversations at your contacts first")
+            actionText: qsTr("Erase everything")
+            statusText: qsTr("Erasing everything…")
+            completed: false
+            onConfirmed: {
+                completed = true
+                mainWindow.performAccountReset(optionChecked)
             }
         }
     }

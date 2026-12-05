@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Window
 import QtQuick.Layouts
-import QtQuick.Controls.Basic as Basic
 import QtQuick.Controls.Material
 
 // Single-line labelled text field used across the settings page.
@@ -42,67 +41,28 @@ ColumnLayout {
         Layout.fillWidth: true
     }
 
-    GlassFieldSurface {
-        id: inputContainer
-
+    SettingsInput {
+        id: settingInput
         Layout.fillWidth: true
-        Layout.preferredHeight: 44
-
-        edgeColor: root.panelBorderColor
+        accentColor: root.accentColor
         baseColor: root.backgroundColor
-        border.width: settingInput.activeFocus ? 1 : 0
-        border.color: settingInput.activeFocus ? Qt.darker(root.accentColor, 2.0) : "transparent"
+        edgeColor: root.panelBorderColor
+        font.weight: root.textWeight
+        placeholderText: root.placeholderText
+        placeholderTextColor: root.lowAccentColor
 
-        Behavior on border.color { ColorAnimation { duration: 130 } }
-
-        Basic.TextField {
-            id: settingInput
-            anchors.fill: parent
-
-            // Seed once, imperatively. A live `text:` binding to a stored value
-            // fights the Android IME: when the keyboard attaches on focus, Qt
-            // re-syncs the field and clobbers the binding to empty — that is the
-            // "tap the name field → name becomes Anonymous" bug. Assigning on
-            // completion (no live binding) leaves nothing for the IME to clobber.
-            Component.onCompleted: settingInput.text = Settings.getTextSetting(settingName, defaultValue)
-            placeholderText: root.placeholderText
-            placeholderTextColor: root.lowAccentColor
-
-            leftPadding: inputContainer.textInset
-            rightPadding: 12
-            topPadding: 0
-            bottomPadding: 0
-            verticalAlignment: TextInput.AlignVCenter
-            horizontalAlignment: Text.AlignLeft
-
-            onActiveFocusChanged: {
-                if (activeFocus && Platform.isAndroid && AndroidSystemUi.available) {
-                    Qt.callLater(function() {
-                        if (settingInput.activeFocus) {
-                            settingInput.Window.window.lastKeyboardTarget = settingInput
-                            AndroidSystemUi.showKeyboard()
-                        }
-                    })
-                }
+        // Seed once so reattaching the Android IME preserves edits.
+        Component.onCompleted: text = Settings.getTextSetting(root.settingName, root.defaultValue)
+        inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData
+        onActiveFocusChanged: {
+            if (activeFocus && Platform.isAndroid && AndroidSystemUi.available) {
+                Qt.callLater(function() {
+                    if (settingInput.activeFocus) {
+                        settingInput.Window.window.lastKeyboardTarget = settingInput
+                        AndroidSystemUi.showKeyboard()
+                    }
+                })
             }
-
-            selectionColor: root.accentColor
-            selectedTextColor: root.backgroundColor
-
-            font.pixelSize: 14
-            font.family: "Roboto"
-            font.weight: root.textWeight
-
-            color: accentColor
-            background: Rectangle { color: "transparent" }
-
-            Material.foreground: accentColor
-            Material.accent: accentColor
-
-            // NOTE: no ImhHiddenText — this is a plain name/text field, not a
-            // password. Password mode makes the Android IME drop the field's
-            // existing text on focus (the "tap → name becomes Anonymous" bug).
-            inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData
         }
     }
 }

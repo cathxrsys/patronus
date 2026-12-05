@@ -444,6 +444,7 @@ qt_add_qml_module(patronus
         RightBarButton.qml
         BoolSetting.qml
         SettingsGroup.qml
+        SettingsInput.qml
         TextSetting.qml
         ManyTextSetting.qml
         Donate.qml

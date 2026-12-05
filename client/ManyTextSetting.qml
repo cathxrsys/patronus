@@ -51,10 +51,7 @@ ColumnLayout {
 
         edgeColor: root.panelBorderColor
         baseColor: root.backgroundColor
-        border.width: settingInput.activeFocus ? 1 : 0
-        border.color: settingInput.activeFocus ? Qt.darker(root.accentColor, 2.0) : "transparent"
-
-        Behavior on border.color { ColorAnimation { duration: 130 } }
+        inputFocused: settingInput.activeFocus
 
         Basic.TextArea {
             id: settingInput
