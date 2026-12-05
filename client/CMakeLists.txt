@@ -451,6 +451,7 @@ qt_add_qml_module(patronus
         MyMenuItemWithColorIcon.qml
         LanguagesBox.qml
         ColorImage.qml
+        resources/logo.svg
         Logo.qml
 
         StyledName.qml
@@ -464,7 +465,6 @@ qt_add_qml_module(patronus
         resources/close.svg
         resources/minimize.svg
         resources/maximize.svg
-        resources/logo.svg
         resources/restore.svg
         resources/settings.svg
         resources/arrow_left.svg
@@ -579,6 +579,12 @@ qt_add_qml_module(patronus
         resources/sounds/notification.wav
         resources/sounds/notification_current_chat.wav
 )
+
+if(APPLE AND NOT IOS)
+    set_source_files_properties(../icons/main.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    target_sources(patronus PRIVATE ../icons/main.icns)
+    set_target_properties(patronus PROPERTIES MACOSX_BUNDLE_ICON_FILE main.icns)
+endif()
 
 set_target_properties(patronus PROPERTIES
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}

@@ -7,11 +7,9 @@
 #include <QFontDatabase>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QPainter>
 #include <QPointer>
 #include <QQuickWindow>
 #include <QScreen>
-#include <QSvgRenderer>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -107,24 +105,8 @@ QWidget* createDesktopStartupSplash(QScreen* screen) {
   logoLabel->setFixedSize(90, 100);
   logoLabel->setAlignment(Qt::AlignCenter);
 
-  QPixmap logoPixmap(logoLabel->size());
-  logoPixmap.fill(Qt::transparent);
-  {
-    QPainter painter(&logoPixmap);
-    painter.setRenderHint(QPainter::Antialiasing, false);
-    painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
-
-    QSvgRenderer renderer(QStringLiteral(":/qt/qml/client/resources/logo.svg"));
-    renderer.render(&painter,
-                    QRectF(0, 0, logoLabel->width(), logoLabel->height()));
-
-    painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
-    painter.fillRect(logoPixmap.rect(), QColor(QStringLiteral("#ffffff")));
-  }
-
-  
-
-  logoLabel->setPixmap(logoPixmap);
+  const QIcon logo(QStringLiteral(":/qt/qml/client/resources/logo.svg"));
+  logoLabel->setPixmap(logo.pixmap(logoLabel->size(), splash->devicePixelRatioF()));
 
   auto* titleLabel = new QLabel(QStringLiteral("Patronus"), splash);
   titleLabel->setAlignment(Qt::AlignCenter);

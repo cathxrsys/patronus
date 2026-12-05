@@ -220,10 +220,10 @@ Window {
 
                 Logo {
                     anchors.left: parent.left
-                    anchors.leftMargin: 10
+                    anchors.leftMargin: 11
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 13
-                    height: 14
+                    width: 11
+                    height: 12
                     accentColor: theme.accent
                     MouseArea {
                         anchors.fill: parent

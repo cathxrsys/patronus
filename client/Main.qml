@@ -1210,10 +1210,10 @@ Window {
                 color: "transparent"
                 Logo {
                     anchors.left: parent.left
-                    anchors.leftMargin: 10
+                    anchors.leftMargin: 11
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 15
-                    height: 15
+                    width: 13
+                    height: 13
                     accentColor: theme.accent
                     MouseArea {
                         anchors.fill: parent

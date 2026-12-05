@@ -19,6 +19,7 @@ Item {
 
     Image {
         id: iconImage
+        fillMode: Image.PreserveAspectFit
         anchors.fill: parent
         mipmap: root.mipmap
         visible: false
