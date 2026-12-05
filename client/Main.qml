@@ -2420,6 +2420,28 @@ Window {
         }
     }
 
+    component ContactInviteQr: QrImageItem {
+        id: inviteQr
+        required property bool active
+        foreground: theme.accent
+        background: "transparent"
+        function refresh() {
+            text = active ? Account.contactShareString() : ""
+        }
+        Component.onCompleted: refresh()
+        onActiveChanged: refresh()
+        Connections {
+            target: Account
+            function onInviteChanged() { inviteQr.refresh() }
+        }
+        Connections {
+            target: Settings
+            function onSettingChanged(name, value) {
+                if (name === "serverAddress") inviteQr.refresh()
+            }
+        }
+    }
+
     component SettingsAction: RightBarButton {
         cornerRadius: 12
         leftPadding: 14
@@ -2436,6 +2458,25 @@ Window {
         Layout.minimumWidth: 96
         Layout.preferredHeight: 44
         font.pixelSize: 14
+    }
+
+    component QrActionButton: SettingsEntryButton {
+        id: qrAction
+        height: 44
+        contentItem: RowLayout {
+            spacing: 8
+            ColorImage {
+                Layout.preferredWidth: 16
+                Layout.preferredHeight: 16
+                source: qrAction.icon.source
+                accentColor: qrAction.secondary ? theme.accent : theme.background
+            }
+            Text {
+                text: qrAction.text
+                font: qrAction.font
+                color: qrAction.secondary ? theme.accent : theme.background
+            }
+        }
     }
 
     component DangerAction: SettingsAction {
@@ -3148,14 +3189,16 @@ Window {
                     ColumnLayout { // sideBar
                         id: sideBar
                         visible: !mainPagePage.isMobileLayout || mainPagePage.mobilePane === mainPagePage.mobilePaneChats
-                        Layout.preferredWidth: mainPagePage.isMobileLayout ? parent.width : mainPagePage.sideBarWidth
-                        Layout.minimumWidth: mainPagePage.isMobileLayout ? 0 : mainPagePage.sideBarWidth
-                        Layout.maximumWidth: mainPagePage.isMobileLayout ? parent.width : mainPagePage.sideBarWidth
+                        readonly property bool fullWidth: mainPagePage.isMobileLayout || chats.count === 0
+                        Layout.preferredWidth: fullWidth ? parent.width : mainPagePage.sideBarWidth
+                        Layout.minimumWidth: fullWidth ? 0 : mainPagePage.sideBarWidth
+                        Layout.maximumWidth: fullWidth ? parent.width : mainPagePage.sideBarWidth
                         Layout.preferredHeight: parent.height
                         Layout.maximumHeight: parent.height
                         Layout.alignment: Qt.AlignLeft
                         Rectangle {
                             Layout.fillWidth: true
+                            visible: mainPagePage.isMobileLayout || chats.count > 0 || mainPagePage.homeServerPhase === 3
                             Layout.preferredHeight: Platform.isMobile ? 36 : 50
                             z: 350
                             color: theme.background
@@ -3306,8 +3349,133 @@ Window {
                                 }
                             }
                         }
+                        Flickable {
+                            id: emptyChats
+                            visible: chats.count === 0
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Layout.bottomMargin: mainPagePage.isMobileLayout ? 76 + mainWindow.safeBottomInset : 0
+                            clip: true
+                            contentWidth: width
+                            contentHeight: Math.max(height, emptyContent.implicitHeight + 32)
+                            interactive: contentHeight > height
+                            boundsBehavior: Flickable.StopAtBounds
+
+                            GridLayout {
+                                id: emptyContent
+                                readonly property bool wide: emptyChats.width >= 680 && !mainPagePage.isMobileLayout
+                                anchors.centerIn: parent
+                                width: Math.min(wide && qrChoice.visible ? 808 : 360, Math.max(0, emptyChats.width - 48))
+                                columns: wide && qrChoice.visible ? 3 : 1
+                                columnSpacing: wide ? 32 : 0
+                                rowSpacing: wide ? 0 : 16
+
+                                ColumnLayout {
+                                    id: qrChoice
+                                    visible: emptyInvite.active && emptyInvite.valid
+                                    Layout.column: 0
+                                    Layout.row: emptyContent.wide ? 0 : 2
+                                    Layout.alignment: mainPagePage.isMobileLayout ? Qt.AlignCenter : Qt.AlignVCenter
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 280
+                                    spacing: 10
+                                    ContactInviteQr {
+                                        id: emptyInvite
+                                        Layout.alignment: Qt.AlignHCenter
+                                        Layout.preferredWidth: Math.min(emptyContent.width, emptyContent.wide ? 272 : (mainPagePage.isMobileLayout ? 296 : 184))
+                                        Layout.preferredHeight: Layout.preferredWidth
+                                        active: emptyChats.visible && mainPagePage.homeServerConnected
+                                    }
+                                    Text {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        Layout.preferredWidth: Math.min(qrChoice.width, 166)
+                                        text: qsTr("Let your contact scan this code to add you.")
+                                        horizontalAlignment: Text.AlignHCenter
+                                        wrapMode: Text.Wrap
+                                        color: theme.halfAccent
+                                        font.family: geologicaFont.name
+                                        font.pixelSize: 15
+                                    }
+                                }
+
+                                Item {
+                                    id: choiceDivider
+                                    opacity: 0.72
+                                    visible: qrChoice.visible
+                                    Layout.column: emptyContent.wide ? 1 : 0
+                                    Layout.row: emptyContent.wide ? 0 : 1
+                                    Layout.topMargin: mainPagePage.isMobileLayout ? 16 : 0
+                                    Layout.alignment: Qt.AlignCenter
+                                    Layout.preferredWidth: emptyContent.wide ? orLabel.implicitWidth + 12 : Math.min(emptyContent.width, 244)
+                                    Layout.preferredHeight: emptyContent.wide ? 200 : orLabel.implicitHeight
+                                    Text {
+                                        id: orLabel
+                                        anchors.centerIn: parent
+                                        text: qsTr("OR")
+                                        color: theme.accent
+                                        font.family: geologicaFont.name
+                                        font.pixelSize: 13
+                                        font.weight: Font.DemiBold
+                                    }
+                                    Repeater {
+                                        model: 2
+                                        Rectangle {
+                                            required property int index
+                                            readonly property bool vertical: emptyContent.wide
+                                            width: vertical ? 1 : Math.max(0, orLabel.x - 12)
+                                            height: vertical ? Math.max(0, orLabel.y - 12) : 1
+                                            x: vertical ? Math.floor(choiceDivider.width / 2) : index * (choiceDivider.width - width)
+                                            y: vertical ? index * (choiceDivider.height - height) : Math.floor(choiceDivider.height / 2)
+                                            color: Qt.alpha(theme.accent, 0.16)
+                                        }
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.column: emptyContent.wide && qrChoice.visible ? 2 : 0
+                                    Layout.row: 0
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: mainPagePage.isMobileLayout ? Math.min(280, emptyContent.width - 24) : 356
+                                    Layout.maximumWidth: mainPagePage.isMobileLayout ? Layout.preferredWidth : Infinity
+                                    Layout.alignment: Qt.AlignCenter
+                                    spacing: 12
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: qsTr("No chats yet")
+                                        wrapMode: Text.Wrap
+                                        color: theme.text
+                                        font.family: geologicaFont.name
+                                        font.pixelSize: emptyContent.wide ? 34 : 27
+                                        font.weight: Font.DemiBold
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: qsTr("Scan your contact's QR code, or paste their contact code to add them.")
+                                        wrapMode: Text.Wrap
+                                        color: theme.halfAccent
+                                        font.family: geologicaFont.name
+                                        font.pixelSize: 15
+                                    }
+                                    RowLayout {
+                                        Layout.topMargin: 8
+                                        Layout.alignment: Qt.AlignLeft
+                                        spacing: 8
+                                        SettingsEntryButton {
+                                            text: qsTr("Add contact")
+                                            onClicked: stack.push(addContactPage)
+                                        }
+                                        SettingsEntryButton {
+                                            text: qsTr("Scan QR")
+                                            secondary: true
+                                            onClicked: stack.push(scanQrPage)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         ListView { // chats list
                             id: chats
+                            visible: count > 0
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             // Trailing space so the last chat can scroll clear of the
@@ -3706,7 +3874,7 @@ Window {
                     } // sideBar
                     Rectangle { // sideBarResizer
                         id: sideBarResizer
-                        visible: !mainPagePage.isMobileLayout
+                        visible: !sideBar.fullWidth
                         Layout.preferredWidth: visible ? 2 : 0
                         Layout.minimumWidth: visible ? 2 : 0
                         Layout.maximumWidth: visible ? 2 : 0
@@ -10373,7 +10541,19 @@ Window {
     Component { // addContactPage - page for adding a new contact by entering their public key and the server address where they are registered
         id: addContactPage
         Page {
+            id: addContactForm
             objectName: "addContactPage"
+
+            function receiveScannedCode(payload) {
+                inputContactCode.text = payload
+                addContactStatusText.visible = true
+                const parsed = Account.parseContactString(payload)
+                const ownCode = parsed.valid && parsed.pubKey.toLowerCase() === Account.getPublicKey().toLowerCase()
+                addContactStatusText.color = ownCode ? theme.redAccent : theme.accent
+                addContactStatusText.text = ownCode ? qsTr("that's your own QR code — you can't add yourself")
+                                                    : qsTr("QR scanned, press start session")
+            }
+
             property string pendingAddContactServer: ""
             property string pendingAddContactPubKey: ""
             property string pendingAddContactInvite: ""
@@ -10484,426 +10664,260 @@ Window {
                 }
             }
 
-            Rectangle {
-                anchors.fill: parent
-                color: theme.background
-                BackButton {
-                    id: backButton
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.topMargin: 20
-                    anchors.leftMargin: 20
+            function startSession() {
+                // Flush any text still sitting in the IME composing region,
+                // then re-parse the pasted code (authoritative when present)
+                // and validate the resulting pieces exactly like the settings
+                // page does before we try to connect or store the contact.
+                Qt.inputMethod.commit()
+                if (inputContactCode.text.trim().length > 0
+                        && !applyContactCode(inputContactCode.text)
+                        && advPubKeyField.text.trim().length === 0) {
+                    addContactStatusText.visible = true
+                    addContactStatusText.text = qsTr("Invalid contact code")
+                    addContactStatusText.color = theme.redAccent
+                    return
                 }
-                Rectangle {
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: parent.width * 0.9
-                    anchors.topMargin: 50
-                    anchors.leftMargin: 20
-                    Text {
-                        id: addContactText
-                        text: qsTr("Start session with new contact")
-                        anchors.top: parent.top
-                        anchors.topMargin: 50
-                        anchors.left: parent.left
-                        color: theme.accent
-                        font.pixelSize: 16
-                        font.family: "Roboto"
-                        wrapMode: Text.WordWrap
+                const contactPubKey = advPubKeyField.text.trim().toLowerCase()
+                const inviteHex = advInviteField.text.trim().toLowerCase()
+                const cleanServer = mainWindow.sanitizeServerAddress(advServerField.text)
+                if (!/^[0-9a-f]{64}$/.test(contactPubKey)) {
+                    addContactStatusText.visible = true
+                    addContactStatusText.text = qsTr("Invalid contact code: bad public key")
+                    addContactStatusText.color = theme.redAccent
+                    return
+                }
+                // Adding ourselves would create a self-contact that can
+                // never establish a session (there is no second party to
+                // answer the session_request). Reject scanning/pasting our
+                // own contact code up front.
+                if (contactPubKey === Account.getPublicKey().toLowerCase()) {
+                    addContactStatusText.visible = true
+                    addContactStatusText.text = qsTr("you can't add yourself as a contact")
+                    addContactStatusText.color = theme.redAccent
+                    return
+                }
+                if (!/^[0-9a-f]{32}$/.test(inviteHex)) {
+                    addContactStatusText.visible = true
+                    addContactStatusText.text = qsTr("Invalid contact code: bad invite code")
+                    addContactStatusText.color = theme.redAccent
+                    return
+                }
+                if (!mainWindow.isValidServerAddress(cleanServer)) {
+                    addContactStatusText.visible = true
+                    addContactStatusText.text = qsTr("Invalid server address")
+                    addContactStatusText.color = theme.redAccent
+                    return
+                }
+                if (contactsModel.hasContact(cleanServer, contactPubKey)) {
+                    addContactStatusText.visible = true
+                    addContactStatusText.text = qsTr("contact already exists")
+                    addContactStatusText.color = theme.redAccent
+                    return
+                }
+                addContactInProgress = true
+                pendingAddContactServer = cleanServer
+                pendingAddContactPubKey = contactPubKey
+                pendingAddContactInvite = inviteHex
+                addContactLoadingImage.visible = true
+                addContactStatusText.visible = true
+                addContactStatusText.color = theme.accent
+                addContactStatusText.text = qsTr("connecting to server...")
+                connections.addServer(cleanServer)
+
+                if (connections.isConnected(cleanServer) && connections.isAuthenticated(cleanServer)) {
+                    requestPendingContactPreKey()
+                }
+            }
+
+            readonly property bool wide: !Platform.isMobile && width >= 760
+            background: Rectangle { color: theme.background }
+            BackButton {
+                id: contactBack
+                x: 20
+                y: 20
+            }
+
+            component ContactField: TextField {
+                id: field
+                Layout.fillWidth: true
+                Layout.preferredHeight: 46
+                leftPadding: surface.textInset
+                rightPadding: surface.textInset
+                font.pixelSize: 14
+                font.family: "Roboto"
+                color: theme.accent
+                selectionColor: theme.accent
+                selectedTextColor: theme.background
+                inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData | Qt.ImhHiddenText
+                background: GlassFieldSurface {
+                    id: surface
+                    baseColor: theme.background
+                    edgeColor: mainWindow.chatPanelBorderColor
+                }
+                onActiveFocusChanged: {
+                    if (activeFocus) {
+                        contactViewport.reveal(field)
+                        if (Platform.isAndroid && AndroidSystemUi.available)
+                            Qt.callLater(function() {
+                                if (field.activeFocus) {
+                                    mainWindow.lastKeyboardTarget = field
+                                    AndroidSystemUi.showKeyboardWithHints(field.inputMethodHints)
+                                }
+                            })
                     }
-                    GradientLine {
-                        id: gradientLineAddContact
-                        anchors.top: addContactText.bottom
-                        anchors.topMargin: 10
-                        anchors.bottomMargin: 40
-                        anchors.left: parent.left
-                        colorSide: "transparent"
-                        colorOutSide: theme.halfAccent
-                        colorCenter: theme.accent
-                        width: addContactText.width
-                    }
-                    Text {
-                        id: addContactInfoText
-                        text: qsTr("Scan your contact's QR code, or paste their contact code to add them.")
-                        anchors.top: gradientLineAddContact.bottom
-                        anchors.topMargin: 40
-                        anchors.bottomMargin: 20
-                        anchors.left: parent.left
-                        color: theme.halfAccent
-                        font.pixelSize: 14
-                        font.family: "Roboto"
-                        wrapMode: Text.WordWrap
-                        width: parent.width * 0.9
-                    }
-                    Row {
-                        id: qrActionsRow
-                        anchors.top: addContactInfoText.bottom
-                        anchors.topMargin: 18
-                        anchors.left: parent.left
+                }
+            }
+
+            component ContactLabel: Text {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: theme.accent
+                font.family: geologicaFont.name
+                font.pixelSize: 13
+                font.weight: Font.Medium
+            }
+
+            Flickable {
+                id: contactViewport
+                anchors.fill: parent
+                anchors.topMargin: contactBack.y + contactBack.height + 8
+                anchors.bottomMargin: Platform.isMobile ? 80 + mainWindow.safeBottomInset : 16
+                clip: true
+                contentWidth: width
+                contentHeight: Math.max(height, contactLayout.implicitHeight + 40)
+                boundsBehavior: Flickable.StopAtBounds
+                flickableDirection: Flickable.VerticalFlick
+                ScrollBar.vertical: ScrollBar {}
+                function reveal(field) {
+                    const y = field.mapToItem(contentItem, 0, 0).y
+                    if (y < contentY + 8)
+                        contentY = Math.max(0, y - 8)
+                    else if (y + field.height + 8 > contentY + height)
+                        contentY = Math.min(contentHeight - height, y + field.height + 8 - height)
+                }
+                onHeightChanged: {
+                    const field = mainWindow.activeFocusItem
+                    if (field && field instanceof TextField && contactViewport.visible && addContactForm.StackView.status === StackView.Active)
+                        Qt.callLater(function() { if (field && field.activeFocus) contactViewport.reveal(field) })
+                }
+
+                GridLayout {
+                    id: contactLayout
+                    anchors.centerIn: parent
+                    width: Math.min(addContactForm.wide ? 880 : 420, Math.max(0, contactViewport.width - (addContactForm.wide ? 80 : 48)))
+                    columns: addContactForm.wide ? 2 : 1
+                    columnSpacing: 64
+                    rowSpacing: 32
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 350
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignTop
                         spacing: 10
-                        ActionButton {
-                            id: scanQrButton
-                            text: qsTr("Scan QR")
-                            buttonColor: theme.accent
-                            textColor: theme.background
-                            icon.source: "resources/qr.svg"
-                            icon.color: theme.background
-                            icon.width: 18
-                            icon.height: 18
-                            height: 44
-                            font.pixelSize: 14
+                        Text {
+                            Layout.fillWidth: true
+                            text: qsTr("Add contact")
+                            wrapMode: Text.Wrap
+                            color: theme.text
                             font.family: geologicaFont.name
-                            font.weight: Font.Light
-                            onClicked: {
-                                const page = stack.push(scanQrPage)
-                                if (page) {
-                                    page.contactScanned.connect(function(payload) {
-                                        inputContactCode.text = payload
-                                        addContactStatusText.visible = true
-                                        const parsed = Account.parseContactString(payload)
-                                        if (parsed.valid && parsed.pubKey.toLowerCase() === Account.getPublicKey().toLowerCase()) {
-                                            addContactStatusText.color = theme.redAccent
-                                            addContactStatusText.text = qsTr("that's your own QR code — you can't add yourself")
-                                        } else {
-                                            addContactStatusText.color = theme.accent
-                                            addContactStatusText.text = qsTr("QR scanned, press start session")
-                                        }
-                                    })
+                            font.pixelSize: addContactForm.wide ? 34 : 27
+                            font.weight: Font.DemiBold
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: qsTr("Scan your contact's QR code, or paste their contact code to add them.")
+                            wrapMode: Text.Wrap
+                            color: theme.halfAccent
+                            font.family: geologicaFont.name
+                            font.pixelSize: 15
+                        }
+                        Flow {
+                            Layout.fillWidth: true
+                            Layout.topMargin: 8
+                            spacing: 8
+                            QrActionButton {
+                                text: qsTr("Scan QR")
+                                icon.source: "resources/qr.svg"
+                                onClicked: stack.push(scanQrPage, { contactForm: addContactForm })
+                            }
+                            QrActionButton {
+                                text: qsTr("My QR")
+                                secondary: true
+                                icon.source: "resources/qr.svg"
+                                onClicked: stack.push(qrCodePage)
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.preferredWidth: 420
+                        spacing: 8
+                        ContactLabel { text: qsTr("Contact code") }
+                        ContactField {
+                            id: inputContactCode
+                            onTextChanged: if (text.trim().length > 0) addContactForm.applyContactCode(text)
+                        }
+                        SettingsEntryButton {
+                            text: advancedColumn.visible ? qsTr("hide details") : qsTr("show details")
+                            secondary: true
+                            leftPadding: 0
+                            rightPadding: 0
+                            Layout.minimumWidth: 0
+                            Layout.alignment: Qt.AlignLeft
+                            onClicked: advancedColumn.visible = !advancedColumn.visible
+                        }
+                        ColumnLayout {
+                            id: advancedColumn
+                            Layout.fillWidth: true
+                            visible: false
+                            spacing: 8
+                            ContactLabel { text: qsTr("Public key:") }
+                            ContactField { id: advPubKeyField }
+                            ContactLabel { text: qsTr("Invite code:") }
+                            ContactField { id: advInviteField }
+                            ContactLabel { text: qsTr("Server address:") }
+                            ContactField {
+                                id: advServerField
+                                text: mainWindow.sanitizeServerAddress(Settings.getTextSetting("serverAddress", "")) || "localhost:443"
+                            }
+                        }
+                        RowLayout {
+                            Layout.topMargin: 6
+                            spacing: 12
+                            SettingsEntryButton {
+                                text: qsTr("start session")
+                                enabled: !addContactForm.addContactInProgress
+                                onClicked: addContactForm.startSession()
+                            }
+                            ColorImage {
+                                id: addContactLoadingImage
+                                source: "resources/loading.svg"
+                                Layout.preferredWidth: 22
+                                Layout.preferredHeight: 22
+                                accentColor: theme.accent
+                                visible: false
+                                RotationAnimator on rotation {
+                                    from: 0
+                                    to: 360
+                                    duration: 800
+                                    running: addContactLoadingImage.visible
+                                    loops: Animation.Infinite
                                 }
                             }
                         }
-                        ActionButton {
-                            id: myQrButton
-                            text: qsTr("My QR")
-                            buttonColor: theme.lowAccent
-                            textColor: theme.accent
-                            icon.source: "resources/qr.svg"
-                            icon.color: theme.accent
-                            icon.width: 18
-                            icon.height: 18
-                            height: 44
-                            // Explicit floor rather than padding: the Material
-                            // style's own implicit sizing was clipping the
-                            // Cyrillic label ("Мой QR") regardless of
-                            // leftPadding/rightPadding overrides.
-                            width: Math.max(implicitWidth, 150)
-                            font.pixelSize: 14
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                            onClicked: stack.push(qrCodePage)
-                        }
-                    }
-                    Text {
-                        id: contactCodeLabel
-                        text: qsTr("Contact code")
-                        anchors.top: qrActionsRow.bottom
-                        anchors.topMargin: 20
-                        anchors.left: parent.left
-                        color: theme.halfAccent
-                        font.pixelSize: 12
-                        font.family: geologicaFont.name
-                        font.weight: Font.Light
-                    }
-                    GlassFieldSurface {
-                        id: inputContainer
-                        width: parent.width * 0.9
-                        height: 36
-                        anchors.top: contactCodeLabel.bottom
-                        anchors.topMargin: 6
-                        anchors.left: parent.left
-                        baseColor: theme.background
-                        edgeColor: mainWindow.chatPanelBorderColor
-                        TextField {
-                            id: inputContactCode
-                            anchors.fill: parent
-                            text: ""
-                            leftPadding: inputContainer.textInset
-                            rightPadding: 12
-                            selectedTextColor: theme.background
-                            topPadding: 5
-                            bottomPadding: 5
-                            font.pixelSize: 14
-                            font.family: "Roboto"
-                            font.weight: Font.Light
-                            horizontalAlignment: Text.AlignLeft
-                            color: theme.accent
-                            background: Rectangle {
-                                color: "transparent"
-                            }
-                            Material.foreground: theme.accent
-                            Material.background: theme.lowAccent
-                            inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData | Qt.ImhHiddenText
+                        Text {
+                            id: addContactStatusText
+                            Layout.fillWidth: true
+                            visible: false
                             wrapMode: Text.Wrap
-                            // Silently mirror a valid code into the advanced
-                            // fields; validation errors surface on the start
-                            // button, not on every keystroke.
-                            onTextChanged: {
-                                if (text.trim().length > 0)
-                                    applyContactCode(text)
-                            }
-                            onActiveFocusChanged: {
-                                if (activeFocus && Platform.isAndroid && AndroidSystemUi.available)
-                                    Qt.callLater(function() {
-                                        if (inputContactCode.activeFocus) {
-                                            mainWindow.lastKeyboardTarget = inputContactCode
-                                            AndroidSystemUi.showKeyboardWithHints(inputContactCode.inputMethodHints)
-                                        }
-                                    })
-                            }
-                        }
-                    }
-                    Text {
-                        id: advancedToggle
-                        text: advancedColumn.visible ? qsTr("hide details") : qsTr("show details")
-                        anchors.top: inputContainer.bottom
-                        anchors.topMargin: 12
-                        anchors.left: parent.left
-                        color: theme.halfAccent
-                        font.pixelSize: 12
-                        font.family: geologicaFont.name
-                        font.weight: Font.Light
-                        font.underline: true
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: advancedColumn.visible = !advancedColumn.visible
-                        }
-                    }
-                    // Parsed pieces of the contact code (public key, invite,
-                    // server), editable for power users who want to enter or
-                    // tweak them manually.
-                    Column {
-                        id: advancedColumn
-                        width: parent.width * 0.9
-                        anchors.top: advancedToggle.bottom
-                        anchors.topMargin: 10
-                        anchors.left: parent.left
-                        spacing: 6
-                        visible: false
-                        height: visible ? implicitHeight : 0
-
-                        Text {
-                            text: qsTr("Public key:")
-                            color: theme.halfAccent
-                            font.pixelSize: 12
-                            font.family: "Roboto"
-                        }
-                        TextField {
-                            id: advPubKeyField
-                            width: parent.width
-                            height: 30
-                            leftPadding: 10
-                            rightPadding: 10
-                            topPadding: 5
-                            bottomPadding: 5
-                            font.pixelSize: 8
-                            font.family: "Roboto"
-                            font.weight: Font.Light
                             color: theme.accent
-                            selectedTextColor: theme.background
-                            background: Rectangle {
-                                color: theme.minimumAccent
-                                radius: 4
-                            }
-                            Material.foreground: theme.accent
-                            Material.background: theme.lowAccent
-                            inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData | Qt.ImhHiddenText
-                            onActiveFocusChanged: {
-                                if (activeFocus && Platform.isAndroid && AndroidSystemUi.available)
-                                    Qt.callLater(function() {
-                                        if (advPubKeyField.activeFocus) {
-                                            mainWindow.lastKeyboardTarget = advPubKeyField
-                                            AndroidSystemUi.showKeyboardWithHints(advPubKeyField.inputMethodHints)
-                                        }
-                                    })
-                            }
+                            font.family: geologicaFont.name
+                            font.pixelSize: 13
                         }
-                        Text {
-                            text: qsTr("Invite code:")
-                            color: theme.halfAccent
-                            font.pixelSize: 12
-                            font.family: "Roboto"
-                        }
-                        TextField {
-                            id: advInviteField
-                            width: parent.width
-                            height: 30
-                            leftPadding: 10
-                            rightPadding: 10
-                            topPadding: 5
-                            bottomPadding: 5
-                            font.pixelSize: 8
-                            font.family: "Roboto"
-                            font.weight: Font.Light
-                            color: theme.accent
-                            selectedTextColor: theme.background
-                            background: Rectangle {
-                                color: theme.minimumAccent
-                                radius: 4
-                            }
-                            Material.foreground: theme.accent
-                            Material.background: theme.lowAccent
-                            inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData | Qt.ImhHiddenText
-                            onActiveFocusChanged: {
-                                if (activeFocus && Platform.isAndroid && AndroidSystemUi.available)
-                                    Qt.callLater(function() {
-                                        if (advInviteField.activeFocus) {
-                                            mainWindow.lastKeyboardTarget = advInviteField
-                                            AndroidSystemUi.showKeyboardWithHints(advInviteField.inputMethodHints)
-                                        }
-                                    })
-                            }
-                        }
-                        Text {
-                            text: qsTr("Server address:")
-                            color: theme.halfAccent
-                            font.pixelSize: 12
-                            font.family: "Roboto"
-                        }
-                        TextField {
-                            id: advServerField
-                            width: parent.width
-                            height: 30
-                            text: {
-                                const home = mainWindow.sanitizeServerAddress(Settings.getTextSetting("serverAddress", ""))
-                                return home.length > 0 ? home : "localhost:443"
-                            }
-                            leftPadding: 10
-                            rightPadding: 10
-                            topPadding: 5
-                            bottomPadding: 5
-                            font.pixelSize: 14
-                            font.family: "Roboto"
-                            font.weight: Font.Light
-                            color: theme.accent
-                            selectedTextColor: theme.background
-                            background: Rectangle {
-                                color: theme.minimumAccent
-                                radius: 4
-                            }
-                            Material.foreground: theme.accent
-                            Material.background: theme.lowAccent
-                            inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData | Qt.ImhHiddenText
-                            onActiveFocusChanged: {
-                                if (activeFocus && Platform.isAndroid && AndroidSystemUi.available)
-                                    Qt.callLater(function() {
-                                        if (advServerField.activeFocus) {
-                                            mainWindow.lastKeyboardTarget = advServerField
-                                            AndroidSystemUi.showKeyboardWithHints(advServerField.inputMethodHints)
-                                        }
-                                    })
-                            }
-                        }
-                    }
-                    ActionButton {
-                        id: startSessionButton
-                        text: qsTr("start session")
-                        buttonColor: theme.accent
-                        textColor: theme.background
-                        anchors.top: advancedColumn.bottom
-                        anchors.topMargin: 20
-                        anchors.left: parent.left
-                        height: 44
-                        font.pixelSize: 14
-                        font.family: geologicaFont.name
-                        font.weight: Font.Light
-                        onClicked: { // !
-                            // Flush any text still sitting in the IME composing region,
-                            // then re-parse the pasted code (authoritative when present)
-                            // and validate the resulting pieces exactly like the settings
-                            // page does before we try to connect or store the contact.
-                            Qt.inputMethod.commit()
-                            if (inputContactCode.text.trim().length > 0
-                                    && !applyContactCode(inputContactCode.text)
-                                    && advPubKeyField.text.trim().length === 0) {
-                                addContactStatusText.visible = true
-                                addContactStatusText.text = qsTr("Invalid contact code")
-                                addContactStatusText.color = theme.redAccent
-                                return
-                            }
-                            const contactPubKey = advPubKeyField.text.trim().toLowerCase()
-                            const inviteHex = advInviteField.text.trim().toLowerCase()
-                            const cleanServer = mainWindow.sanitizeServerAddress(advServerField.text)
-                            if (!/^[0-9a-f]{64}$/.test(contactPubKey)) {
-                                addContactStatusText.visible = true
-                                addContactStatusText.text = qsTr("Invalid contact code: bad public key")
-                                addContactStatusText.color = theme.redAccent
-                                return
-                            }
-                            // Adding ourselves would create a self-contact that can
-                            // never establish a session (there is no second party to
-                            // answer the session_request). Reject scanning/pasting our
-                            // own contact code up front.
-                            if (contactPubKey === Account.getPublicKey().toLowerCase()) {
-                                addContactStatusText.visible = true
-                                addContactStatusText.text = qsTr("you can't add yourself as a contact")
-                                addContactStatusText.color = theme.redAccent
-                                return
-                            }
-                            if (!/^[0-9a-f]{32}$/.test(inviteHex)) {
-                                addContactStatusText.visible = true
-                                addContactStatusText.text = qsTr("Invalid contact code: bad invite code")
-                                addContactStatusText.color = theme.redAccent
-                                return
-                            }
-                            if (!mainWindow.isValidServerAddress(cleanServer)) {
-                                addContactStatusText.visible = true
-                                addContactStatusText.text = qsTr("Invalid server address")
-                                addContactStatusText.color = theme.redAccent
-                                return
-                            }
-                            if (contactsModel.hasContact(cleanServer, contactPubKey)) {
-                                addContactStatusText.visible = true
-                                addContactStatusText.text = qsTr("contact already exists")
-                                addContactStatusText.color = theme.redAccent
-                                return
-                            }
-                            addContactInProgress = true
-                            pendingAddContactServer = cleanServer
-                            pendingAddContactPubKey = contactPubKey
-                            pendingAddContactInvite = inviteHex
-                            addContactLoadingImage.visible = true
-                            addContactStatusText.visible = true
-                            addContactStatusText.color = theme.accent
-                            addContactStatusText.text = qsTr("connecting to server...")
-                            connections.addServer(cleanServer)
-
-                            if (connections.isConnected(cleanServer) && connections.isAuthenticated(cleanServer)) {
-                                requestPendingContactPreKey()
-                            }
-                        }
-                    }
-                    ColorImage {
-                        id: addContactLoadingImage
-                        source: "resources/loading.svg"
-                        width: 30
-                        height: 30
-                        anchors.left: startSessionButton.right
-                        anchors.leftMargin: 20
-                        accentColor: theme.accent
-                        anchors.verticalCenter: startSessionButton.verticalCenter
-                        visible: false
-                        RotationAnimator on rotation {
-                            from: 0
-                            to: 360
-                            duration: 800
-                            running: true
-                            loops: Animation.Infinite
-                        }
-                    }
-                    Text {
-                        id: addContactStatusText
-                        text: qsTr("please wait...")
-                        anchors.left: addContactLoadingImage.right
-                        anchors.leftMargin: 15
-                        anchors.verticalCenter: addContactLoadingImage.verticalCenter
-                        color: theme.accent
-                        font.pixelSize: Platform.isMobile ? 9 : 12
-                        font.family: geologicaFont.name
-                        font.weight: Font.Light
-                        visible: false
-                        width: parent.width - addContactStatusText.x - 40
-                        wrapMode: Text.WordWrap
                     }
                 }
             }
@@ -10924,30 +10938,7 @@ Window {
                     && connections.isAuthenticated(homeServer)
             }
 
-            // Shareable contact code: base64url(pubkey || invite || server ||
-            // checksum), built in C++ (see inviteutils.h). Holding this code
-            // grants the right to establish a session with us, so it should be
-            // shared like a secret, not published.
-            property string qrPayload: Account.contactShareString()
-
-            Connections {
-                target: Account
-                function onInviteChanged() {
-                    qrRoot.qrPayload = Account.contactShareString()
-                }
-            }
-
-            readonly property color qrModuleColor: theme.accent
-
-            // Sized off the smaller of the two dimensions so it can never
-            // overflow the page regardless of window shape/orientation.
-            readonly property real qrSide: Math.min(width, height) * (Platform.isMobile ? 0.7 : 0.32)
-
-            // The QR itself is deliberately kept modest (qrSide above), but
-            // tying the text/payload box to that same narrow width made them
-            // look cramped, especially on wide desktop windows. Give them
-            // their own, wider budget.
-            readonly property real qrTextWidth: Platform.isMobile ? qrSide : Math.min(width * 0.6, 480)
+            readonly property bool wide: !Platform.isMobile && width >= 720
 
             Component.onCompleted: refreshStatus()
 
@@ -11001,158 +10992,147 @@ Window {
                     }
                 }
 
-                // Home server is connected -> render the QR, centered on the page.
-                ColumnLayout {
-                    id: qrContentColumn
+                Flickable {
+                    id: qrViewport
                     visible: qrRoot.homeServerConnected
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.verticalCenter: parent.verticalCenter
-                    // On mobile a floating bottom nav pill (58 tall + 18 margin +
-                    // safe-area inset) overlays the page bottom. Lift the centered
-                    // column by half that footprint so its lowest element (the
-                    // rotate/share status line) clears the pill instead of being
-                    // pushed off the bottom of the screen.
-                    anchors.verticalCenterOffset: Platform.isMobile
-                        ? -((58 + 18 + mainWindow.safeBottomInset) / 2)
-                        : 0
-                    width: parent.width
-                    spacing: 12
+                    anchors.fill: parent
+                    anchors.topMargin: backButton.y + backButton.height + 8
+                    anchors.bottomMargin: Platform.isMobile ? 80 + mainWindow.safeBottomInset : 16
+                    contentWidth: width
+                    contentHeight: Math.max(height, qrLayout.implicitHeight + 24)
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    flickableDirection: Flickable.VerticalFlick
+                    ScrollBar.vertical: ScrollBar {}
 
-                    QrImageItem {
-                        id: qrCodeCard
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.preferredWidth: qrRoot.qrSide
-                        Layout.preferredHeight: qrRoot.qrSide
-                        text: qrRoot.qrPayload
-                        foreground: qrRoot.qrModuleColor
-                        background: "transparent"
-                    }
+                    GridLayout {
+                        id: qrLayout
+                        anchors.centerIn: parent
+                        width: Math.min(qrRoot.wide ? 944 : 420, Math.max(0, qrViewport.width - (qrRoot.wide ? 80 : 48)))
+                        columns: qrRoot.wide ? 2 : 1
+                        columnSpacing: 40
+                        rowSpacing: qrRoot.wide ? 0 : 12
 
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.preferredWidth: qrRoot.qrTextWidth
-                        horizontalAlignment: Text.AlignHCenter
-                        text: qsTr("Let your contact scan this code to add you.")
-                        color: theme.halfAccent
-                        font.pixelSize: 13
-                        font.family: geologicaFont.name
-                        font.weight: Font.Light
-                        wrapMode: Text.WordWrap
-                    }
-
-                    // The exact payload encoded in the QR, so the user can see and
-                    // verify what they are handing out. Selectable for copying on
-                    // desktop; tap-to-copy on mobile (for sending to camera-less
-                    // desktop users).
-                    GlassFieldSurface {
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.preferredWidth: qrRoot.qrTextWidth
-                        Layout.preferredHeight: qrPayloadText.implicitHeight + 16
-                        baseColor: theme.background
-                        edgeColor: mainWindow.chatPanelBorderColor
-                        TextEdit {
-                            id: qrPayloadText
-                            anchors.fill: parent
-                            anchors.margins: 8
-                            anchors.leftMargin: parent.textInset
-                            anchors.rightMargin: parent.textInset
-                            text: qrRoot.qrPayload
-                            readOnly: true
-                            // Click-to-copy (below) covers the whole field on every
-                            // platform, so mouse selection is disabled to avoid the
-                            // two fighting over the click.
-                            selectByMouse: false
-                            wrapMode: TextEdit.WrapAnywhere
-                            horizontalAlignment: Text.AlignHCenter
-                            color: theme.accent
-                            font.pixelSize: 11
-                            font.family: "Roboto"
-                            selectionColor: theme.accent
-                            selectedTextColor: theme.background
+                        ContactInviteQr {
+                            id: qrCodeCard
+                            Layout.alignment: Qt.AlignCenter
+                            Layout.preferredWidth: qrRoot.wide ? Math.min(448, (qrLayout.width - qrLayout.columnSpacing) / 2)
+                                                               : Math.min(296, qrLayout.width)
+                            Layout.preferredHeight: Layout.preferredWidth
+                            active: qrRoot.homeServerConnected
                         }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                ClipboardHelper.setText(qrRoot.qrPayload)
-                                shareStatus.show(qsTr("Contact code copied"))
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            spacing: 8
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: qsTr("My QR")
+                                color: theme.text
+                                font.family: geologicaFont.name
+                                font.pixelSize: qrRoot.wide ? 34 : 27
+                                font.weight: Font.DemiBold
+                                wrapMode: Text.Wrap
                             }
-                        }
-                    }
-
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: Platform.isMobile ? qsTr("tap the code to copy it")
-                                                : qsTr("click the code to copy it")
-                        color: theme.halfAccent
-                        font.pixelSize: 11
-                        font.family: geologicaFont.name
-                        font.weight: Font.Light
-                    }
-
-                    ActionButton {
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.topMargin: 6
-                        text: qsTr("Share QR")
-                        buttonColor: theme.accent
-                        textColor: theme.background
-                        icon.source: "resources/share.svg"
-                        icon.color: theme.background
-                        icon.width: 16
-                        icon.height: 16
-                        font.family: geologicaFont.name
-                        font.weight: Font.Light
-                        onClicked: qrRoot.shareQr()
-                    }
-
-                    // Rotating the invite invalidates every previously shared
-                    // QR/contact code for NEW sessions (the escape hatch when a
-                    // code leaks); already-established chats are unaffected.
-                    ActionButton {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: qsTr("Rotate invite")
-                        buttonColor: theme.lowAccent
-                        textColor: theme.accent
-                        font.family: geologicaFont.name
-                        font.weight: Font.Light
-                        onClicked: {
-                            Account.rotateInviteSecret()
-                            shareStatus.show(qsTr("Invite rotated — previously shared codes no longer work"))
-                        }
-                    }
-
-                    // Reserves a fixed 3-line-tall slot regardless of whether
-                    // a status message is showing, so it fading in/out never
-                    // shifts qrContentColumn's centered layout. Width-capped
-                    // and wrapped since longer translations (e.g. Russian)
-                    // would otherwise overflow the page edges.
-                    FontMetrics {
-                        id: shareStatusMetrics
-                        font: shareStatus.font
-                    }
-                    Text {
-                        id: shareStatus
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.preferredWidth: qrRoot.qrTextWidth
-                        Layout.preferredHeight: shareStatusMetrics.lineSpacing * 3
-                        text: ""
-                        opacity: text.length > 0 ? 1 : 0
-                        Behavior on opacity { NumberAnimation { duration: 150 } }
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        wrapMode: Text.WordWrap
-                        color: theme.halfAccent
-                        font.pixelSize: 11
-                        font.family: geologicaFont.name
-                        font.weight: Font.Light
-                        function show(message) {
-                            text = message
-                            shareStatusTimer.restart()
-                        }
-                        Timer {
-                            id: shareStatusTimer
-                            interval: 2500
-                            onTriggered: shareStatus.text = ""
+                            Text {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: Platform.isMobile ? 194 : Infinity
+                                text: qsTr("Let your contact scan this code to add you.")
+                                color: theme.halfAccent
+                                font.family: geologicaFont.name
+                                font.pixelSize: 15
+                                wrapMode: Text.Wrap
+                            }
+                            Text {
+                                Layout.topMargin: 12
+                                text: qsTr("Contact code")
+                                color: theme.accent
+                                font.family: geologicaFont.name
+                                font.pixelSize: 13
+                                font.weight: Font.Medium
+                            }
+                            GlassFieldSurface {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: qrPayloadText.implicitHeight + 24
+                                baseColor: theme.background
+                                edgeColor: mainWindow.chatPanelBorderColor
+                                TextEdit {
+                                    id: qrPayloadText
+                                    anchors.fill: parent
+                                    anchors.margins: 12
+                                    anchors.leftMargin: parent.textInset
+                                    anchors.rightMargin: parent.textInset
+                                    text: qrCodeCard.text
+                                    readOnly: true
+                                    selectByMouse: false
+                                    wrapMode: TextEdit.WrapAnywhere
+                                    color: theme.accent
+                                    font.pixelSize: 12
+                                    font.family: "Roboto"
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        ClipboardHelper.setText(qrCodeCard.text)
+                                        shareStatus.show(qsTr("Contact code copied"))
+                                    }
+                                }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: Platform.isMobile ? qsTr("tap the code to copy it")
+                                                        : qsTr("click the code to copy it")
+                                color: theme.halfAccent
+                                font.pixelSize: 12
+                                font.family: geologicaFont.name
+                                wrapMode: Text.Wrap
+                            }
+                            Flow {
+                                Layout.fillWidth: !Platform.isMobile
+                                Layout.alignment: Platform.isMobile ? Qt.AlignHCenter : Qt.AlignLeft
+                                Layout.preferredWidth: shareButton.implicitWidth + spacing + rotateButton.implicitWidth
+                                Layout.maximumWidth: parent.width
+                                Layout.topMargin: 8
+                                spacing: 8
+                                QrActionButton {
+                                    id: shareButton
+                                    text: qsTr("Share QR")
+                                    icon.source: "resources/share.svg"
+                                    onClicked: qrRoot.shareQr()
+                                }
+                                SettingsEntryButton {
+                                    id: rotateButton
+                                    text: qsTr("Rotate invite")
+                                    height: 44
+                                    secondary: true
+                                    onClicked: {
+                                        Account.rotateInviteSecret()
+                                        shareStatus.show(qsTr("Invite rotated — previously shared codes no longer work"))
+                                    }
+                                }
+                            }
+                            Text {
+                                id: shareStatus
+                                Layout.fillWidth: true
+                                Layout.minimumHeight: statusMetrics.lineSpacing * 2
+                                wrapMode: Text.WordWrap
+                                color: theme.halfAccent
+                                font.pixelSize: 12
+                                font.family: geologicaFont.name
+                                FontMetrics { id: statusMetrics; font: shareStatus.font }
+                                function show(message) {
+                                    text = message
+                                    shareStatusTimer.restart()
+                                }
+                                Timer {
+                                    id: shareStatusTimer
+                                    interval: 2500
+                                    onTriggered: shareStatus.text = ""
+                                }
+                            }
                         }
                     }
                 }
@@ -11168,7 +11148,7 @@ Window {
                         return
                     }
                     if (Platform.isAndroid && AndroidSystemUi.available
-                            && AndroidSystemUi.shareImage(path, qrRoot.qrPayload)) {
+                            && AndroidSystemUi.shareImage(path, qrCodeCard.text)) {
                         return
                     }
                     if (ClipboardHelper.setImageFromFile(path)) {
@@ -11186,7 +11166,7 @@ Window {
             id: scanRoot
             objectName: "scanQrPage"
 
-            signal contactScanned(string payload)
+            property Item contactForm: null
 
             property string statusMessage: qsTr("Point the camera at a QR code")
             readonly property bool hasCamera: mediaDevices.videoInputs.length > 0
@@ -11228,8 +11208,14 @@ Window {
                     return
                 }
                 stopCamera()
-                scanRoot.contactScanned(payload)
-                stack.pop()
+                if (contactForm) {
+                    contactForm.receiveScannedCode(payload)
+                    stack.pop()
+                } else {
+                    const form = stack.replace(addContactPage)
+                    if (form)
+                        form.receiveScannedCode(payload)
+                }
             }
 
             Component.onCompleted: qrScanner.requestCameraPermission()

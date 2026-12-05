@@ -496,6 +496,14 @@
 <context>
     <name>Main</name>
     <message>
+        <source>OR</source>
+        <translation>TAI</translation>
+    </message>
+    <message>
+        <source>No chats yet</source>
+        <translation>Ei vielä keskusteluja</translation>
+    </message>
+    <message>
         <location filename="../Main.qml" line="+1113"/>
         <location line="+1555"/>
         <source>Patronus</source>
