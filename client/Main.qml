@@ -564,6 +564,8 @@ Window {
     // PanelBorder.qml) — the faint accent tint (aroundZeroAccent) so the rim
     // picks up the theme colour instead of a neutral white overlay.
     readonly property color chatPanelBorderColor: theme ? theme.aroundZeroAccent : "transparent"
+    readonly property color messageBubbleFill: theme ? theme.aroundZeroAccent : "transparent"
+    readonly property color messageBubbleRim: theme ? mixColors(compositeOver(messageBubbleFill, theme.background), Qt.rgba(1, 1, 1, 1), 0.01) : "transparent"
     property bool exitBackPending: false
     property bool backGestureHandled: false
     property bool liveMediaPreviewEnabled: Settings.getBoolSetting("liveMediaPreview", true)
@@ -3672,6 +3674,7 @@ Window {
                             // floating bottom nav bar (mobile) instead of hiding behind it.
                             bottomMargin: mainPagePage.isMobileLayout ? 92 : 0
                             model: contactsModel
+                            spacing: 6
                             currentIndex: -1
                             // A new message bumps its contact to the top of the
                             // list. QQuickListView does NOT move currentIndex with
@@ -3692,16 +3695,27 @@ Window {
                                         chats.currentIndex = cur + 1
                                 }
                             }
+                            component ChatRowBackground: Rectangle {
+                                property bool selected: false
+                                radius: 6
+                                color: mainWindow.messageBubbleFill
+                                opacity: selected ? 1 : 0.75
+                                PanelBorder {
+                                    edgeColor: mainWindow.messageBubbleRim
+                                }
+                            }
                             delegate: ItemDelegate {
                                 id: chatDelegate
                                 width: chats.width
+                                leftInset: 3
+                                rightInset: 3
                                 height: 72
+                                readonly property bool selectedChat: chats.currentIndex === index
+                                hoverEnabled: !mainPagePage.isMobileLayout
                                 property bool serverConnected: server.length > 0 ? connections.isConnected(server) : false
-                                background: Rectangle {
-                                    color: mainPagePage.isMobileLayout
-                                        ? (chatMouseArea.pressed ? theme.selectionAccent : "transparent")
-                                        : (chats.currentIndex === index ? theme.lowestAccent
-                                            : (parent.hovered ? theme.selectionAccent : "transparent"))
+                                background: ChatRowBackground {
+                                    selected: chatDelegate.selectedChat
+                                    visible: selected || chatDelegate.hovered || chatMouseArea.pressed
                                 }
                                 Menu { //  optionsMenu3 - menu for each chat in the list
                                     id: optionsMenu3
@@ -3869,7 +3883,7 @@ Window {
                                         Layout.fillHeight: true
                                         Layout.alignment: Qt.AlignVCenter
                                         Layout.margins: 2
-                                        spacing: 0
+                                        spacing: 2
                                         // No clip here: it would cut the unique name's glow at the
                                         // avatar side. Children still elide, so nothing overflows.
                                         RowLayout {
@@ -3927,20 +3941,20 @@ Window {
                                                 color: theme.halfAccent
                                                 font.pixelSize: 10
                                                 font.family: "Roboto"
-                                                font.weight: Font.Light
-                                                opacity: 0.6
+                                                font.weight: Font.Normal
+                                                opacity: chatDelegate.selectedChat ? 1 : 0.6
                                             }
                                         }
                                         RowLayout {
                                             Text { // last message
                                                 text: mainWindow.callStatusText(lastMessage)
                                                 color: theme.halfAccent
-                                                font: Fonts.emoji("Roboto", 12, Font.Light)
+                                                font: Fonts.emoji("Roboto", 12, Font.Normal)
                                                 Layout.fillWidth: true
                                                 elide: Text.ElideRight
                                                 wrapMode: Text.WordWrap
                                                 maximumLineCount: 2
-                                                opacity: 0.6
+                                                opacity: chatDelegate.selectedChat ? 1 : 0.6
                                                 lineHeight: 0.9
                                             }
                                             Rectangle { // unread messages counter
@@ -3967,10 +3981,15 @@ Window {
                                 }
                             }
                             footer: ItemDelegate {
+                                id: addContactRow
+                                hoverEnabled: !mainPagePage.isMobileLayout
                                 width: chats.width
-                                height: 72
-                                background: Rectangle {
-                                    color: parent.hovered ? theme.selectionAccent : "transparent"
+                                leftInset: 3
+                                rightInset: 3
+                                height: 72 + chats.spacing
+                                topInset: chats.spacing
+                                background: ChatRowBackground {
+                                    visible: addContactRow.hovered || addContactRow.pressed
                                 }
                                 HoverHandler {
                                     cursorShape: Qt.PointingHandCursor
@@ -3978,6 +3997,7 @@ Window {
                                 onClicked: stack.push(addContactPage)
                                 RowLayout {
                                     anchors.fill: parent
+                                    anchors.topMargin: chats.spacing
                                     anchors.leftMargin: 10
                                     anchors.rightMargin: 10
                                     spacing: 10
@@ -4001,7 +4021,7 @@ Window {
                                         Layout.fillHeight: true
                                         Layout.alignment: Qt.AlignVCenter
                                         Layout.margins: 2
-                                        spacing: 0
+                                        spacing: 2
                                         clip: true
                                         Text {
                                             text: qsTr("Add contact")
@@ -4013,27 +4033,32 @@ Window {
                                             elide: Text.ElideRight
                                         }
                                         Text {
-                                            text: qsTr("Start a new conversation")
+                                            // Qt drops a trailing empty line unless it contains a glyph.
+                                            text: qsTr("Start a new conversation") + "\n\u200b"
                                             color: theme.halfAccent
                                             font.pixelSize: 12
                                             font.family: "Roboto"
-                                            font.weight: Font.Light
+                                            font.weight: Font.Normal
                                             Layout.fillWidth: true
                                             elide: Text.ElideRight
+                                            wrapMode: Text.WordWrap
+                                            maximumLineCount: 2
+                                            lineHeight: 0.9
                                             opacity: 0.6
                                         }
                                     }
                                 }
                             }
                             ScrollBar.vertical: ScrollBar {
-                                policy: ScrollBar.AsNeeded // or ScrollBar.AlwaysOn
+                                policy: ScrollBar.AsNeeded
+                                visible: chats.contentHeight + chats.bottomMargin > chats.height
                                 width: 6
                                 minimumSize: 0.1
                                 interactive: true
                                 contentItem: Rectangle {
                                     radius: 5
                                     color: theme.accent
-                                    opacity: 0.2
+                                    opacity: 0.13
                                 }
                                 background: Rectangle {
                                     radius: 0
@@ -4062,7 +4087,7 @@ Window {
                             }
                         }
                     } // sideBar
-                    Rectangle { // sideBarResizer
+                    Item { // sideBarResizer
                         id: sideBarResizer
                         visible: !sideBar.fullWidth
                         Layout.preferredWidth: visible ? 2 : 0
@@ -4070,8 +4095,12 @@ Window {
                         Layout.maximumWidth: visible ? 2 : 0
                         Layout.fillHeight: true
                         Layout.alignment: Qt.AlignRight
-                        color: "transparent"
-                        opacity: 0.1
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 1
+                            height: parent.height
+                            color: Qt.alpha(theme.text, 0.04)
+                        }
                         MouseArea {
                             cursorShape: Qt.SizeHorCursor
                             height: parent.height
@@ -4091,6 +4120,10 @@ Window {
                                 mainPagePage.sideBarWidth = newWidth
                             }
                         }
+                    }
+                    Item {
+                        visible: !sideBar.fullWidth && chats.currentIndex === -1
+                        Layout.fillWidth: true
                     }
                     Item { // mainChatContainer
                         id: mainChatContainer
@@ -5221,21 +5254,14 @@ Window {
                                             (isAlbum ? preferredAlbumWidth : (isAudio ? preferredAudioWidth : ((isImage || isVideo) ? preferredMediaWidth : (isFile ? preferredFileWidth : Math.max(80, Math.min(fullTextWidth, maxPossibleWidth)))))))))
                                         height: (isDate || isInfo) ? (dateText.implicitHeight + 12) : (contentColumn.height + 16)
                                         radius: 14
-                                        // Base fill of a real (non-transparent) bubble, kept as its own
-                                        // property so the rim below derives from the exact same color.
-                                        readonly property color bubbleFill: isOwn ? theme.aroundZeroAccent : theme.aroundZeroAccent
-                                        // Rim colour = the bubble's *visible* colour (fill flattened over
-                                        // the theme background) lifted 2% toward white — a hairline a touch
-                                        // brighter than the bubble it traces.
-                                        readonly property color bubbleRimColor: mainWindow.mixColors(mainWindow.compositeOver(bubbleFill, theme.background), Qt.rgba(1, 1, 1, 1), 0.01)
-                                        color: (isDate || isInfo || mediaMessage) ? "transparent" : bubbleFill
+                                        color: (isDate || isInfo || mediaMessage) ? "transparent" : mainWindow.messageBubbleFill
                                         // Rim tracing the full rounded silhouette (see PanelBorder.qml),
                                         // only on real filled bubbles — date/info separators and the
                                         // transparent single-media message (square-cropped image) get none.
                                         PanelBorder {
                                             visible: !(isDate || isInfo || bubble.mediaMessage)
                                             cornerRadius: bubble.radius
-                                            edgeColor: bubble.bubbleRimColor
+                                            edgeColor: mainWindow.messageBubbleRim
                                         }
                                         anchors.horizontalCenter: (isDate || isInfo) ? parent.horizontalCenter : undefined
                                         anchors.right: (!(isDate || isInfo) && isOwn) ? parent.right : undefined
@@ -6708,6 +6734,7 @@ Window {
                         GlassFieldSurface {
                             id: inputBarBg
                             visible: mainPagePage.isMobileLayout
+                            radius: height / 2
                             anchors.fill: chatInputBar
                             anchors.topMargin: -4
                             anchors.bottomMargin: -4

@@ -107,7 +107,9 @@ Window {
         }
     }
 
-    flags: Qt.FramelessWindowHint
+    flags: Platform.useMacWindowFrame
+           ? Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint
+           : Qt.FramelessWindowHint
     property bool isWindowMaximized: false
     property real restoreX: 0
     property real restoreY: 0
@@ -195,7 +197,7 @@ Window {
     color: theme.background
 
     visible: true
-    title: qsTr("Call")
+    title: Platform.useMacWindowFrame ? "" : qsTr("Call")
     onVisibilityChanged: {
         isWindowMaximized = visibility === Window.Maximized
     }
@@ -203,7 +205,7 @@ Window {
     Rectangle { // top panel
         id: topPanel
         width: parent.width
-        height: 25
+        height: Platform.useMacWindowFrame ? 5 + Math.max(25, SafeArea.margins.top) : 25
 
         z: 300
 
@@ -211,10 +213,12 @@ Window {
 
         RowLayout { 
             id: topPanel2
-            width: parent.width
-            height: 25
+            anchors.fill: parent
+            anchors.leftMargin: Platform.useMacWindowFrame ? 82 : 0
+            anchors.bottomMargin: Platform.useMacWindowFrame && mainWindow.visibility !== Window.FullScreen ? 6 : 0
 
             Rectangle {
+                visible: !Platform.useMacWindowFrame
                 Layout.fillHeight: true
                 color: "transparent"
 
@@ -260,6 +264,7 @@ Window {
             }
 
             RowLayout {
+                visible: !Platform.useMacWindowFrame
                 Layout.alignment: Qt.AlignRight
                 Layout.fillHeight: true
                 Layout.fillWidth: true
