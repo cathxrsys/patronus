@@ -1048,7 +1048,13 @@ Window {
     }
     Material.theme: Material.Dark
     Material.accent: theme.accent
-    flags: (Platform.useCustomWindowFrame || Platform.mobilePreview) ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
+    flags: {
+        if (Platform.useMacWindowFrame)
+            return Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint
+        if (Platform.useCustomWindowFrame || Platform.mobilePreview)
+            return Qt.Window | Qt.FramelessWindowHint
+        return Qt.Window
+    }
     property bool isWindowMaximized: false
 
     // Top safe-area inset (status bar / notch). Read from a fixed full-window
@@ -1116,7 +1122,7 @@ Window {
     maximumWidth: Platform.mobilePreview ? mobilePreviewSize.width : 16777215
     color: theme.background
     visible: true
-    title: qsTr("Patronus")
+    title: Platform.useMacWindowFrame ? "" : qsTr("Patronus")
     Component.onCompleted: {
         if (Platform.useFullScreenWindow) {
             mainWindow.showFullScreen()
@@ -1196,10 +1202,15 @@ Window {
     Rectangle { // top panel
         id: topPanel
         width: parent.width
-        height: 25
+        height: Platform.useMacWindowFrame ? Math.max(25, safeAreaProbe.SafeArea.margins.top) : 25
         z: 300
         color: theme.background
-        visible: Platform.useCustomWindowFrame
+        visible: Platform.isDesktop
+        MouseArea {
+            anchors.fill: parent
+            enabled: Platform.useMacWindowFrame
+            onPressed: mainWindow.startSystemMove()
+        }
         RowLayout { 
             id: topPanel2
             width: parent.width
@@ -11435,8 +11446,9 @@ Window {
         width: parent.width
         RowLayout { 
             id: bottomPanel2
-            height: 25
-            width: parent.width
+            anchors.fill: parent
+            anchors.leftMargin: Platform.useMacWindowFrame ? 8 : 0
+            anchors.rightMargin: anchors.leftMargin
             spacing: 0
             visible: !Platform.isMobile && stack.currentItem && stack.currentItem.objectName !== "welcomePage" && stack.currentItem.objectName !== "messageStatusInfoPage" && stack.currentItem.objectName !== "sessionFingerprintPage" && stack.currentItem.objectName !== "regPage" && stack.currentItem.objectName !== "warnPage" && stack.currentItem.objectName !== "createPage" && stack.currentItem.objectName !== "profileSetupPage" && stack.currentItem.objectName !== "e2eInfoPage" && stack.currentItem.objectName !== "changePasswordPage" && stack.currentItem.objectName !== "passwordPage" && stack.currentItem.objectName !== "addContactPage" && stack.currentItem.objectName !== "scanQrPage" && stack.currentItem.objectName !== "donatePage"
             BottomButton { // settingsButton
