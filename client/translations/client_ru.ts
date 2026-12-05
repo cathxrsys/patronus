@@ -496,6 +496,22 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Service</source>
+        <translation>Сервис</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>Справка</translation>
+    </message>
+    <message>
+        <source>About</source>
+        <translation>О программе</translation>
+    </message>
+    <message>
+        <source>Patronus is a messenger for end-to-end encrypted conversations. You can connect to your own server and add contacts by scanning their QR codes.</source>
+        <translation>Patronus — мессенджер со сквозным шифрованием переписки. Вы можете подключиться к своему серверу и добавлять контакты по QR-коду.</translation>
+    </message>
+    <message>
         <source>OR</source>
         <translation>ИЛИ</translation>
     </message>

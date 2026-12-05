@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Window
 import QtQuick.Layouts
 import QtQuick.Controls.Material
+import QtQuick.Templates as T
 import QtQuick.Effects
 import QtQuick.Shapes
 import QtQuick.Dialogs
@@ -1202,76 +1203,395 @@ Window {
     Rectangle { // top panel
         id: topPanel
         width: parent.width
-        height: Platform.useMacWindowFrame ? Math.max(25, safeAreaProbe.SafeArea.margins.top) : 25
+        height: 5 + (Platform.useMacWindowFrame ? Math.max(25, safeAreaProbe.SafeArea.margins.top) : 25)
         z: 300
         color: theme.background
         visible: Platform.isDesktop
+        property var openMenu: null
+        readonly property color menuText: mainWindow.mixColors(theme.background, theme.text, 0.94)
+        readonly property color menuMuted: mainWindow.mixColors(theme.background, theme.text, 0.61)
+        readonly property color menuHover: mainWindow.mixColors(theme.background, theme.text, 0.065)
+        readonly property bool showCommands: Platform.isDesktop && stack.currentItem
+            && stack.currentItem.objectName !== "welcomePage"
+            && stack.currentItem.objectName !== "messageStatusInfoPage"
+            && stack.currentItem.objectName !== "sessionFingerprintPage"
+            && stack.currentItem.objectName !== "regPage"
+            && stack.currentItem.objectName !== "warnPage"
+            && stack.currentItem.objectName !== "createPage"
+            && stack.currentItem.objectName !== "profileSetupPage"
+            && stack.currentItem.objectName !== "e2eInfoPage"
+            && stack.currentItem.objectName !== "changePasswordPage"
+            && stack.currentItem.objectName !== "passwordPage"
+            && stack.currentItem.objectName !== "addContactPage"
+            && stack.currentItem.objectName !== "scanQrPage"
+            && stack.currentItem.objectName !== "donatePage"
+
+        function openPage(page, name) {
+            function navigate() {
+                if (stack.currentItem.objectName === name)
+                    stack.pop()
+                else
+                    stack.push(page)
+            }
+            if (!mainWindow.maybeGuardLeave(navigate))
+                navigate()
+        }
+
         MouseArea {
             anchors.fill: parent
-            enabled: Platform.useMacWindowFrame
+            enabled: Platform.isDesktop
             onPressed: mainWindow.startSystemMove()
         }
-        RowLayout { 
-            id: topPanel2
-            width: parent.width
-            height: 25
-            visible: Platform.useCustomWindowFrame
-            Rectangle {
-                Layout.fillHeight: true
-                color: "transparent"
-                Logo {
-                    anchors.left: parent.left
-                    anchors.leftMargin: 11
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 13
-                    height: 13
-                    accentColor: theme.accent
-                    MouseArea {
-                        anchors.fill: parent
-                        enabled: Platform.useCustomWindowFrame
-                        onPressed: {
-                            mainWindow.startSystemMove()
-                        }
-                    }
+        RowLayout {
+            anchors.fill: parent
+            // Center the row in the native title bar; leave the extra header space below it.
+            anchors.bottomMargin: Platform.useMacWindowFrame && mainWindow.visibility !== Window.FullScreen ? 6 : 0
+            // Leave room for the native macOS window controls.
+            anchors.leftMargin: Platform.useMacWindowFrame ? 82 : 10
+            anchors.rightMargin: Platform.useMacWindowFrame ? 4 : 0
+            spacing: 2
+
+            Logo {
+                visible: Platform.useCustomWindowFrame && !topPanel.showCommands
+                Layout.preferredWidth: 13
+                Layout.preferredHeight: 13
+                accentColor: theme.accent
+            }
+            Text {
+                visible: Platform.useCustomWindowFrame && !topPanel.showCommands
+                text: "Patronus"
+                color: theme.accent
+                font.pixelSize: 11
+                font.bold: true
+            }
+            component HeaderMenu: T.Menu {
+                id: menu
+                y: parent.height + 4
+                popupType: Popup.Item
+                dim: false
+                onAboutToShow: topPanel.openMenu = menu
+                onClosed: if (topPanel.openMenu === menu) topPanel.openMenu = null
+                implicitWidth: contentChildren.reduce((w, item) => Math.max(w, item.implicitWidth + leftPadding + rightPadding), 190)
+                implicitHeight: implicitContentHeight + topPadding + bottomPadding
+                padding: 4
+                spacing: 0
+                contentItem: ListView {
+                    model: menu.contentModel
+                    currentIndex: menu.currentIndex
+                    implicitHeight: contentHeight
+                    interactive: false
+                    clip: true
                 }
-                Text { // title
-                    text: "Patronus"
-                    color: theme.accent
-                    font.pixelSize: 11
-                    font.family: "Inter"
-                    font.weight: Font.Bold
-                    anchors.left: parent.left
-                    anchors.leftMargin: 30
-                    anchors.verticalCenter: parent.verticalCenter
-                    MouseArea {
+                background: Rectangle {
+                    radius: 6
+                    color: mainWindow.chatPanelSurface
+                    RectangularShadow {
                         anchors.fill: parent
-                        enabled: Platform.useCustomWindowFrame
-                        onPressed: {
-                            mainWindow.startSystemMove()
-                        }
+                        z: -1
+                        offset.y: 2
+                        blur: 8
+                        radius: parent.radius
+                        color: Qt.rgba(0, 0, 0, 0.12)
                     }
                 }
             }
-            MouseArea { // drag window
+            component HeaderMenuItem: T.MenuItem {
+                id: entry
+                required property string keySequence
+                Shortcut {
+                    id: hotkey
+                    sequence: entry.keySequence
+                    enabled: topPanel.showCommands && entry.enabled
+                    autoRepeat: false
+                    onActivated: {
+                        if (topPanel.openMenu)
+                            topPanel.openMenu.dismiss()
+                        entry.triggered()
+                    }
+                }
+                padding: 6
+                horizontalPadding: 10
+                hoverEnabled: true
+                implicitWidth: implicitContentWidth + leftPadding + rightPadding
+                implicitHeight: Math.max(20, implicitContentHeight) + topPadding + bottomPadding
+                contentItem: RowLayout {
+                    spacing: 24
+                    Text {
+                        Layout.fillWidth: true
+                        text: entry.text
+                        font.family: geologicaFont.name
+                        font.pixelSize: 13
+                        color: theme.text
+                    }
+                    Text {
+                        text: hotkey.nativeText
+                        font.family: geologicaFont.name
+                        font.pixelSize: 11
+                        color: "#909090"
+                    }
+                }
+                background: Rectangle {
+                    radius: 4
+                    color: entry.highlighted || entry.hovered ? topPanel.menuHover : "transparent"
+                }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+            }
+            component HeaderCommand: AbstractButton {
+                id: command
+                property alias entries: dropdown.contentData
+                onClicked: dropdown.open()
+                Keys.onDownPressed: dropdown.open()
+                HeaderMenu { id: dropdown }
+                readonly property bool active: hovered || down || visualFocus || dropdown.visible
+                visible: topPanel.showCommands
+                hoverEnabled: true
+                Layout.preferredHeight: 26
+                Layout.alignment: Qt.AlignVCenter
+                horizontalPadding: 10
+                font.family: geologicaFont.name
+                font.pixelSize: 13
+                contentItem: Text {
+                    text: command.text
+                    font: command.font
+                    color: command.active ? topPanel.menuText : topPanel.menuMuted
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                background: Rectangle {
+                    radius: 6
+                    color: command.active ? topPanel.menuHover : "transparent"
+                }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+            }
+            HeaderCommand {
+                text: qsTr("Service")
+                entries: [
+                    HeaderMenuItem {
+                        text: qsTr("Settings")
+                        keySequence: "Ctrl+,"
+                        onTriggered: topPanel.openPage(settingsPage, "settingsPage")
+                    },
+                    HeaderMenuItem {
+                        text: qsTr("Updates")
+                        keySequence: "Ctrl+Shift+U"
+                        onTriggered: topPanel.openPage(updatesPage, "updatesPage")
+                    },
+                    HeaderMenuItem {
+                        text: qsTr("Troubleshooting")
+                        keySequence: "Ctrl+Shift+T"
+                        onTriggered: topPanel.openPage(troubleshootingPage, "troubleshootingPage")
+                    }
+                ]
+            }
+            HeaderCommand {
+                text: "QR"
+                entries: [
+                    HeaderMenuItem {
+                        text: qsTr("Scan QR")
+                        keySequence: "Ctrl+Shift+S"
+                        onTriggered: topPanel.openPage(scanQrPage, "scanQrPage")
+                    },
+                    HeaderMenuItem {
+                        text: qsTr("My QR")
+                        keySequence: "Ctrl+Shift+M"
+                        onTriggered: topPanel.openPage(qrCodePage, "qrCodePage")
+                    }
+                ]
+            }
+            HeaderCommand {
+                text: qsTr("Help")
+                entries: [
+                    HeaderMenuItem {
+                        text: qsTr("Donate")
+                        keySequence: "Ctrl+Shift+D"
+                        onTriggered: topPanel.openPage(donatePage, "donatePage")
+                    },
+                    HeaderMenuItem {
+                        text: qsTr("About")
+                        keySequence: "F1"
+                        onTriggered: topPanel.openPage(aboutPage, "aboutPage")
+                    }
+                ]
+            }
+            Item {
+                visible: !topPanel.showCommands
+                Layout.fillWidth: true
+            }
+            Item {
+                id: connectionStatusPanel
+                visible: topPanel.showCommands
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                enabled: Platform.useCustomWindowFrame
-                onPressed: {
-                    mainWindow.startSystemMove()
+                Layout.minimumWidth: 0
+
+                property string serverAddress: Settings.getTextSetting("serverAddress", qsTr("Not connected"))
+                property bool serverAuthed: false
+                property int serverPingMs: -1
+                property bool prekeyGenerationActive: false
+                property string prekeyGenerationText: ""
+
+                Component.onCompleted: {
+                    connectionStatusPanel.serverAuthed = connections.isConnected(connectionStatusPanel.serverAddress) && connections.isAuthenticated(connectionStatusPanel.serverAddress)
+                    connectionStatusPanel.prekeyGenerationActive = connections.isPrekeyGenerationActive(connectionStatusPanel.serverAddress)
+                    connectionStatusPanel.prekeyGenerationText = connections.prekeyGenerationStatusText(connectionStatusPanel.serverAddress)
+                }
+
+                property int connectionStatusVersion: 0
+                Connections { // !
+                    target: Settings
+                    function onSettingChanged(settingName, value) {
+                        if (settingName === "serverAddress") {
+                            connectionStatusPanel.serverAddress = value
+                            connectionStatusPanel.serverAuthed = connections.isConnected(value) && connections.isAuthenticated(value)
+                            connectionStatusPanel.serverPingMs = -1
+                            connectionStatusPanel.prekeyGenerationActive = connections.isPrekeyGenerationActive(value)
+                            connectionStatusPanel.prekeyGenerationText = connections.prekeyGenerationStatusText(value)
+                            connectionStatusPanel.connectionStatusVersion += 1
+                        }
+                    }
+                }
+                Connections { // !
+                    target: connections
+                    function onAuthChanged(serverId, success) {
+                        if (serverId === connectionStatusPanel.serverAddress) {
+                            connectionStatusPanel.serverAuthed = success
+                            connectionStatusPanel.prekeyGenerationActive = connections.isPrekeyGenerationActive(serverId)
+                            connectionStatusPanel.prekeyGenerationText = connections.prekeyGenerationStatusText(serverId)
+                            connectionStatusPanel.connectionStatusVersion += 1
+                        }
+                    }
+                    function onPrekeyGenerationStateChanged(serverId, active, generatedCount, targetCount) {
+                        if (serverId === connectionStatusPanel.serverAddress) {
+                            connectionStatusPanel.prekeyGenerationActive = active
+                            connectionStatusPanel.prekeyGenerationText = active
+                                ? qsTr("Generating prekeys")
+                                : ""
+                            connectionStatusPanel.connectionStatusVersion += 1
+                        }
+                    }
+                    function onPongReceived(serverId, elapsedTime) {
+                        if (serverId === connectionStatusPanel.serverAddress) {
+                            connectionStatusPanel.serverPingMs = elapsedTime
+                            connectionStatusPanel.connectionStatusVersion += 1
+                        }
+                    }
+                }
+                RowLayout {
+                    anchors.fill: parent
+                    spacing: 0
+
+                    Text {
+                        Layout.minimumWidth: 0
+                        Layout.maximumWidth: parent.width * 0.35
+                        elide: Text.ElideRight
+                        id: prekeyGenerationStatusText
+                        text: connectionStatusPanel.prekeyGenerationText
+                        visible: connectionStatusPanel.prekeyGenerationActive && text.length > 0
+                        color: theme.lowAccent
+                        font.pixelSize: 10
+                        font.family: geologicaFont.name
+                        font.weight: Font.Light
+                        horizontalAlignment: Text.AlignRight
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.rightMargin: 8
+                        property int _forceUpdate: connectionStatusPanel.connectionStatusVersion
+                    }
+                    Text { // serverStatusText
+                        id: serverStatusText
+                        text: connectionStatusPanel.serverAddress
+                        color: connectionStatusPanel.serverAuthed ? theme.accent : theme.lowAccent
+                        font.pixelSize: 10
+                        font.family: geologicaFont.name
+                        font.weight: Font.Medium
+                        horizontalAlignment: Text.AlignRight
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.rightMargin: 5
+                        property int _forceUpdate: connectionStatusPanel.connectionStatusVersion
+                    }
+                    Text { // serverStatus
+                        id: serverStatus
+                        Layout.minimumWidth: 0
+                        elide: Text.ElideRight
+                        text: qsTr("Connecting...")
+                        color: theme.accent
+                        font.pixelSize: 10
+                        font.family: geologicaFont.name
+                        font.weight: Font.Medium
+                        horizontalAlignment: Text.AlignLeft
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.rightMargin: 5
+                    }
+                    Text { // serverPingText
+                        id: serverPingText
+                        text: connectionStatusPanel.serverPingMs >= 0 ? (connectionStatusPanel.serverPingMs + " ms") : "0 ms"
+                        visible: connectionStatusPanel.serverPingMs >= 0
+                        color: (connectionStatusPanel.serverPingMs >= 0 && connectionStatusPanel.serverPingMs < 500) ? theme.accent : theme.redAccent
+                        font.pixelSize: 10
+                        font.family: geologicaFont.name
+                        font.weight: Font.Light
+                        horizontalAlignment: Text.AlignRight
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.leftMargin: 5
+                        Layout.rightMargin: 5
+                        property int _forceUpdate: connectionStatusPanel.connectionStatusVersion
+                    }
+                    Rectangle { // serverStatusIndicator
+                        id: serverStatusIndicator
+                        color: connectionStatusPanel.serverAuthed ? "transparent" : theme.lowAccent
+                        gradient: connectionStatusPanel.serverAuthed ? statusIndicatorGradient : null
+                        radius: height / 2
+                        antialiasing: true
+                        layer.enabled: true
+                        layer.smooth: true
+                        Layout.preferredWidth: 10
+                        Layout.preferredHeight: 10
+                        Layout.leftMargin: 0
+                        Layout.rightMargin: 12
+                        Layout.alignment: Qt.AlignVCenter
+
+                        Gradient {
+                            id: statusIndicatorGradient
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0.0; color: "#00c4dc" }
+                            GradientStop { position: 1.0; color: "#00ef96" }
+                        }
+                    }
+                }
+                Connections { // ! issue: there can be multiple servers; revisit this
+                    target: MainSignals
+                    function onSyncStarted(serverId) {
+                        if (serverId === connectionStatusPanel.serverAddress) {
+                            console.log("Sync started signal received in QML.");
+                            serverStatus.text = qsTr("Synchronizing...")
+                        }
+                    }
+                    function onSyncEnded(serverId) {
+                        if (serverId === connectionStatusPanel.serverAddress) {
+                            console.log("Sync ended signal received in QML.");
+                            serverStatus.text = qsTr("Connected")
+                        }
+                    }
                 }
             }
             RowLayout { // window control buttons
                 visible: Platform.showWindowControls
                 Layout.alignment: Qt.AlignRight
                 Layout.fillHeight: true
-                Layout.fillWidth: true
                 Layout.margins: 0
                 Layout.bottomMargin: 0
                 Layout.topMargin: 0
                 Layout.rightMargin: 0
                 Layout.leftMargin: 0
                 spacing: 0
-                PanelButton {
+                component WindowControl: PanelButton {
+                    Layout.minimumWidth: mainWindow.width < 800 ? 40 : 60
+                    Layout.preferredWidth: Layout.minimumWidth
+                    Layout.maximumWidth: Layout.minimumWidth
+                }
+                WindowControl {
                     Layout.alignment: Qt.AlignRight
                     icon.source: "resources/minimize.svg"
                     icon.width: 4
@@ -1281,7 +1601,7 @@ Window {
                         mainWindow.showMinimized()
                     }
                 }
-                PanelButton { // maximize/restore button
+                WindowControl { // maximize/restore button
                     Layout.alignment: Qt.AlignRight
                     enabled: stack.currentItem && stack.currentItem.objectName !== "welcomePage" && stack.currentItem.objectName !== "regPage" && stack.currentItem.objectName !== "warnPage" && stack.currentItem.objectName !== "createPage" && stack.currentItem.objectName !== "profileSetupPage"
                     icon.source: mainWindow.isWindowMaximized ? "resources/restore.svg" : "resources/maximize.svg"
@@ -1290,7 +1610,7 @@ Window {
                         mainWindow.toggleMaximize()
                     }
                 }
-                PanelButton { // close button
+                WindowControl { // close button
                     id: closeButton
                     Layout.alignment: Qt.AlignRight
                     icon.source: "resources/close.svg"
@@ -1320,7 +1640,7 @@ Window {
         // Non-edge-to-edge Android already has a solid status-bar shelf, so it
         // needs no extra gap (and adding one would reintroduce a visible offset).
         anchors.topMargin: Platform.isMobile ? mainWindow.safeTopInset + (AndroidSystemUi.available && AndroidSystemUi.edgeToEdge ? 6 : 0) : 0
-        anchors.bottom: bottomPanel.top
+        anchors.bottom: parent.bottom
         // Reserve the navigation-bar inset (edge-to-edge only) so content never
         // falls under the 3-button nav bar, plus the keyboard height when the IME
         // is up. keyboardHeight already excludes the nav bar (ime.bottom -
@@ -2207,6 +2527,21 @@ Window {
                         onTriggered: copiedLabel.opacity = 0
                     }
                 }
+            }
+        }
+    }
+    Component {
+        id: aboutPage
+        EntryPage {
+            objectName: "aboutPage"
+            heading: qsTr("Patronus")
+            detail: qsTr("Patronus is a messenger for end-to-end encrypted conversations. You can connect to your own server and add contacts by scanning their QR codes.")
+            fields: Text {
+                Layout.fillWidth: true
+                text: qsTr("Current version: %1").arg(UpdateManager.currentVersion)
+                color: theme.halfAccent
+                font.family: geologicaFont.name
+                font.pixelSize: 14
             }
         }
     }
@@ -11432,264 +11767,5 @@ Window {
                 }
             ]
         }
-    }
-
-    Rectangle { // bottom panel
-        id: bottomPanel
-        anchors.bottom: parent.bottom
-        anchors.left: parent.left
-        anchors.right: parent.right
-        z: 300
-        color: theme.background
-        visible: !Platform.isMobile
-        height: Platform.isMobile ? 0 : 25
-        width: parent.width
-        RowLayout { 
-            id: bottomPanel2
-            anchors.fill: parent
-            anchors.leftMargin: Platform.useMacWindowFrame ? 8 : 0
-            anchors.rightMargin: anchors.leftMargin
-            spacing: 0
-            visible: !Platform.isMobile && stack.currentItem && stack.currentItem.objectName !== "welcomePage" && stack.currentItem.objectName !== "messageStatusInfoPage" && stack.currentItem.objectName !== "sessionFingerprintPage" && stack.currentItem.objectName !== "regPage" && stack.currentItem.objectName !== "warnPage" && stack.currentItem.objectName !== "createPage" && stack.currentItem.objectName !== "profileSetupPage" && stack.currentItem.objectName !== "e2eInfoPage" && stack.currentItem.objectName !== "changePasswordPage" && stack.currentItem.objectName !== "passwordPage" && stack.currentItem.objectName !== "addContactPage" && stack.currentItem.objectName !== "scanQrPage" && stack.currentItem.objectName !== "donatePage"
-            BottomButton { // settingsButton
-                id: settingsButton
-                Layout.alignment: Qt.AlignLeft
-                icon.source: "resources/settings.svg"
-                icon.width: 13
-                icon.height: 13
-                icon.color: theme.accent
-                property int rotationAngle: 0
-                onClicked: {
-                    if (stack.currentItem && stack.currentItem.objectName === "settingsPage") {
-                        rotateAnim.start()
-                        stack.pop()
-                        return
-                    }
-                    rotateAnim.start()
-                    stack.push(settingsPage)
-                }
-                rotation: rotationAngle
-                PropertyAnimation {
-                    id: rotateAnim
-                    target: settingsButton
-                    property: "rotation"
-                    from: 0
-                    to: 180
-                    duration: 200
-                    running: false
-                    onStopped: settingsButton.rotation = 0
-                }
-            }
-            BottomButton { // donateButton
-                id: donateButton
-                Layout.alignment: Qt.AlignLeft
-                icon.source: "resources/donate.svg"
-                icon.width: 13
-                icon.height: 13
-                icon.color: theme.accent
-                property int rotationAngle: 0
-                onClicked: {
-                    if (stack.currentItem && stack.currentItem.objectName === "donatePage") {
-                        stack.pop()
-                        rotateAnim.start()
-                        return
-                    }
-                    stack.push(donatePage)
-                }
-            }
-            BottomButton { // updatesButton
-                id: updatesButton
-                Layout.alignment: Qt.AlignLeft
-                icon.source: "resources/update.svg"
-                icon.width: 13
-                icon.height: 13
-                icon.color: theme.accent
-                onClicked: {
-                    if (stack.currentItem && stack.currentItem.objectName === "updatesPage") {
-                        stack.pop()
-                        return
-                    }
-                    stack.push(updatesPage)
-                }
-            }
-            BottomButton { // myQrButton
-                id: myQrBottomButton
-                Layout.alignment: Qt.AlignLeft
-                icon.source: "resources/qr.svg"
-                icon.width: 13
-                icon.height: 13
-                icon.color: theme.accent
-                onClicked: {
-                    if (stack.currentItem && stack.currentItem.objectName === "qrCodePage") {
-                        stack.pop()
-                        return
-                    }
-                    stack.push(qrCodePage)
-                }
-            }
-            BottomButton { // troubleshootButton
-                id: troubleshootBottomButton
-                Layout.alignment: Qt.AlignLeft
-                icon.source: "resources/internet.svg"
-                icon.width: 13
-                icon.height: 13
-                icon.color: theme.accent
-                onClicked: {
-                    if (stack.currentItem && stack.currentItem.objectName === "troubleshootingPage") {
-                        stack.pop()
-                        return
-                    }
-                    stack.push(troubleshootingPage)
-                }
-            }
-            property string serverAddress: Settings.getTextSetting("serverAddress", qsTr("Not connected"))
-            property bool serverAuthed: false
-            property int serverPingMs: -1
-            property bool prekeyGenerationActive: false
-            property string prekeyGenerationText: ""
-
-            Component.onCompleted: {
-                bottomPanel2.serverAuthed = connections.isConnected(bottomPanel2.serverAddress) && connections.isAuthenticated(bottomPanel2.serverAddress)
-                bottomPanel2.prekeyGenerationActive = connections.isPrekeyGenerationActive(bottomPanel2.serverAddress)
-                bottomPanel2.prekeyGenerationText = connections.prekeyGenerationStatusText(bottomPanel2.serverAddress)
-            }
-            
-            property int connectionStatusVersion: 0
-            Connections { // !
-                target: Settings
-                function onSettingChanged(settingName, value) {
-                    if (settingName === "serverAddress") {
-                        bottomPanel2.serverAddress = value
-                        bottomPanel2.serverAuthed = connections.isConnected(value) && connections.isAuthenticated(value)
-                        bottomPanel2.serverPingMs = -1
-                        bottomPanel2.prekeyGenerationActive = connections.isPrekeyGenerationActive(value)
-                        bottomPanel2.prekeyGenerationText = connections.prekeyGenerationStatusText(value)
-                        bottomPanel2.connectionStatusVersion += 1
-                    }
-                }
-            }
-            Connections { // !
-                target: connections
-                function onAuthChanged(serverId, success) {
-                    if (serverId === bottomPanel2.serverAddress) {
-                        bottomPanel2.serverAuthed = success
-                        bottomPanel2.prekeyGenerationActive = connections.isPrekeyGenerationActive(serverId)
-                        bottomPanel2.prekeyGenerationText = connections.prekeyGenerationStatusText(serverId)
-                        bottomPanel2.connectionStatusVersion += 1
-                    }
-                }
-                function onPrekeyGenerationStateChanged(serverId, active, generatedCount, targetCount) {
-                    if (serverId === bottomPanel2.serverAddress) {
-                        bottomPanel2.prekeyGenerationActive = active
-                        bottomPanel2.prekeyGenerationText = active
-                            ? qsTr("Generating prekeys")
-                            : ""
-                        bottomPanel2.connectionStatusVersion += 1
-                    }
-                }
-                function onPongReceived(serverId, elapsedTime) {
-                    if (serverId === bottomPanel2.serverAddress) {
-                        bottomPanel2.serverPingMs = elapsedTime
-                        bottomPanel2.connectionStatusVersion += 1
-                    }
-                }
-            }
-            RowLayout {
-                id: connectionInfoRow
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                spacing: 0
-
-                Text {
-                    id: prekeyGenerationStatusText
-                    text: bottomPanel2.prekeyGenerationText
-                    visible: bottomPanel2.prekeyGenerationActive && text.length > 0
-                    color: theme.lowAccent
-                    font.pixelSize: 10
-                    font.family: geologicaFont.name
-                    font.weight: Font.Light
-                    horizontalAlignment: Text.AlignRight
-                    Layout.alignment: Qt.AlignVCenter
-                    Layout.rightMargin: 8
-                    property int _forceUpdate: bottomPanel2.connectionStatusVersion
-                }
-                Text { // serverStatusText
-                    id: serverStatusText
-                    text: bottomPanel2.serverAddress
-                    color: bottomPanel2.serverAuthed ? theme.accent : theme.lowAccent
-                    font.pixelSize: 10
-                    font.family: geologicaFont.name
-                    font.weight: Font.Light
-                    horizontalAlignment: Text.AlignRight
-                    elide: Text.ElideRight
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.alignment: Qt.AlignVCenter
-                    Layout.rightMargin: 5
-                    property int _forceUpdate: bottomPanel2.connectionStatusVersion
-                }
-                Text { // serverStatus
-                    id: serverStatus
-                    text: qsTr("Connecting...")
-                    color: theme.accent
-                    font.pixelSize: 10
-                    font.family: geologicaFont.name
-                    font.weight: Font.Light
-                    horizontalAlignment: Text.AlignLeft
-                    Layout.alignment: Qt.AlignVCenter
-                    Layout.rightMargin: 5
-                }
-                Text { // serverPingText
-                    id: serverPingText
-                    text: bottomPanel2.serverPingMs >= 0 ? (bottomPanel2.serverPingMs + " ms") : "0 ms"
-                    visible: bottomPanel2.serverPingMs >= 0
-                    color: (bottomPanel2.serverPingMs >= 0 && bottomPanel2.serverPingMs < 500) ? theme.accent : theme.redAccent
-                    font.pixelSize: 10
-                    font.family: geologicaFont.name
-                    font.weight: Font.Light
-                    horizontalAlignment: Text.AlignRight
-                    Layout.alignment: Qt.AlignVCenter
-                    Layout.leftMargin: 5
-                    Layout.rightMargin: 5
-                    property int _forceUpdate: bottomPanel2.connectionStatusVersion
-                }
-                Rectangle { // serverStatusIndicator
-                    id: serverStatusIndicator
-                    color: bottomPanel2.serverAuthed ? "transparent" : theme.lowAccent
-                    gradient: bottomPanel2.serverAuthed ? statusIndicatorGradient : null
-                    radius: height / 2
-                    antialiasing: true
-                    layer.enabled: true
-                    layer.smooth: true
-                    Layout.preferredWidth: 10
-                    Layout.preferredHeight: 10
-                    Layout.leftMargin: 0
-                    Layout.rightMargin: 5
-                    Layout.alignment: Qt.AlignVCenter
-
-                    Gradient {
-                        id: statusIndicatorGradient
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0.0; color: "#00c4dc" }
-                        GradientStop { position: 1.0; color: "#00ef96" }
-                    }
-                }
-            }
-            Connections { // ! issue: there can be multiple servers; revisit this
-                target: MainSignals
-                function onSyncStarted(serverId) {
-                    if (serverId === bottomPanel2.serverAddress) {
-                        console.log("Sync started signal received in QML.");
-                        serverStatus.text = qsTr("Synchronizing...")
-                    }
-                }
-                function onSyncEnded(serverId) {
-                    if (serverId === bottomPanel2.serverAddress) {
-                        console.log("Sync ended signal received in QML.");
-                        serverStatus.text = qsTr("Connected")
-                    }
-                }
-            }
-        } 
     }
 }
