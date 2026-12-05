@@ -1946,274 +1946,240 @@ Window {
 
                 BackButton {
                     id: tsBack
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.topMargin: Platform.isMobile ? 20 : 14
-                    anchors.leftMargin: 20
-                }
-                Text {
-                    id: tsTitle
-                    text: qsTr("Connection troubleshooting")
-                    color: theme.text
-                    font.pixelSize: Platform.isMobile ? 18 : 22
-                    font.family: geologicaFont.name
-                    font.weight: Font.Bold
-                    anchors.top: tsBack.bottom
-                    anchors.topMargin: Platform.isMobile ? 16 : 10
-                    anchors.left: parent.left
-                    anchors.leftMargin: 20
-                }
-                Text {
-                    id: tsServer
-                    text: tsRoot.serverAddr.length > 0 ? tsRoot.serverAddr : qsTr("No server configured")
-                    color: theme.accent
-                    font.pixelSize: 13
-                    font.family: geologicaFont.name
-                    elide: Text.ElideRight
-                    width: parent.width - 40
-                    anchors.top: tsTitle.bottom
-                    anchors.topMargin: 6
-                    anchors.left: parent.left
-                    anchors.leftMargin: 20
+                    x: 16
+                    y: 6
+                    height: 44
                 }
 
-                // The health chain: device → DNS → port → application.
-                Item {
-                    id: chain
-                    anchors.top: tsServer.bottom
-                    anchors.topMargin: Platform.isMobile ? 28 : 16
-                    // Desktop puts the health chain in a fixed-width left column so
-                    // the log panel can take the whole remaining width; mobile keeps
-                    // it centered.
-                    anchors.horizontalCenter: Platform.isMobile ? parent.horizontalCenter : undefined
-                    anchors.left: Platform.isMobile ? undefined : parent.left
-                    anchors.leftMargin: Platform.isMobile ? 0 : 24
-                    width: Platform.isMobile ? Math.min(parent.width - 40, 520) : 380
-                    height: tsRoot.rowH * tsRoot.steps.length
+                Flickable {
+                    id: tsViewport
+                    anchors.fill: parent
+                    anchors.topMargin: 56
+                    anchors.bottomMargin: mainWindow.safeBottomInset
+                    contentWidth: width
+                    contentHeight: Math.max(height, sheet.height + 40)
+                    flickableDirection: Flickable.VerticalFlick
+                    boundsBehavior: Flickable.StopAtBounds
+                    clip: true
+                    ScrollBar.vertical: ScrollBar {}
 
-                    Column {
-                        anchors.fill: parent
-                        Repeater {
-                            model: tsRoot.steps
-                            delegate: Item {
-                                width: chain.width
-                                height: tsRoot.rowH
-
-                                Rectangle { // connector down to the next node
-                                    visible: index < tsRoot.steps.length - 1
-                                    width: 2
-                                    height: tsRoot.rowH
-                                    color: theme.lowAccent
-                                    x: tsRoot.dotLeft + tsRoot.dotSize / 2 - 1
-                                    y: tsRoot.rowH / 2
-                                    z: -1
-                                }
-                                Rectangle {
-                                    id: nodeDot
-                                    width: tsRoot.dotSize
-                                    height: tsRoot.dotSize
-                                    radius: width / 2
-                                    antialiasing: true
-                                    // An Ok node gets the same cyan→green gradient as the
-                                    // home-server connection dot in the bottom bar; other
-                                    // states stay a flat status colour.
-                                    color: modelData.state === 2 ? "transparent" : tsRoot.stepColor(modelData.state)
-                                    gradient: modelData.state === 2 ? nodeOkGradient : null
-                                    anchors.left: parent.left
-                                    anchors.leftMargin: tsRoot.dotLeft
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    Gradient {
-                                        id: nodeOkGradient
-                                        orientation: Gradient.Horizontal
-                                        GradientStop { position: 0.0; color: "#00c4dc" }
-                                        GradientStop { position: 1.0; color: "#00ef96" }
-                                    }
-                                }
-                                Column {
-                                    anchors.left: nodeDot.right
-                                    anchors.leftMargin: 16
-                                    anchors.right: parent.right
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 2
-                                    Text {
-                                        text: modelData.title
-                                        color: theme.text
-                                        font.pixelSize: 15
-                                        font.family: geologicaFont.name
-                                        font.weight: Font.Medium
-                                    }
-                                    Text {
-                                        width: parent.width
-                                        text: modelData.sub
-                                        color: tsRoot.stepColor(modelData.state)
-                                        font.pixelSize: 12
-                                        font.family: geologicaFont.name
-                                        elide: Text.ElideRight
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Row {
-                    id: tsActions
-                    anchors.top: chain.bottom
-                    anchors.topMargin: Platform.isMobile ? 24 : 16
-                    anchors.horizontalCenter: Platform.isMobile ? parent.horizontalCenter : undefined
-                    anchors.left: Platform.isMobile ? undefined : chain.left
-                    spacing: 12
-
-                    Rectangle {
-                        width: 130
-                        height: 34
-                        radius: 10
-                        color: recheckArea.pressed ? theme.lowAccent : theme.lowestAccent
-                        border.color: theme.lowAccent
-                        border.width: 1
+                    ColumnLayout {
+                        id: sheet
+                        width: Math.min(tsViewport.width - (Platform.isMobile ? 48 : 64), 1000)
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: (tsViewport.contentHeight - height) / 2
+                        spacing: 6
                         Text {
-                            anchors.centerIn: parent
-                            text: diagnostics.running ? qsTr("Checking…") : qsTr("Recheck")
-                            color: theme.accent
-                            font.pixelSize: 13
-                            font.family: geologicaFont.name
-                        }
-                        MouseArea {
-                            id: recheckArea
-                            anchors.fill: parent
-                            enabled: !diagnostics.running
-                            onClicked: diagnostics.runChecks(tsRoot.serverAddr)
-                        }
-                    }
-                    Rectangle {
-                        // The log is a permanent right-hand pane on desktop, so the
-                        // show/hide toggle is only needed on mobile.
-                        visible: Platform.isMobile
-                        width: 130
-                        height: 34
-                        radius: 10
-                        color: detailsArea.pressed ? theme.lowAccent : theme.lowestAccent
-                        border.color: theme.lowAccent
-                        border.width: 1
-                        Text {
-                            anchors.centerIn: parent
-                            text: tsRoot.showLog ? qsTr("Hide details") : qsTr("Details")
-                            color: theme.accent
-                            font.pixelSize: 13
-                            font.family: geologicaFont.name
-                        }
-                        MouseArea {
-                            id: detailsArea
-                            anchors.fill: parent
-                            onClicked: {
-                                tsRoot.showLog = !tsRoot.showLog
-                                if (tsRoot.showLog)
-                                    logArea.text = diagnostics.logText()
-                            }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    id: logPanel
-                    readonly property bool tsDesktop: !Platform.isMobile
-                    visible: tsRoot.showLog
-                    // Positioned with explicit geometry (not anchors) so the two
-                    // modes can't fight over left/right/width. Desktop: a tall pane
-                    // filling the width to the right of the chain, top-aligned with
-                    // it, running to the bottom of the page — so the log is always
-                    // fully visible. Mobile: full-width block below the action row.
-                    x: tsDesktop ? (chain.x + chain.width + 24)
-                                 : (parent.width - width) / 2
-                    y: tsDesktop ? chain.y : (tsActions.y + tsActions.height + 16)
-                    width: tsDesktop ? Math.max(240, parent.width - x - 24)
-                                     : Math.min(parent.width - 40, 520)
-                    height: Math.max(0, parent.height - y - 16 - mainWindow.safeBottomInset)
-                    color: theme.lowestAccent
-                    border.color: theme.lowAccent
-                    border.width: 1
-                    radius: 10
-
-                    Timer {
-                        interval: 1000
-                        repeat: true
-                        running: tsRoot.showLog
-                        onTriggered: logArea.text = diagnostics.logText()
-                    }
-
-                    ScrollView {
-                        id: logScroll
-                        anchors.fill: parent
-                        anchors.margins: 10
-                        anchors.bottomMargin: 48
-                        clip: true
-                        TextArea {
-                            id: logArea
-                            readOnly: true
-                            selectByMouse: true
-                            wrapMode: TextEdit.Wrap
+                            Layout.fillWidth: true
+                            text: qsTr("Connection troubleshooting")
                             color: theme.text
-                            font.pixelSize: 11
-                            font.family: "monospace"
-                            background: null
+                            font.pixelSize: Platform.isMobile ? 27 : 34
+                            font.family: geologicaFont.name
+                            font.weight: Font.DemiBold
+                            wrapMode: Text.Wrap
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: tsRoot.serverAddr || qsTr("No server configured")
+                            color: theme.accent
+                            font.pixelSize: 15
+                            font.family: geologicaFont.name
+                            elide: Text.ElideRight
+                        }
+                        GridLayout {
+                            Layout.fillWidth: true
+                            Layout.topMargin: 18
+                            columns: Platform.isMobile ? 1 : 2
+                            columnSpacing: 32
+                            rowSpacing: 16
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: Platform.isMobile ? sheet.width : sheet.width * 0.38
+                                Layout.alignment: Qt.AlignTop
+                                spacing: 16
+                                Item {
+                                    id: chain
+                                    Layout.fillWidth: true
+                                    implicitHeight: tsRoot.rowH * tsRoot.steps.length
+                                    Column {
+                                        anchors.fill: parent
+                                        Repeater {
+                                            model: tsRoot.steps
+                                            delegate: Item {
+                                                width: chain.width
+                                                height: tsRoot.rowH
+
+                                                Rectangle { // connector down to the next node
+                                                    visible: index < tsRoot.steps.length - 1
+                                                    width: 2
+                                                    height: tsRoot.rowH
+                                                    color: theme.lowAccent
+                                                    x: tsRoot.dotLeft + tsRoot.dotSize / 2 - 1
+                                                    y: tsRoot.rowH / 2
+                                                    z: -1
+                                                }
+                                                Rectangle {
+                                                    id: nodeDot
+                                                    width: tsRoot.dotSize
+                                                    height: tsRoot.dotSize
+                                                    radius: width / 2
+                                                    antialiasing: true
+                                                    // An Ok node gets the same cyan→green gradient as the
+                                                    // home-server connection dot in the bottom bar; other
+                                                    // states stay a flat status colour.
+                                                    color: modelData.state === 2 ? "transparent" : tsRoot.stepColor(modelData.state)
+                                                    gradient: modelData.state === 2 ? nodeOkGradient : null
+                                                    anchors.left: parent.left
+                                                    anchors.leftMargin: tsRoot.dotLeft
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    Gradient {
+                                                        id: nodeOkGradient
+                                                        orientation: Gradient.Horizontal
+                                                        GradientStop { position: 0.0; color: "#00c4dc" }
+                                                        GradientStop { position: 1.0; color: "#00ef96" }
+                                                    }
+                                                }
+                                                Column {
+                                                    anchors.left: nodeDot.right
+                                                    anchors.leftMargin: 16
+                                                    anchors.right: parent.right
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    spacing: 2
+                                                    Text {
+                                                        text: modelData.title
+                                                        color: theme.text
+                                                        font.pixelSize: 15
+                                                        font.family: geologicaFont.name
+                                                        font.weight: Font.Medium
+                                                    }
+                                                    Text {
+                                                        width: parent.width
+                                                        text: modelData.sub
+                                                        color: tsRoot.stepColor(modelData.state)
+                                                        font.pixelSize: 12
+                                                        font.family: geologicaFont.name
+                                                        elide: Text.ElideRight
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    EntryButton {
+                                        Layout.preferredWidth: 120
+                                        text: diagnostics.running ? qsTr("Checking…") : qsTr("Recheck")
+                                        enabled: !diagnostics.running
+                                        onClicked: diagnostics.runChecks(tsRoot.serverAddr)
+                                    }
+                                    SettingsEntryButton {
+                                        visible: Platform.isMobile
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 120
+                                        secondary: true
+                                        text: tsRoot.showLog ? qsTr("Hide details") : qsTr("Details")
+                                        onClicked: {
+                                            tsRoot.showLog = !tsRoot.showLog
+                                            if (tsRoot.showLog)
+                                                logArea.text = diagnostics.logText()
+                                        }
+                                    }
+                                }
+                            }
+                            Rectangle {
+                                id: logPanel
+                                visible: tsRoot.showLog
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: Platform.isMobile ? sheet.width : sheet.width * 0.62
+                                Layout.preferredHeight: Platform.isMobile ? 300 : Math.max(344, chain.height + 60)
+                                Layout.alignment: Qt.AlignTop
+                                color: Qt.alpha(theme.text, 0.035)
+                                radius: 8
+                                Timer {
+                                    interval: 1000
+                                    repeat: true
+                                    running: tsRoot.showLog
+                                    onTriggered: {
+                                        const latest = diagnostics.logText()
+                                        if (logArea.text !== latest)
+                                            logArea.text = latest
+                                    }
+                                }
+                                ScrollView {
+                                    anchors.fill: parent
+                                    anchors.margins: 12
+                                    anchors.bottomMargin: logActions.height + 16
+                                    clip: true
+                                    contentWidth: availableWidth
+                                    TextArea {
+                                        id: logArea
+                                        readOnly: true
+                                        selectByMouse: true
+                                        wrapMode: TextEdit.Wrap
+                                        color: theme.text
+                                        font.pixelSize: 12
+                                        font.family: "monospace"
+                                        background: null
+                                    }
+                                }
+                                RowLayout {
+                                    id: logActions
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    anchors.margins: 8
+                                    spacing: 8
+                                    DiagnosticsButton {
+                                        text: qsTr("Clear log")
+                                        onClicked: {
+                                            diagnostics.clearLog()
+                                            logArea.text = ""
+                                        }
+                                    }
+                                    DiagnosticsButton {
+                                        text: copyResetTimer.running ? qsTr("Copied") : qsTr("Copy log")
+                                        onClicked: {
+                                            clipboardHelper.setText(diagnostics.logText())
+                                            copyResetTimer.restart()
+                                        }
+                                        Timer {
+                                            id: copyResetTimer
+                                            interval: 1500
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
-
-                    Row {
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        anchors.margins: 8
-                        spacing: 8
-
-                        Rectangle {
-                            width: 100
-                            height: 32
-                            radius: 8
-                            color: clearArea.pressed ? theme.lowAccent : theme.selectionAccent
-                            Text {
-                                anchors.centerIn: parent
-                                text: qsTr("Clear log")
-                                color: theme.accent
-                                font.pixelSize: 12
-                                font.family: geologicaFont.name
-                            }
-                            MouseArea {
-                                id: clearArea
-                                anchors.fill: parent
-                                onClicked: {
-                                    diagnostics.clearLog()
-                                    logArea.text = ""
-                                }
-                            }
-                        }
-                        Rectangle {
-                            width: 100
-                            height: 32
-                            radius: 8
-                            color: copyArea.pressed ? theme.lowAccent : theme.selectionAccent
-                            Text {
-                                anchors.centerIn: parent
-                                text: copyArea.copied ? qsTr("Copied") : qsTr("Copy log")
-                                color: theme.accent
-                                font.pixelSize: 12
-                                font.family: geologicaFont.name
-                            }
-                            MouseArea {
-                                id: copyArea
-                                property bool copied: false
-                                anchors.fill: parent
-                                onClicked: {
-                                    clipboardHelper.setText(diagnostics.logText())
-                                    copied = true
-                                    copyResetTimer.restart()
-                                }
-                                Timer {
-                                    id: copyResetTimer
-                                    interval: 1500
-                                    onTriggered: copyArea.copied = false
-                                }
-                            }
-                        }
+                }
+                component DiagnosticsButton: Button {
+                    id: action
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 120
+                    implicitHeight: Math.max(42, contentItem.implicitHeight + 12)
+                    topInset: 0
+                    bottomInset: 0
+                    opacity: enabled ? 1 : 0.5
+                    hoverEnabled: true
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    background: Rectangle {
+                        radius: 8
+                        color: Qt.alpha(theme.accent, action.down ? 0.10 : action.hovered ? 0.06 : 0.03)
+                        border.width: action.visualFocus ? 2 : 0
+                        border.color: theme.accent
+                    }
+                    contentItem: Text {
+                        text: action.text
+                        color: theme.accent
+                        font.family: geologicaFont.name
+                        font.pixelSize: 14
+                        font.weight: Font.Medium
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        wrapMode: Text.Wrap
                     }
                 }
             }
@@ -2528,222 +2494,111 @@ Window {
     }
     Component { // updatesPage - page with update information and controls
         id: updatesPage
-        Page {
+        EntryPage {
             objectName: "updatesPage"
-
+            heading: qsTr("Updates")
+            detail: qsTr("Current version: %1").arg(UpdateManager.currentVersion)
+                    + "\n" + qsTr("Current protocol version: %1").arg(UpdateManager.currentProtocolVersion)
             Component.onCompleted: UpdateManager.refresh()
 
-            Rectangle {
-                anchors.fill: parent
-                color: theme.background
-
-                BackButton {
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.topMargin: Platform.isMobile ? 20 : 24
-                    anchors.leftMargin: Platform.isMobile ? 16 : 20
-                }
-
-                ColumnLayout {
-                    anchors.top: parent.top
-                    anchors.topMargin: Platform.isMobile ? 74 : 64
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: Platform.isMobile ? (parent.width - 36) : Math.min(parent.width - 64, 700)
-                    spacing: 8
-
-                        Text {
-                            text: qsTr("Updates")
-                            color: theme.accent
-                            font.pixelSize: Platform.isMobile ? 22 : 28
-                            font.family: geologicaFont.name
-                            font.weight: Font.Bold
-                            Layout.fillWidth: true
-                        }
-
-                        Text {
-                            text: qsTr("Current version: %1").arg(UpdateManager.currentVersion)
-                                 + "\n" + qsTr("Current protocol version: %1").arg(UpdateManager.currentProtocolVersion)
-                            color: theme.halfAccent
-                            font.pixelSize: Platform.isMobile ? 12 : 14
-                            font.family: geologicaFont.name
-                            wrapMode: Text.WordWrap
-                            Layout.fillWidth: true
-                        }
-
-                        RightBarButton {
-                            Layout.fillWidth: true
-                            icon.source: "resources/restore.svg"
-                            buttonColor: theme.accent
-                            backgroundColor: theme.background
-                            text: UpdateManager.checking ? qsTr("Checking...") : qsTr("Check for updates")
-                            enabled: !UpdateManager.checking
-                            font.pixelSize: 12
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                            onClicked: UpdateManager.refresh()
-                        }
-
-                        SettingsGroup {
-                            accentColor: theme.accent
-                            textColor: theme.halfAccent
-                            groupText: qsTr("Status")
-                            Layout.fillWidth: true
-                        }
-
-                        Text {
-                            Layout.fillWidth: true
-                            text: UpdateManager.statusText
-                            color: UpdateManager.updateAvailable ? theme.yellowAccent : theme.accent
-                            font.pixelSize: Platform.isMobile ? 12 : 13
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                            wrapMode: Text.WordWrap
-                        }
-
-                        Text {
-                            visible: !UpdateManager.repositoryConfigured
-                            text: qsTr("Set the GitHub repository in Settings to enable update checks. Use owner/repository format.")
-                            color: theme.halfAccent
-                            font.pixelSize: Platform.isMobile ? 12 : 13
-                            font.family: geologicaFont.name
-                            wrapMode: Text.WordWrap
-                            Layout.fillWidth: true
-                        }
-
-                        Text {
-                            visible: UpdateManager.repositoryConfigured
-                            text: qsTr("Repository: %1").arg(UpdateManager.repository)
-                            color: theme.halfAccent
-                            font.pixelSize: Platform.isMobile ? 12 : 13
-                            font.family: geologicaFont.name
-                            wrapMode: Text.WordWrap
-                            Layout.fillWidth: true
-                        }
-
-                        Text {
-                            visible: UpdateManager.latestVersion.length > 0
-                            text: qsTr("Latest version: %1").arg(UpdateManager.latestVersion)
-                            color: theme.accent
-                            font.pixelSize: Platform.isMobile ? 13 : 14
-                            font.family: geologicaFont.name
-                            font.weight: Font.Medium
-                            Layout.fillWidth: true
-                        }
-
-                        Text {
-                            visible: UpdateManager.latestProtocolVersion.length > 0
-                            text: qsTr("Latest protocol version: %1").arg(UpdateManager.latestProtocolVersion)
-                            color: theme.halfAccent
-                            font.pixelSize: Platform.isMobile ? 12 : 13
-                            font.family: geologicaFont.name
-                            Layout.fillWidth: true
-                        }
-
-                        Rectangle {
-                            visible: UpdateManager.protocolMismatch
-                            Layout.fillWidth: true
-                            implicitHeight: protocolWarningText.implicitHeight + 24
-                            color: theme.selectionAccent
-                            border.color: theme.yellowAccent
-                            border.width: 1
-
-                            Text {
-                                id: protocolWarningText
-                                anchors.fill: parent
-                                anchors.margins: 12
-                                text: qsTr("Protocol versions differ. After installing the new version, you may lose connectivity to servers that still use a different protocol version.")
-                                color: theme.accent
-                                font.pixelSize: Platform.isMobile ? 12 : 13
-                                font.family: geologicaFont.name
-                                wrapMode: Text.WordWrap
-                            }
-                        }
-
-                        SettingsGroup {
-                            visible: UpdateManager.latestVersion.length > 0
-                            accentColor: theme.accent
-                            textColor: theme.halfAccent
-                            groupText: qsTr("Release Notes")
-                            Layout.fillWidth: true
-                        }
-
-                        Text {
-                            visible: UpdateManager.releaseNotes.length > 0
-                            text: UpdateManager.releaseNotes
-                            color: theme.halfAccent
-                            font.pixelSize: Platform.isMobile ? 12 : 13
-                            font.family: geologicaFont.name
-                            wrapMode: Text.WordWrap
-                            Layout.fillWidth: true
-                        }
-
-                        SettingsGroup {
-                            visible: UpdateManager.updateAvailable || UpdateManager.downloadInProgress || UpdateManager.downloadReady
-                            accentColor: theme.accent
-                            textColor: theme.halfAccent
-                            groupText: qsTr("Download")
-                            Layout.fillWidth: true
-                        }
-
-                        ProgressBar {
-                            visible: UpdateManager.downloadInProgress || UpdateManager.downloadReady
-                            Layout.fillWidth: true
-                            from: 0
-                            to: 1
-                            value: UpdateManager.downloadReady ? 1 : UpdateManager.downloadProgress
-                            indeterminate: UpdateManager.downloadInProgress && UpdateManager.downloadBytesTotal <= 0
-                        }
-
-                        Text {
-                            visible: UpdateManager.downloadInProgress || UpdateManager.downloadReady
-                            text: UpdateManager.downloadReady
-                                ? qsTr("Downloaded file: %1").arg(UpdateManager.downloadedFileName)
-                                : qsTr("Downloaded %1 of %2")
-                                    .arg(mainWindow.formatFileSize(UpdateManager.downloadBytesReceived))
-                                    .arg(UpdateManager.downloadBytesTotal > 0
-                                        ? mainWindow.formatFileSize(UpdateManager.downloadBytesTotal)
-                                        : qsTr("unknown"))
-                            color: theme.halfAccent
-                            font.pixelSize: Platform.isMobile ? 12 : 13
-                            font.family: geologicaFont.name
-                            wrapMode: Text.WordWrap
-                            Layout.fillWidth: true
-                        }
-
-                        ActionButton {
-                            visible: UpdateManager.updateAvailable && !UpdateManager.downloadReady
-                            enabled: !UpdateManager.downloadInProgress && UpdateManager.repositoryConfigured
-                            text: UpdateManager.downloadInProgress ? qsTr("Downloading update") : qsTr("Download update")
-                            buttonColor: theme.accent
-                            textColor: theme.background
-                            Layout.preferredHeight: 44
-                            Layout.fillWidth: true
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                            font.pixelSize: 12
-                            onClicked: UpdateManager.downloadUpdate()
-                        }
-
-                        ActionButton {
-                            visible: UpdateManager.downloadReady
-                            text: qsTr("Install update")
-                            buttonColor: theme.yellowAccent
-                            textColor: theme.background
-                            Layout.preferredHeight: 44
-                            Layout.fillWidth: true
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                            font.pixelSize: 12
-                            onClicked: UpdateManager.installUpdate()
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 20
-                            color: "transparent"
-                        }
-                }
+            component UpdateText: Text {
+                Layout.fillWidth: true
+                color: theme.halfAccent
+                font.pixelSize: 15
+                font.family: geologicaFont.name
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
             }
+
+            component UpdateHeading: UpdateText {
+                Layout.topMargin: 8
+                color: theme.text
+                font.pixelSize: 18
+                font.weight: Font.DemiBold
+            }
+
+            fields: [
+                EntryButton {
+                    text: UpdateManager.checking ? qsTr("Checking...") : qsTr("Check for updates")
+                    enabled: !UpdateManager.checking
+                    onClicked: UpdateManager.refresh()
+                },
+                UpdateHeading { text: qsTr("Status") },
+                UpdateText {
+                    text: UpdateManager.statusText
+                    color: UpdateManager.updateAvailable ? theme.yellowAccent : theme.text
+                },
+                UpdateText {
+                    text: UpdateManager.repositoryConfigured
+                          ? qsTr("Repository: %1").arg(UpdateManager.repository)
+                          : qsTr("Set the GitHub repository in Settings to enable update checks. Use owner/repository format.")
+                },
+                UpdateText {
+                    visible: UpdateManager.latestVersion.length > 0
+                    text: qsTr("Latest version: %1").arg(UpdateManager.latestVersion)
+                    color: theme.accent
+                    font.weight: Font.Medium
+                },
+                UpdateText {
+                    visible: UpdateManager.latestProtocolVersion.length > 0
+                    text: qsTr("Latest protocol version: %1").arg(UpdateManager.latestProtocolVersion)
+                },
+                Rectangle {
+                    visible: UpdateManager.protocolMismatch
+                    Layout.fillWidth: true
+                    implicitHeight: protocolWarningText.implicitHeight + 24
+                    radius: 8
+                    color: Qt.alpha(theme.yellowAccent, 0.06)
+                    UpdateText {
+                        id: protocolWarningText
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        text: qsTr("Protocol versions differ. After installing the new version, you may lose connectivity to servers that still use a different protocol version.")
+                        color: theme.yellowAccent
+                    }
+                },
+                UpdateHeading {
+                    visible: UpdateManager.releaseNotes.length > 0
+                    text: qsTr("Release Notes")
+                },
+                UpdateText {
+                    visible: UpdateManager.releaseNotes.length > 0
+                    text: UpdateManager.releaseNotes
+                },
+                UpdateHeading {
+                    visible: UpdateManager.updateAvailable || UpdateManager.downloadInProgress || UpdateManager.downloadReady
+                    text: qsTr("Download")
+                },
+                ProgressBar {
+                    visible: UpdateManager.downloadInProgress || UpdateManager.downloadReady
+                    Layout.fillWidth: true
+                    from: 0
+                    to: 1
+                    value: UpdateManager.downloadReady ? 1 : UpdateManager.downloadProgress
+                    indeterminate: UpdateManager.downloadInProgress && UpdateManager.downloadBytesTotal <= 0
+                },
+                UpdateText {
+                    visible: UpdateManager.downloadInProgress || UpdateManager.downloadReady
+                    text: UpdateManager.downloadReady
+                          ? qsTr("Downloaded file: %1").arg(UpdateManager.downloadedFileName)
+                          : qsTr("Downloaded %1 of %2")
+                              .arg(mainWindow.formatFileSize(UpdateManager.downloadBytesReceived))
+                              .arg(UpdateManager.downloadBytesTotal > 0
+                                  ? mainWindow.formatFileSize(UpdateManager.downloadBytesTotal)
+                                  : qsTr("unknown"))
+                },
+                EntryButton {
+                    visible: UpdateManager.updateAvailable && !UpdateManager.downloadReady
+                    enabled: !UpdateManager.downloadInProgress && UpdateManager.repositoryConfigured
+                    text: UpdateManager.downloadInProgress ? qsTr("Downloading update") : qsTr("Download update")
+                    onClicked: UpdateManager.downloadUpdate()
+                },
+                EntryButton {
+                    visible: UpdateManager.downloadReady
+                    text: qsTr("Install update")
+                    onClicked: UpdateManager.installUpdate()
+                }
+            ]
         }
     }
 
