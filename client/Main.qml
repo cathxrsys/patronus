@@ -2747,10 +2747,10 @@ Window {
         Layout.preferredWidth: Platform.isMobile ? 90 : 70
         Layout.preferredHeight: Platform.isMobile ? 90 : 70
 
-        Rectangle {
+        AvatarBackground {
             id: profileSetupAvatarCircle
             anchors.fill: parent
-            radius: width / 2
+            showGradient: !editor.hasPhoto
             color: theme.minimumAccent
             layer.enabled: true
 
@@ -3790,12 +3790,12 @@ Window {
                                     anchors.leftMargin: 10
                                     anchors.rightMargin: 10
                                     spacing: 10
-                                    Rectangle { // avatar
+                                    AvatarBackground { // avatar
                                         id: avatarContainer
                                         Layout.preferredWidth: 52
                                         Layout.preferredHeight: 52
                                         Layout.alignment: Qt.AlignVCenter
-                                        radius: width / 2
+                                        showGradient: avatarLetter.visible
                                         color: theme.minimumAccent
                                         layer.enabled: true
                                         Text { // avatar letter
@@ -4006,17 +4006,17 @@ Window {
                                     anchors.leftMargin: 10
                                     anchors.rightMargin: 10
                                     spacing: 10
-                                    Rectangle {
+                                    AvatarBackground {
                                         Layout.preferredWidth: 52
                                         Layout.preferredHeight: 52
                                         Layout.alignment: Qt.AlignVCenter
-                                        radius: width / 2
+                                        showGradient: true
                                         color: theme.minimumAccent
                                         layer.enabled: true
                                         ColorImage {
                                             anchors.centerIn: parent
-                                            width: 20
-                                            height: 20
+                                            width: 24
+                                            height: 24
                                             source: "resources/add_contact.svg"
                                             accentColor: theme.accent
                                         }
@@ -4264,14 +4264,14 @@ Window {
                                 anchors.bottom: parent.bottom
                             }
 
-                            Rectangle { // header avatar
+                            AvatarBackground { // header avatar
                                 id: headerAvatarContainer
                                 width: mainPagePage.isMobileLayout ? 40 : 34
                                 height: mainPagePage.isMobileLayout ? 40 : 34
                                 anchors.left: parent.left
                                 anchors.leftMargin: mainPagePage.isMobileLayout ? 50 : 10
                                 anchors.verticalCenter: parent.verticalCenter
-                                radius: width / 2
+                                showGradient: headerAvatarLetter.visible
                                 color: theme.minimumAccent
                                 layer.enabled: true
                                 Text {
@@ -8076,13 +8076,13 @@ Window {
                                     //     font.weight: Font.DemiBold
                                     // }
                                 }
-                                Rectangle { // avatar
+                                AvatarBackground { // avatar
                                     id: avatarContainer2
                                     Layout.preferredWidth: 70
                                     Layout.preferredHeight: 70
                                     Layout.topMargin: 30
                                     Layout.alignment: Qt.AlignTop | Qt.AlignHCenter
-                                    radius: width / 2
+                                    showGradient: avatarLetter2.visible
                                     color: theme.minimumAccent
                                     layer.enabled: true
                                     Text { // ! move to variables

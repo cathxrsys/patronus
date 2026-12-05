@@ -331,7 +331,7 @@ Window {
 
         color: theme.background
 
-        Rectangle { // avatar in the center of the window
+        AvatarBackground { // avatar in the center of the window
             id: avatarContainer2
             height: 140
             width: 140
@@ -340,7 +340,7 @@ Window {
             anchors.top: parent.top
             anchors.topMargin: parent.height / 8
 
-            radius: width / 2
+            showGradient: avatarLetter2.visible
             color: theme.minimumAccent
 
             layer.enabled: true

@@ -202,6 +202,7 @@ set(QT_CLIENT_COMPONENTS
     Concurrent
     Multimedia
     LinguistTools
+    ShaderTools
 )
 
 if(NOT ANDROID)
@@ -404,6 +405,11 @@ if(WIN32)
     list(APPEND PATRONUS_QML_MODULE_ARGS NO_GENERATE_QMLTYPES)
 endif()
 
+qt_add_shaders(patronus avatar_shaders
+    PREFIX "/"
+    FILES shaders/avatarGradient.frag
+)
+
 qt_add_qml_module(patronus
     ${PATRONUS_QML_MODULE_ARGS}
     URI client
@@ -414,6 +420,7 @@ qt_add_qml_module(patronus
 
         KeyboardResizer.qml
 
+        AvatarBackground.qml
         CallWindow.qml
         MobileCallView.qml
 

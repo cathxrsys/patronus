@@ -356,11 +356,11 @@ Rectangle {
                 width: parent.width
                 height: mainWindow.heroSectionHeight
 
-                Rectangle {
+                AvatarBackground {
                     id: avatarContainer
                     width: mainWindow.heroSize
                     height: mainWindow.heroSize
-                    radius: width / 2
+                    showGradient: avatarImg.status !== Image.Ready
                     color: mainWindow.theme.minimumAccent
                     anchors.centerIn: parent
                     z: 2
