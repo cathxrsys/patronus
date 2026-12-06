@@ -520,6 +520,14 @@
         <translation>Estompează antetul spre fundal</translation>
     </message>
     <message>
+        <source>Smooth scrolling</source>
+        <translation>Derulare lină</translation>
+    </message>
+    <message>
+        <source>Scroll step</source>
+        <translation>Pas de derulare</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Culoare de accent pentru mesajele primite</translation>
     </message>

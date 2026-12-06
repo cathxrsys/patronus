@@ -520,6 +520,14 @@
         <translation>Häivytä yläpalkki taustaan</translation>
     </message>
     <message>
+        <source>Smooth scrolling</source>
+        <translation>Pehmeä vieritys</translation>
+    </message>
+    <message>
+        <source>Scroll step</source>
+        <translation>Vieritysaskel</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Saapuvien viestien korostusväri</translation>
     </message>

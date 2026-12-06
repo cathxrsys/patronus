@@ -597,6 +597,21 @@ Window {
     readonly property color messageBubbleRim: theme ? mixColors(messageBubbleFill, Qt.rgba(1, 1, 1, 1), 0.01) : "transparent"
     property bool exitBackPending: false
     property bool backGestureHandled: false
+    QtObject {
+        id: chatScrollPreferences
+        property int multiplier: 1
+
+        function restore() {
+            const saved = Number(Settings.getTextSetting("chatScrollMultiplier", "1"))
+            multiplier = Number.isInteger(saved) && saved >= 1 && saved <= 5 ? saved : 1
+        }
+
+        function save() {
+            Settings.setTextSetting("chatScrollMultiplier", String(multiplier))
+        }
+    }
+
+    property bool smoothChatScrolling: false
     property bool accentIncomingMessages: false
     property bool liveMediaPreviewEnabled: Settings.getBoolSetting("liveMediaPreview", true)
 
@@ -3823,6 +3838,8 @@ Window {
             Component.onCompleted: {
                 wallpaperPreferences.restore()
                 glassPreferences.restore()
+                chatScrollPreferences.restore()
+                mainWindow.smoothChatScrolling = Settings.getBoolSetting("smoothChatScrolling", false)
                 mainWindow.accentIncomingMessages = Settings.getBoolSetting("accentIncomingMessages", false)
                 refreshHomeServerStatus()
             }
@@ -5566,8 +5583,6 @@ Window {
                                     messagesList.highlightMid = mid
                                     replyHighlightTimer.restart()
                                 }
-                                // // Smooth scrolling // ?
-                                // boundsBehavior: Flickable.StopAtBounds
                                 onContentHeightChanged: mainChatContainer.followBottomIfNeeded()
                                 onContentYChanged: {
                                     if ((dragging || flicking) && !atYEnd)
@@ -5582,6 +5597,8 @@ Window {
                                 }
                                 WheelScroller {
                                     flickable: messagesList
+                                    smooth: mainWindow.smoothChatScrolling
+                                    multiplier: chatScrollPreferences.multiplier
                                     // Wheel moves contentY directly, so the drag/flick
                                     // handlers above never run: keep the stick-to-bottom
                                     // flag in sync here, same as onMovementEnded.
@@ -9612,6 +9629,26 @@ Window {
                                 settingText: qsTr("Accent color for incoming messages")
                                 defaultValue: false
                                 onToggled: checked => mainWindow.accentIncomingMessages = checked
+                            }
+                        }
+                        SettingsPanel {
+                            visible: settingsPageRoot.section === "appearance" && Platform.isDesktop
+                            heading: qsTr("Chats")
+                            BoolSetting {
+                                accentColor: theme.accent
+                                settingName: "smoothChatScrolling"
+                                settingText: qsTr("Smooth scrolling")
+                                defaultValue: false
+                                onToggled: checked => mainWindow.smoothChatScrolling = checked
+                            }
+                            SettingsAdjustment {
+                                visible: mainWindow.smoothChatScrolling
+                                label: qsTr("Scroll step") + "  " + chatScrollPreferences.multiplier + "×"
+                                key: "multiplier"
+                                preferences: chatScrollPreferences
+                                range: [1, 5]
+                                accentColor: theme.accent
+                                settingsFontFamily: geologicaFont.name
                             }
                         }
                         SettingsPanel {

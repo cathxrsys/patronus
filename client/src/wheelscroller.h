@@ -7,6 +7,7 @@
 #include <QWheelEvent>
 #include <QtQml>
 #include <algorithm>
+#include <cmath>
 
 // Snappy mouse-wheel scrolling for a Flickable / ScrollView on desktop.
 //
@@ -32,6 +33,8 @@ class WheelScroller : public QObject {
   Q_OBJECT
   Q_PROPERTY(QQuickItem* flickable READ flickable WRITE setFlickable NOTIFY
                  flickableChanged)
+  Q_PROPERTY(bool smooth MEMBER m_smooth)
+  Q_PROPERTY(int multiplier MEMBER m_multiplier)
   Q_PROPERTY(Qt::Orientation orientation MEMBER m_orientation)
   Q_PROPERTY(qreal step READ step WRITE setStep NOTIFY stepChanged)
 
@@ -82,7 +85,8 @@ class WheelScroller : public QObject {
     // Only claim real mouse wheels. Touchpads / high-res gestures arrive as
     // synthesized events and already scroll smoothly; leaving them to Flickable
     // also keeps Wayland touchpad and Android touch behaving natively.
-    if (wheel->source() != Qt::MouseEventNotSynthesized) {
+    if (wheel->source() != Qt::MouseEventNotSynthesized ||
+        !wheel->pixelDelta().isNull()) {
       return QObject::eventFilter(watched, event);
     }
 
@@ -102,9 +106,29 @@ class WheelScroller : public QObject {
     const qreal origin = m_flickable->property(horizontal ? "originX" : "originY").toReal();
     const qreal position = m_flickable->property(positionProperty).toReal();
     // angleDelta is in 1/8-degree units; 120 == one notch.
-    const qreal target = std::clamp(position - (angle / 120.0) * m_step, origin, origin + span);
+    const qreal target = std::clamp(position - (angle / 120.0) * m_step * m_multiplier, origin, origin + span);
 
     if (!qFuzzyCompare(target, position)) {
+      if (m_smooth) {
+        // With constant deceleration, stopping distance is v² / (2a).
+        const qreal distance = position - target;
+        const qreal nativeDeceleration = m_flickable->property("flickDeceleration").toReal();
+        // Scale velocity and deceleration together for a quicker wheel flick
+        // over the same distance. Flickable captures deceleration at launch.
+        constexpr qreal speedFactor = 1.25;
+        const qreal deceleration = nativeDeceleration * speedFactor * speedFactor;
+        const qreal current = -m_flickable->property(
+            horizontal ? "horizontalVelocity" : "verticalVelocity").toReal();
+        const qreal carriedSpeedSquared = current * distance > 0 ? current * current : 0;
+        const qreal velocity = std::copysign(
+            std::sqrt(carriedSpeedSquared + 2 * deceleration * std::abs(distance)), distance);
+        m_flickable->setProperty("flickDeceleration", deceleration);
+        QMetaObject::invokeMethod(m_flickable, "flick",
+                                  Q_ARG(qreal, horizontal ? velocity : 0.0),
+                                  Q_ARG(qreal, horizontal ? 0.0 : velocity));
+        m_flickable->setProperty("flickDeceleration", nativeDeceleration);
+        return true;
+      }
       QMetaObject::invokeMethod(m_flickable, "cancelFlick");
       m_flickable->setProperty(positionProperty, target);
       emit scrolled();
@@ -115,5 +139,7 @@ class WheelScroller : public QObject {
  private:
   QPointer<QQuickItem> m_flickable;
   Qt::Orientation m_orientation = Qt::Vertical;
+  bool m_smooth = false;
+  int m_multiplier = 1;
   qreal m_step = 75.0;
 };

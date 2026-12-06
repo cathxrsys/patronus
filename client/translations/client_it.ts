@@ -520,6 +520,14 @@
         <translation>Sfuma l’intestazione nello sfondo</translation>
     </message>
     <message>
+        <source>Smooth scrolling</source>
+        <translation>Scorrimento fluido</translation>
+    </message>
+    <message>
+        <source>Scroll step</source>
+        <translation>Passo di scorrimento</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Colore di accento per i messaggi ricevuti</translation>
     </message>

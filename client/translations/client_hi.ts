@@ -1461,6 +1461,14 @@ You can compare it with the fingerprint shown on their device.</source>
         <translation>हेडर को पृष्ठभूमि में मिलाएँ</translation>
     </message>
     <message>
+        <source>Smooth scrolling</source>
+        <translation>सहज स्क्रॉलिंग</translation>
+    </message>
+    <message>
+        <source>Scroll step</source>
+        <translation>स्क्रॉल की दूरी</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>प्राप्त संदेशों के लिए ऐक्सेंट रंग</translation>
     </message>

@@ -520,6 +520,14 @@
         <translation>Degradado del encabezado al fondo</translation>
     </message>
     <message>
+        <source>Smooth scrolling</source>
+        <translation>Desplazamiento suave</translation>
+    </message>
+    <message>
+        <source>Scroll step</source>
+        <translation>Paso de desplazamiento</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Color de acento para los mensajes recibidos</translation>
     </message>

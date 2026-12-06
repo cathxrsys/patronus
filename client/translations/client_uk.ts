@@ -520,6 +520,14 @@
         <translation>Перехід до кольору тла вгорі панелі</translation>
     </message>
     <message>
+        <source>Smooth scrolling</source>
+        <translation>Плавне прокручування</translation>
+    </message>
+    <message>
+        <source>Scroll step</source>
+        <translation>Крок прокручування</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Акцентний колір вхідних повідомлень</translation>
     </message>

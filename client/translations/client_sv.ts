@@ -520,6 +520,14 @@
         <translation>Tona rubrikfältet mot bakgrunden</translation>
     </message>
     <message>
+        <source>Smooth scrolling</source>
+        <translation>Mjuk rullning</translation>
+    </message>
+    <message>
+        <source>Scroll step</source>
+        <translation>Rullningssteg</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Accentfärg för inkommande meddelanden</translation>
     </message>

@@ -520,6 +520,14 @@
         <translation>Przejście nagłówka w kolor tła</translation>
     </message>
     <message>
+        <source>Smooth scrolling</source>
+        <translation>Płynne przewijanie</translation>
+    </message>
+    <message>
+        <source>Scroll step</source>
+        <translation>Krok przewijania</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Kolor akcentu dla wiadomości przychodzących</translation>
     </message>

@@ -520,6 +520,14 @@
         <translation>Kopbalk laten overlopen in de achtergrond</translation>
     </message>
     <message>
+        <source>Smooth scrolling</source>
+        <translation>Vloeiend scrollen</translation>
+    </message>
+    <message>
+        <source>Scroll step</source>
+        <translation>Scrollstap</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Accentkleur voor inkomende berichten</translation>
     </message>

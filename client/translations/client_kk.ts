@@ -520,6 +520,14 @@
         <translation>Жоғарғы панельді фон түсіне біртіндеп ауыстыру</translation>
     </message>
     <message>
+        <source>Smooth scrolling</source>
+        <translation>Бірқалыпты айналдыру</translation>
+    </message>
+    <message>
+        <source>Scroll step</source>
+        <translation>Айналдыру қадамы</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Кіріс хабарлар үшін екпін түсі</translation>
     </message>

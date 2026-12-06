@@ -520,6 +520,14 @@
         <translation>Kopfzeile in den Hintergrund überblenden</translation>
     </message>
     <message>
+        <source>Smooth scrolling</source>
+        <translation>Sanftes Scrollen</translation>
+    </message>
+    <message>
+        <source>Scroll step</source>
+        <translation>Scrollschritt</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Akzentfarbe für eingehende Nachrichten</translation>
     </message>

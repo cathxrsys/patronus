@@ -1461,6 +1461,14 @@ You can compare it with the fingerprint shown on their device.</source>
         <translation>হেডার পটভূমিতে মিশিয়ে দিন</translation>
     </message>
     <message>
+        <source>Smooth scrolling</source>
+        <translation>মসৃণ স্ক্রলিং</translation>
+    </message>
+    <message>
+        <source>Scroll step</source>
+        <translation>স্ক্রলের ধাপ</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>আগত বার্তার অ্যাকসেন্ট রং</translation>
     </message>

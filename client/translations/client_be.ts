@@ -520,6 +520,14 @@
         <translation>Пераход да колеру фону ўверсе панэлі</translation>
     </message>
     <message>
+        <source>Smooth scrolling</source>
+        <translation>Плаўная пракрутка</translation>
+    </message>
+    <message>
+        <source>Scroll step</source>
+        <translation>Крок пракруткі</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Акцэнтны колер уваходных паведамленняў</translation>
     </message>

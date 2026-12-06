@@ -520,6 +520,14 @@
         <translation>顶栏渐变至背景色</translation>
     </message>
     <message>
+        <source>Smooth scrolling</source>
+        <translation>平滑滚动</translation>
+    </message>
+    <message>
+        <source>Scroll step</source>
+        <translation>滚动步长</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>为收到的消息使用强调色</translation>
     </message>

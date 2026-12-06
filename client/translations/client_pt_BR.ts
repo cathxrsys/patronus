@@ -1461,6 +1461,14 @@ Compare-a com a que aparece no dispositivo dele.</translation>
         <translation>Mesclar cabeçalho com o fundo</translation>
     </message>
     <message>
+        <source>Smooth scrolling</source>
+        <translation>Rolagem suave</translation>
+    </message>
+    <message>
+        <source>Scroll step</source>
+        <translation>Passo de rolagem</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Cor de destaque para mensagens recebidas</translation>
     </message>

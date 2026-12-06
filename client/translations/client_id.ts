@@ -1461,6 +1461,14 @@ Bandingkan dengan sidik jari yang ditampilkan di perangkatnya.</translation>
         <translation>Baurkan tajuk dengan latar belakang</translation>
     </message>
     <message>
+        <source>Smooth scrolling</source>
+        <translation>Pengguliran halus</translation>
+    </message>
+    <message>
+        <source>Scroll step</source>
+        <translation>Jarak gulir</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Warna aksen untuk pesan masuk</translation>
     </message>

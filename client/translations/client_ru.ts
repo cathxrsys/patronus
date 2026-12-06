@@ -520,6 +520,14 @@
         <translation>Переход к цвету фона вверху панели</translation>
     </message>
     <message>
+        <source>Smooth scrolling</source>
+        <translation>Плавная прокрутка</translation>
+    </message>
+    <message>
+        <source>Scroll step</source>
+        <translation>Шаг прокрутки</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Акцентный цвет входящих сообщений</translation>
     </message>

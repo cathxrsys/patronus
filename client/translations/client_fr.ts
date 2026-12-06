@@ -520,6 +520,14 @@
         <translation>Fondre l’en-tête dans le fond</translation>
     </message>
     <message>
+        <source>Smooth scrolling</source>
+        <translation>Défilement fluide</translation>
+    </message>
+    <message>
+        <source>Scroll step</source>
+        <translation>Pas de défilement</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Couleur d’accentuation pour les messages reçus</translation>
     </message>
