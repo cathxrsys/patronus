@@ -50,6 +50,7 @@ Rectangle {
     MouseArea {
         id: mouseArea
         anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
         onClicked: root.backAction ? root.backAction() : stack.pop()
     }
 }

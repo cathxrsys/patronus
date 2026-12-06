@@ -496,6 +496,22 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Language</source>
+        <translation>Limbă</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>Profil</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Aspect</translation>
+    </message>
+    <message>
+        <source>Behavior</source>
+        <translation>Comportament</translation>
+    </message>
+    <message>
         <source>Header gradient position</source>
         <translation>Poziția gradientului antetului</translation>
     </message>
@@ -1345,8 +1361,8 @@ Poți să o compari cu amprenta afișată pe dispozitivul lor.</translation>
     </message>
     <message>
         <location line="-1830"/>
-        <source>General Settings</source>
-        <translation>Setări generale</translation>
+        <source>General</source>
+        <translation>Generale</translation>
     </message>
     <message>
         <location line="+61"/>

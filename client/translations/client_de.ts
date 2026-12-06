@@ -496,6 +496,22 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Language</source>
+        <translation>Sprache</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>Profil</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Darstellung</translation>
+    </message>
+    <message>
+        <source>Behavior</source>
+        <translation>Verhalten</translation>
+    </message>
+    <message>
         <source>Header gradient position</source>
         <translation>Position des Kopfzeilenverlaufs</translation>
     </message>
@@ -1345,8 +1361,8 @@ Sie können ihn mit dem Fingerabdruck auf seinem Gerät vergleichen.</translatio
     </message>
     <message>
         <location line="-1830"/>
-        <source>General Settings</source>
-        <translation>Allgemeine Einstellungen</translation>
+        <source>General</source>
+        <translation>Allgemein</translation>
     </message>
     <message>
         <location line="+61"/>

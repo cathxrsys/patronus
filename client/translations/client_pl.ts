@@ -496,6 +496,22 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Language</source>
+        <translation>Język</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>Profil</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Wygląd</translation>
+    </message>
+    <message>
+        <source>Behavior</source>
+        <translation>Zachowanie</translation>
+    </message>
+    <message>
         <source>Header gradient position</source>
         <translation>Położenie gradientu nagłówka</translation>
     </message>
@@ -1345,8 +1361,8 @@ Możesz porównać go z odciskiem wyświetlanym na ich urządzeniu.</translation
     </message>
     <message>
         <location line="-1830"/>
-        <source>General Settings</source>
-        <translation>Ustawienia ogólne</translation>
+        <source>General</source>
+        <translation>Ogólne</translation>
     </message>
     <message>
         <location line="+61"/>

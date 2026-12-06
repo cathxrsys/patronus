@@ -496,6 +496,22 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Language</source>
+        <translation>Taal</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>Profiel</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Uiterlijk</translation>
+    </message>
+    <message>
+        <source>Behavior</source>
+        <translation>Gedrag</translation>
+    </message>
+    <message>
         <source>Header gradient position</source>
         <translation>Positie van het kleurverloop in de kopbalk</translation>
     </message>
@@ -1345,8 +1361,8 @@ U kunt deze vergelijken met de vingerafdruk op hun apparaat.</translation>
     </message>
     <message>
         <location line="-1830"/>
-        <source>General Settings</source>
-        <translation>Algemene instellingen</translation>
+        <source>General</source>
+        <translation>Algemeen</translation>
     </message>
     <message>
         <location line="+61"/>

@@ -496,6 +496,22 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Language</source>
+        <translation>语言</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>个人资料</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>外观</translation>
+    </message>
+    <message>
+        <source>Behavior</source>
+        <translation>行为</translation>
+    </message>
+    <message>
         <source>Header gradient position</source>
         <translation>顶栏渐变位置</translation>
     </message>
@@ -1345,8 +1361,8 @@ You can compare it with the fingerprint shown on their device.</source>
     </message>
     <message>
         <location line="-1830"/>
-        <source>General Settings</source>
-        <translation>通用设置</translation>
+        <source>General</source>
+        <translation>通用</translation>
     </message>
     <message>
         <location line="+61"/>

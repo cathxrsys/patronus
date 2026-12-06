@@ -13,11 +13,16 @@ class LanguageChanger : public QObject {
                  currentLocaleChanged)
   Q_PROPERTY(QString currentLocaleFullName READ getCurrentLocaleFullName NOTIFY
                  currentLocaleFullNameChanged)
+  Q_PROPERTY(QStringList supportedLocales READ supportedLocales CONSTANT)
  public:
   explicit LanguageChanger(QObject *parent = nullptr);
   void setEngine(QQmlApplicationEngine *engine);
   void saveLanguage(const QString &locale);
-  void loadLanguage(const QString &locale) {
+  QStringList supportedLocales() const { return localeutils::supportedLocales(); }
+  Q_INVOKABLE QString languageName(const QString& locale) const {
+    return localeutils::displayNameForLanguageCode(locale);
+  }
+  Q_INVOKABLE void loadLanguage(const QString &locale) {
     changeLanguage(localeutils::localeToIndex(locale));
   }
 

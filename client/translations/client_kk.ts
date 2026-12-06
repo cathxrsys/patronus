@@ -496,6 +496,22 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Language</source>
+        <translation>Тіл</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>Профиль</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Сыртқы көрініс</translation>
+    </message>
+    <message>
+        <source>Behavior</source>
+        <translation>Әрекет</translation>
+    </message>
+    <message>
         <source>Header gradient position</source>
         <translation>Жоғарғы панель градиентінің орны</translation>
     </message>
@@ -1345,8 +1361,8 @@ You can compare it with the fingerprint shown on their device.</source>
     </message>
     <message>
         <location line="-1830"/>
-        <source>General Settings</source>
-        <translation>Жалпы параметрлер</translation>
+        <source>General</source>
+        <translation>Жалпы</translation>
     </message>
     <message>
         <location line="+61"/>

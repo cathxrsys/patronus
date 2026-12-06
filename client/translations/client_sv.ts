@@ -496,6 +496,22 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Language</source>
+        <translation>Språk</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>Profil</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Utseende</translation>
+    </message>
+    <message>
+        <source>Behavior</source>
+        <translation>Beteende</translation>
+    </message>
+    <message>
         <source>Header gradient position</source>
         <translation>Toningens position i rubrikfältet</translation>
     </message>
@@ -1345,8 +1361,8 @@ Du kan jämföra det med fingeravtrycket som visas på deras enhet.</translation
     </message>
     <message>
         <location line="-1830"/>
-        <source>General Settings</source>
-        <translation>Allmänna inställningar</translation>
+        <source>General</source>
+        <translation>Allmänt</translation>
     </message>
     <message>
         <location line="+61"/>

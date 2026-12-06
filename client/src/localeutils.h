@@ -1,7 +1,7 @@
 #pragma once
 
 #include <QLocale>
-#include <QString>
+#include <QStringList>
 
 namespace localeutils {
 
@@ -96,66 +96,22 @@ inline QLocale qLocaleForUiLanguage(const QString& locale) {
   return QLocale::system();
 }
 
+inline const QStringList& supportedLocales() {
+  static const QStringList locales = {
+      QStringLiteral("en"), QStringLiteral("ru"), QStringLiteral("uk"), QStringLiteral("kk"),
+      QStringLiteral("pl"), QStringLiteral("fr"), QStringLiteral("de"), QStringLiteral("it"),
+      QStringLiteral("es"), QStringLiteral("nl"), QStringLiteral("zh"), QStringLiteral("be"),
+      QStringLiteral("fi"), QStringLiteral("sv"), QStringLiteral("ro"), QStringLiteral("tg")};
+  return locales;
+}
+
 inline int localeToIndex(const QString& locale) {
-  const QString normalized = normalizeLanguageCode(locale);
-
-  if (normalized == QStringLiteral("en")) return 0;
-  if (normalized == QStringLiteral("ru")) return 1;
-  if (normalized == QStringLiteral("uk")) return 2;
-  if (normalized == QStringLiteral("kk")) return 3;
-  if (normalized == QStringLiteral("pl")) return 4;
-  if (normalized == QStringLiteral("fr")) return 5;
-  if (normalized == QStringLiteral("de")) return 6;
-  if (normalized == QStringLiteral("it")) return 7;
-  if (normalized == QStringLiteral("es")) return 8;
-  if (normalized == QStringLiteral("nl")) return 9;
-  if (normalized == QStringLiteral("zh")) return 10;
-  if (normalized == QStringLiteral("be")) return 11;
-  if (normalized == QStringLiteral("fi")) return 12;
-  if (normalized == QStringLiteral("sv")) return 13;
-  if (normalized == QStringLiteral("ro")) return 14;
-  if (normalized == QStringLiteral("tg")) return 15;
-
-  return 0;
+  const int index = supportedLocales().indexOf(normalizeLanguageCode(locale));
+  return index < 0 ? 0 : index;
 }
 
 inline QString localeFromIndex(int index) {
-  switch (index) {
-    case 0:
-      return QStringLiteral("en");
-    case 1:
-      return QStringLiteral("ru");
-    case 2:
-      return QStringLiteral("uk");
-    case 3:
-      return QStringLiteral("kk");
-    case 4:
-      return QStringLiteral("pl");
-    case 5:
-      return QStringLiteral("fr");
-    case 6:
-      return QStringLiteral("de");
-    case 7:
-      return QStringLiteral("it");
-    case 8:
-      return QStringLiteral("es");
-    case 9:
-      return QStringLiteral("nl");
-    case 10:
-      return QStringLiteral("zh");
-    case 11:
-      return QStringLiteral("be");
-    case 12:
-      return QStringLiteral("fi");
-    case 13:
-      return QStringLiteral("sv");
-    case 14:
-      return QStringLiteral("ro");
-    case 15:
-      return QStringLiteral("tg");
-    default:
-      return QStringLiteral("en");
-  }
+  return supportedLocales().value(index, QStringLiteral("en"));
 }
 
 }  // namespace localeutils

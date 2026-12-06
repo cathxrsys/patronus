@@ -16,7 +16,9 @@ QtObject {
         "indigo": "ThemeIndigo.qml",
         "coral": "ThemeCoral.qml",
         "sage": "ThemeSage.qml",
-        "copper": "ThemeCopper.qml"
+        "copper": "ThemeCopper.qml",
+        "lime": "ThemeLime.qml",
+        "garnet": "ThemeGarnet.qml"
     })
 
     function hasTheme(key) {

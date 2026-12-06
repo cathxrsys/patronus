@@ -496,6 +496,22 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Language</source>
+        <translation>Lingua</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>Profilo</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Aspetto</translation>
+    </message>
+    <message>
+        <source>Behavior</source>
+        <translation>Comportamento</translation>
+    </message>
+    <message>
         <source>Header gradient position</source>
         <translation>Posizione della sfumatura dell’intestazione</translation>
     </message>
@@ -1345,8 +1361,8 @@ Puoi confrontarla con l&apos;impronta mostrata sul loro dispositivo.</translatio
     </message>
     <message>
         <location line="-1830"/>
-        <source>General Settings</source>
-        <translation>Impostazioni generali</translation>
+        <source>General</source>
+        <translation>Generali</translation>
     </message>
     <message>
         <location line="+61"/>

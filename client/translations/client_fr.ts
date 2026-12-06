@@ -496,6 +496,22 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Language</source>
+        <translation>Langue</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>Profil</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Apparence</translation>
+    </message>
+    <message>
+        <source>Behavior</source>
+        <translation>Comportement</translation>
+    </message>
+    <message>
         <source>Header gradient position</source>
         <translation>Position du dégradé de l’en-tête</translation>
     </message>
@@ -1345,8 +1361,8 @@ Vous pouvez la comparer avec l&apos;empreinte affichée sur son appareil.</trans
     </message>
     <message>
         <location line="-1830"/>
-        <source>General Settings</source>
-        <translation>Paramètres généraux</translation>
+        <source>General</source>
+        <translation>Général</translation>
     </message>
     <message>
         <location line="+61"/>

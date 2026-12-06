@@ -443,6 +443,8 @@ qt_add_qml_module(patronus
         ThemeAmber.qml
         ThemeOcean.qml
         ThemeRose.qml
+        ThemeGarnet.qml
+        ThemeLime.qml
         ThemeNord.qml
         ThemeNight.qml
         ThemeGraphite.qml
@@ -491,6 +493,9 @@ qt_add_qml_module(patronus
         resources/maximize.svg
         resources/restore.svg
         resources/settings.svg
+        resources/profile.svg
+        resources/bell.svg
+        resources/sliders.svg
         resources/arrow_left.svg
         resources/arrow-left-only.svg
         resources/chats.svg

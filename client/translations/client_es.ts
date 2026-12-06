@@ -496,6 +496,22 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Language</source>
+        <translation>Idioma</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>Perfil</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Apariencia</translation>
+    </message>
+    <message>
+        <source>Behavior</source>
+        <translation>Comportamiento</translation>
+    </message>
+    <message>
         <source>Header gradient position</source>
         <translation>Posición del degradado del encabezado</translation>
     </message>
@@ -1345,8 +1361,8 @@ Puedes compararla con la huella que se muestra en su dispositivo.</translation>
     </message>
     <message>
         <location line="-1830"/>
-        <source>General Settings</source>
-        <translation>Ajustes generales</translation>
+        <source>General</source>
+        <translation>General</translation>
     </message>
     <message>
         <location line="+61"/>

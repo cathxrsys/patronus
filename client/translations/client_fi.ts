@@ -496,6 +496,22 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Language</source>
+        <translation>Kieli</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>Profiili</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Ulkoasu</translation>
+    </message>
+    <message>
+        <source>Behavior</source>
+        <translation>Toiminta</translation>
+    </message>
+    <message>
         <source>Header gradient position</source>
         <translation>Yläpalkin liukuvärin sijainti</translation>
     </message>
@@ -1345,8 +1361,8 @@ Voit verrata sitä heidän laitteellaan näkyvään sormenjälkeen.</translation
     </message>
     <message>
         <location line="-1830"/>
-        <source>General Settings</source>
-        <translation>Yleiset asetukset</translation>
+        <source>General</source>
+        <translation>Yleiset</translation>
     </message>
     <message>
         <location line="+61"/>
