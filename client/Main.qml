@@ -19,6 +19,10 @@ import "qrcode.js" as QRLib
 Window {
     id: mainWindow
 
+    function onboardingGutter(pageWidth) {
+        return pageWidth < 500 ? 16 : 32
+    }
+
     // Tracks the last QML text item that triggered showKeyboard(). Used in
     // onKeyboardHeightChanged handlers as fallback when activeFocusItem is null
     // (can happen when our IC-init fallback calls requestFocus(qtEditText)).
@@ -3375,6 +3379,7 @@ Window {
         property Component illustration
         readonly property real compactBrandHeight: illustration ? illustrationLoader.implicitHeight : 68
         property bool centeredIntro: false
+        property bool usePageGutter: false
         readonly property bool wide: width >= 820 && !centeredIntro
         background: Rectangle { color: theme.background }
 
@@ -3418,7 +3423,7 @@ Window {
             ScrollBar.vertical: ScrollBar {}
             Item {
                 id: sheet
-                width: Math.min(viewport.width - 32, entry.wide ? 900 : 484)
+                width: entry.usePageGutter ? viewport.width : Math.min(viewport.width - 32, entry.wide ? 900 : 484)
                 height: entry.wide ? Math.max(344, form.implicitHeight + 72, illustrationLoader.implicitHeight + 32)
                                    : entry.compactBrandHeight + form.implicitHeight + 52
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -3439,7 +3444,7 @@ Window {
                         visible: !entry.illustration
                         width: entry.wide ? 144 : 56
                         height: width
-                        x: (entry.wide || entry.centeredIntro) ? (parent.width - width) / 2 : 12
+                        x: (entry.wide || entry.centeredIntro) ? (parent.width - width) / 2 : form.x - brand.x
                         y: entry.wide ? (Math.min(parent.height, viewport.height) - height) / 2 + viewport.contentY
                                       : (parent.height - height) / 2
                         accentColor: theme.accent
@@ -3447,8 +3452,8 @@ Window {
                 }
                 ColumnLayout {
                     id: form
-                    x: entry.wide ? brand.x + brand.width + 36 : 20
-                    width: sheet.width - x - (entry.wide ? 36 : 20)
+                    x: entry.wide ? brand.x + brand.width + 36 : entry.usePageGutter ? mainWindow.onboardingGutter(entry.width) : 20
+                    width: sheet.width - x - (entry.wide ? 36 : x)
                     y: entry.wide ? (sheet.height - height) / 2 : brand.y + brand.height + 20
                     spacing: 14
                     Text {
@@ -10401,7 +10406,7 @@ Window {
             // Spend spare portrait height on separation before enlarging the word rows.
             readonly property real mobileSpacing: Platform.isMobile && !split
                 ? Math.max(0, Math.min(1, (height - 580) / 160)) : 0
-            readonly property real gutter: width < 500 ? 16 : 32
+            readonly property real gutter: mainWindow.onboardingGutter(width)
             background: Rectangle { color: theme.background }
             header: Item {
                 height: recovery.shortWindow ? 44 : 56
@@ -10533,6 +10538,7 @@ Window {
         id: profileSetupPage
         EntryPage {
             objectName: "profileSetupPage"
+            usePageGutter: Platform.isMobile && !wide
             backAvailable: false
             heading: qsTr("set up your profile")
             detail: qsTr("You can change this anytime in Settings")
