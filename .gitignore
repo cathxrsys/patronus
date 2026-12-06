@@ -45,3 +45,4 @@ patronus_key_2026_1.jks.lost-password
 .gradle/
 **/.gradle/
 bugs/
+.DS_Store
