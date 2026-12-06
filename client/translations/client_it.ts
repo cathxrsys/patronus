@@ -520,6 +520,10 @@
         <translation>Sfuma l’intestazione nello sfondo</translation>
     </message>
     <message>
+        <source>Accent color for incoming messages</source>
+        <translation>Colore di accento per i messaggi ricevuti</translation>
+    </message>
+    <message>
         <source>Glass message bubbles</source>
         <translation>Bolle dei messaggi in vetro</translation>
     </message>

@@ -520,6 +520,10 @@
         <translation>Estompează antetul spre fundal</translation>
     </message>
     <message>
+        <source>Accent color for incoming messages</source>
+        <translation>Culoare de accent pentru mesajele primite</translation>
+    </message>
+    <message>
         <source>Glass message bubbles</source>
         <translation>Bule de mesaje din sticlă</translation>
     </message>

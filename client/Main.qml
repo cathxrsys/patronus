@@ -597,6 +597,7 @@ Window {
     readonly property color messageBubbleRim: theme ? mixColors(messageBubbleFill, Qt.rgba(1, 1, 1, 1), 0.01) : "transparent"
     property bool exitBackPending: false
     property bool backGestureHandled: false
+    property bool accentIncomingMessages: false
     property bool liveMediaPreviewEnabled: Settings.getBoolSetting("liveMediaPreview", true)
 
     function setTheme(themeKey) {
@@ -2971,7 +2972,7 @@ Window {
         readonly property vector2d sourceSize: Qt.vector2d(Math.max(1, source.width), Math.max(1, source.height))
         readonly property vector2d panelSize: Qt.vector2d(width, height)
         readonly property real cornerRadius: parent.radius
-        readonly property color backdrop: theme.background
+        required property color backdrop
         readonly property real refraction: glassPreferences.refraction
         readonly property real tint: glassPreferences.tint / 100
         readonly property real highlightStrength: glassPreferences.highlightBrightness / 100
@@ -3077,9 +3078,11 @@ Window {
                     width: bubbleText.implicitWidth + 26
                     height: 36
                     radius: 14
-                    color: glassPreferences.glassBubbles ? "transparent" : mainWindow.messageBubbleFill
+                    readonly property bool accented: index === 0 && mainWindow.accentIncomingMessages
+                    color: glassPreferences.glassBubbles ? "transparent" : (accented ? theme.accent : mainWindow.messageBubbleFill)
                     BubbleGlass {
                         visible: glassPreferences.glassBubbles
+                        backdrop: parent.accented ? theme.accent : theme.background
                         source: previewWallpaper.bubbleTexture
                         sourceOrigin: Qt.vector2d(parent.x, parent.y)
                     }
@@ -3088,7 +3091,7 @@ Window {
                         id: bubbleText
                         anchors.centerIn: parent
                         text: modelData
-                        color: theme.text
+                        color: parent.accented ? theme.background : theme.text
                         font.family: geologicaFont.name
                         font.pixelSize: 14
                     }
@@ -3734,6 +3737,7 @@ Window {
             Component.onCompleted: {
                 wallpaperPreferences.restore()
                 glassPreferences.restore()
+                mainWindow.accentIncomingMessages = Settings.getBoolSetting("accentIncomingMessages", false)
                 refreshHomeServerStatus()
             }
 
@@ -5689,6 +5693,9 @@ Window {
                                                 }
                                             }
                                         }
+                                        readonly property bool accented: mainWindow.accentIncomingMessages && !isOwn && !isDate && !isInfo
+                                        readonly property color foreground: accented ? theme.background : theme.accent
+                                        readonly property color secondaryForeground: accented ? theme.background : theme.halfAccent
                                         readonly property bool mediaMessage: isFile && !isAudio && (isImage || isVideo)
                                         readonly property real maxPossibleWidth: messagesList.width * 0.75
                                         readonly property real leftMargin: 0
@@ -5731,9 +5738,11 @@ Window {
                                             (isAlbum ? preferredAlbumWidth : (isAudio ? preferredAudioWidth : ((isImage || isVideo) ? preferredMediaWidth : (isFile ? preferredFileWidth : Math.max(80, Math.min(fullTextWidth, maxPossibleWidth)))))))))
                                         height: (isDate || isInfo) ? (dateText.implicitHeight + 12) : (contentColumn.height + 16)
                                         radius: 14
-                                        color: (isDate || isInfo || glassPreferences.glassBubbles) ? "transparent" : (mediaMessage ? theme.background : mainWindow.messageBubbleFill)
+                                        color: (isDate || isInfo || glassPreferences.glassBubbles) ? "transparent"
+                                               : accented ? theme.accent : mediaMessage ? theme.background : mainWindow.messageBubbleFill
                                         BubbleGlass {
                                             visible: glassPreferences.glassBubbles && !isDate && !isInfo && delegateItem.isInViewport
+                                            backdrop: bubble.accented ? theme.accent : theme.background
                                             source: messageWallpaper.bubbleTexture
                                             sourceOrigin: Qt.vector2d(messagesList.x + delegateItem.x + bubble.x + delegateItem.swipeOffset,
                                                                       messagesList.y + delegateItem.y + bubble.y - messagesList.contentY)
@@ -5812,7 +5821,7 @@ Window {
                                                 width: parent.width
                                                 height: visible ? (replyQuoteCol.implicitHeight + 10) : 0
                                                 radius: 6
-                                                color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.12)
+                                                color: Qt.alpha(bubble.foreground, 0.12)
                                                 Rectangle {
                                                     id: replyQuoteBar
                                                     width: 3
@@ -5821,7 +5830,7 @@ Window {
                                                     anchors.top: parent.top
                                                     anchors.bottom: parent.bottom
                                                     anchors.margins: 5
-                                                    color: theme.accent
+                                                    color: bubble.foreground
                                                 }
                                                 MouseArea {
                                                     anchors.fill: parent
@@ -5839,7 +5848,7 @@ Window {
                                                     spacing: 1
                                                     Text {
                                                         text: mainWindow.replyAuthorName(model.replyIsOwn, contactsModel.getFirstName(chats.currentIndex), contactsModel.getLastName(chats.currentIndex))
-                                                        color: theme.accent
+                                                        color: bubble.foreground
                                                         font.family: geologicaFont.name
                                                         font.pixelSize: 12
                                                         font.weight: Font.DemiBold
@@ -5848,7 +5857,7 @@ Window {
                                                     }
                                                     Text {
                                                         text: mainWindow.replyLabel(model.replyKind, model.replyPreview)
-                                                        color: theme.accent
+                                                        color: bubble.foreground
                                                         opacity: 0.85
                                                         font.family: "Roboto"
                                                         font.pixelSize: 12
@@ -5975,7 +5984,7 @@ Window {
                                                                 clip: true
                                                                 // Media placeholder tint — lifted above both (now dark)
                                                                 // bubble backgrounds so the tile reads before its image loads.
-                                                                color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.08)
+                                                                color: Qt.alpha(bubble.foreground, 0.08)
 
                                                                 Image {
                                                                     anchors.fill: parent
@@ -6138,7 +6147,7 @@ Window {
                                                                 radius: 6
                                                                 // Album file-row panel — tinted above the (now dark) bubble
                                                                 // so the row reads as a distinct surface.
-                                                                color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.08)
+                                                                color: Qt.alpha(bubble.foreground, 0.08)
                                                                 Row {
                                                                     anchors.fill: parent
                                                                     anchors.margins: 8
@@ -6148,13 +6157,13 @@ Window {
                                                                         height: 32
                                                                         radius: 16
                                                                         anchors.verticalCenter: parent.verticalCenter
-                                                                        color: theme.accent
+                                                                        color: bubble.foreground
                                                                         ColorImage {
                                                                             anchors.centerIn: parent
                                                                             source: modelData.downloaded
                                                                                 ? delegateItem.fileTypeIcon(modelData.fileName)
                                                                                 : (albumRoot.itemDownloading(modelData.index) ? "resources/loading.svg" : "resources/download.svg")
-                                                                            accentColor: theme.background
+                                                                            accentColor: bubble.accented ? theme.accent : theme.background
                                                                             width: 16
                                                                             height: 16
                                                                             RotationAnimation on rotation {
@@ -6173,13 +6182,13 @@ Window {
                                                                             text: modelData.fileName
                                                                             elide: Text.ElideMiddle
                                                                             width: parent.width
-                                                                            color: theme.accent
+                                                                            color: bubble.foreground
                                                                             font.family: geologicaFont.name
                                                                             font.pixelSize: 13
                                                                         }
                                                                         Text {
                                                                             text: mainWindow.formatFileSize(modelData.fileSize)
-                                                                            color: theme.lowAccent
+                                                                            color: bubble.accented ? theme.background : theme.lowAccent
                                                                             opacity: 0.7
                                                                             font.family: geologicaFont.name
                                                                             font.pixelSize: 11
@@ -6205,7 +6214,7 @@ Window {
                                                         // (Fonts.richText HTML-escapes all plain segments).
                                                         text: Fonts.richText(model.text, 13)
                                                         textFormat: Text.RichText
-                                                        color: theme.accent
+                                                        color: bubble.foreground
                                                         font.family: "Roboto"
                                                         font.pixelSize: 13
                                                         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
@@ -6231,7 +6240,7 @@ Window {
                                                             width: 43
                                                             height: 43
                                                             radius: width / 2
-                                                            color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.14)
+                                                            color: Qt.alpha(bubble.foreground, 0.14)
 
                                                             ColorImage {
                                                                 anchors.centerIn: parent
@@ -6244,7 +6253,7 @@ Window {
                                                                            : ((voiceMessageManager.playing && voiceMessageManager.playingMessageId === messageId)
                                                                               ? "resources/pause.svg"
                                                                               : "resources/play.svg"))
-                                                                accentColor: theme.accent
+                                                                accentColor: bubble.foreground
                                                             }
 
                                                             MouseArea {
@@ -6313,8 +6322,8 @@ Window {
                                                                         id: waveformCanvas
                                                                         anchors.fill: parent
                                                                         renderTarget: Canvas.Image
-                                                                        readonly property color playedColor: theme.accent
-                                                                        readonly property color idleColor: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.08)
+                                                                        readonly property color playedColor: bubble.foreground
+                                                                        readonly property color idleColor: Qt.alpha(bubble.foreground, 0.08)
 
                                                                         onWidthChanged: requestPaint()
                                                                         onHeightChanged: requestPaint()
@@ -6368,7 +6377,7 @@ Window {
                                                                           + " • "
                                                                           + mainWindow.formatFileSize(fileSize))
                                                                        : qsTr("Download voice message"))
-                                                                color: theme.halfAccent
+                                                                color: bubble.secondaryForeground
                                                                 opacity: 0.78
                                                                 font.pixelSize: 11
                                                                 font.family: geologicaFont.name
@@ -6405,7 +6414,7 @@ Window {
                                                         clip: true
                                                         smooth: true
                                                         antialiasing: true
-                                                        color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.08)
+                                                        color: Qt.alpha(bubble.foreground, 0.08)
 
                                                         readonly property bool canPreviewImage: isImage && fileDownloaded && fileLocalPath.length > 0
                                                         readonly property bool canPreviewVideo: isVideo && fileDownloaded && fileLocalPath.length > 0
@@ -6531,7 +6540,7 @@ Window {
                                                                 width: 30
                                                                 height: 30
                                                                 source: "resources/photo.svg"
-                                                                accentColor: theme.accent
+                                                                accentColor: bubble.foreground
                                                             }
                                                         }
 
@@ -6694,8 +6703,8 @@ Window {
                                                             id: fileCircleItem
                                                             width: 52
                                                             height: 52
-                                                            readonly property color actionColor: theme.accent
-                                                            readonly property color actionFillColor: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.12)
+                                                            readonly property color actionColor: bubble.foreground
+                                                            readonly property color actionFillColor: Qt.alpha(bubble.foreground, 0.12)
 
                                                             Shape {
                                                                 anchors.fill: parent
@@ -6704,7 +6713,7 @@ Window {
                                                                 layer.samples: 4
                                                                 ShapePath {
                                                                     strokeWidth: 3
-                                                                    strokeColor: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.18)
+                                                                    strokeColor: Qt.alpha(bubble.foreground, 0.18)
                                                                     fillColor: "transparent"
                                                                     capStyle: ShapePath.RoundCap
                                                                     startX: fileCircleItem.width / 2
@@ -6801,7 +6810,7 @@ Window {
 
                                                             Text {
                                                                 text: fileName.length > 0 ? fileName : model.text
-                                                                color: theme.accent
+                                                                color: bubble.foreground
                                                                 font.pixelSize: 12
                                                                 font.family: geologicaFont.name
                                                                 font.weight: Font.DemiBold
@@ -6810,7 +6819,7 @@ Window {
                                                             }
                                                             Text {
                                                                 text: mainWindow.formatFileSize(fileSize)
-                                                                color: theme.halfAccent
+                                                                color: bubble.secondaryForeground
                                                                 opacity: 0.75
                                                                 font.pixelSize: 11
                                                                 font.family: geologicaFont.name
@@ -6824,7 +6833,7 @@ Window {
                                                                        : (fileDownloaded
                                                                        ? (Platform.isMobile ? qsTr("Save to Downloads") : qsTr("Open folder"))
                                                                        : qsTr("Download")))
-                                                                color: theme.halfAccent
+                                                                color: bubble.secondaryForeground
                                                                 opacity: 0.8
                                                                 font.pixelSize: 11
                                                                 font.family: geologicaFont.name
@@ -6847,7 +6856,7 @@ Window {
                                                         // (Fonts.richText HTML-escapes all plain segments).
                                                         text: Fonts.richText(model.text, 14)
                                                         textFormat: Text.RichText
-                                                        color: theme.accent
+                                                        color: bubble.foreground
                                                         font.family: "Roboto"
                                                         font.pixelSize: 14
                                                         width: parent.width
@@ -6870,7 +6879,7 @@ Window {
 
                                                             Text {
                                                                 text: isMissedCall ? qsTr("Missed Call") : (isOwn ? qsTr("Outgoing Call") : qsTr("Incoming Call"))
-                                                                color: theme.accent
+                                                                color: bubble.foreground
                                                                 font.pixelSize: 14
                                                                 font.family: geologicaFont.name
                                                                 font.weight: Font.Normal
@@ -6883,14 +6892,14 @@ Window {
                                                                     height: bubble.callArrowIconSize
                                                                     anchors.verticalCenter: parent.verticalCenter
                                                                     source: isOwn ? "resources/arrow-up-right.svg" : "resources/arrow-down-left.svg"
-                                                                    accentColor: isMissedCall ? theme.redAccent : (theme.accent)
+                                                                    accentColor: isMissedCall && !bubble.accented ? theme.redAccent : bubble.foreground
                                                                 }
                                                                 Text {
                                                                     text: model.callDurationSec > 0
                                                                         ? (model.time + " · " + mainWindow.formatDuration(model.callDurationSec * 1000))
                                                                         : model.time
                                                                     font.pixelSize: 10
-                                                                    color: theme.halfAccent
+                                                                    color: bubble.secondaryForeground
                                                                     opacity: 0.7
                                                                     anchors.verticalCenter: parent.verticalCenter
                                                                 }
@@ -6901,7 +6910,7 @@ Window {
                                                             height: bubble.callSecondColumnIconSize
                                                             anchors.verticalCenter: parent.verticalCenter
                                                             source: "resources/call.svg"
-                                                            accentColor: theme.accent
+                                                            accentColor: bubble.foreground
                                                         }
                                                     }
                                                     Item {
@@ -6917,7 +6926,7 @@ Window {
                                                 Text { // time
                                                     text: model.time
                                                     font.pixelSize: 10
-                                                    color: theme.halfAccent
+                                                    color: bubble.secondaryForeground
                                                     opacity: 0.7
                                                 }
                                                 ColorImage { // message status
@@ -9634,6 +9643,13 @@ Window {
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: active ? 204 : 0
                                 sourceComponent: GlassPreview {}
+                            }
+                            BoolSetting {
+                                accentColor: theme.accent
+                                settingName: "accentIncomingMessages"
+                                settingText: qsTr("Accent color for incoming messages")
+                                defaultValue: false
+                                onToggled: checked => mainWindow.accentIncomingMessages = checked
                             }
                         }
                         SettingsPanel {

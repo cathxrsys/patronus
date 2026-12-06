@@ -520,6 +520,10 @@
         <translation>Kopfzeile in den Hintergrund überblenden</translation>
     </message>
     <message>
+        <source>Accent color for incoming messages</source>
+        <translation>Akzentfarbe für eingehende Nachrichten</translation>
+    </message>
+    <message>
         <source>Glass message bubbles</source>
         <translation>Gläserne Nachrichtenblasen</translation>
     </message>

@@ -520,6 +520,10 @@
         <translation>Перехід до кольору тла вгорі панелі</translation>
     </message>
     <message>
+        <source>Accent color for incoming messages</source>
+        <translation>Акцентний колір вхідних повідомлень</translation>
+    </message>
+    <message>
         <source>Glass message bubbles</source>
         <translation>Скляне тло повідомлень</translation>
     </message>

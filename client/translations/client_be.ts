@@ -520,6 +520,10 @@
         <translation>Пераход да колеру фону ўверсе панэлі</translation>
     </message>
     <message>
+        <source>Accent color for incoming messages</source>
+        <translation>Акцэнтны колер уваходных паведамленняў</translation>
+    </message>
+    <message>
         <source>Glass message bubbles</source>
         <translation>Шкляны фон паведамленняў</translation>
     </message>

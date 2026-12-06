@@ -520,6 +520,10 @@
         <translation>Tona rubrikfältet mot bakgrunden</translation>
     </message>
     <message>
+        <source>Accent color for incoming messages</source>
+        <translation>Accentfärg för inkommande meddelanden</translation>
+    </message>
+    <message>
         <source>Glass message bubbles</source>
         <translation>Meddelandebubblor i glas</translation>
     </message>

@@ -520,6 +520,10 @@
         <translation>Kopbalk laten overlopen in de achtergrond</translation>
     </message>
     <message>
+        <source>Accent color for incoming messages</source>
+        <translation>Accentkleur voor inkomende berichten</translation>
+    </message>
+    <message>
         <source>Glass message bubbles</source>
         <translation>Glazen berichtballonnen</translation>
     </message>

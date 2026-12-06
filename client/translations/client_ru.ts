@@ -520,6 +520,10 @@
         <translation>Переход к цвету фона вверху панели</translation>
     </message>
     <message>
+        <source>Accent color for incoming messages</source>
+        <translation>Акцентный цвет входящих сообщений</translation>
+    </message>
+    <message>
         <source>Glass message bubbles</source>
         <translation>Стеклянный фон сообщений</translation>
     </message>

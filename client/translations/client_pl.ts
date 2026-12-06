@@ -520,6 +520,10 @@
         <translation>Przejście nagłówka w kolor tła</translation>
     </message>
     <message>
+        <source>Accent color for incoming messages</source>
+        <translation>Kolor akcentu dla wiadomości przychodzących</translation>
+    </message>
+    <message>
         <source>Glass message bubbles</source>
         <translation>Szklane dymki wiadomości</translation>
     </message>

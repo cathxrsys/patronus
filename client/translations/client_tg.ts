@@ -520,6 +520,10 @@
         <translation>Гузариши тадриҷии сарлавҳа ба ранги замина</translation>
     </message>
     <message>
+        <source>Accent color for incoming messages</source>
+        <translation>Ранги таъкидӣ барои паёмҳои воридотӣ</translation>
+    </message>
+    <message>
         <source>Glass message bubbles</source>
         <translation>Заминаи шишагии паёмҳо</translation>
     </message>

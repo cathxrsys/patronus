@@ -520,6 +520,10 @@
         <translation>Häivytä yläpalkki taustaan</translation>
     </message>
     <message>
+        <source>Accent color for incoming messages</source>
+        <translation>Saapuvien viestien korostusväri</translation>
+    </message>
+    <message>
         <source>Glass message bubbles</source>
         <translation>Lasiset viestikuplat</translation>
     </message>

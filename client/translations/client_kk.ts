@@ -520,6 +520,10 @@
         <translation>Жоғарғы панельді фон түсіне біртіндеп ауыстыру</translation>
     </message>
     <message>
+        <source>Accent color for incoming messages</source>
+        <translation>Кіріс хабарлар үшін екпін түсі</translation>
+    </message>
+    <message>
         <source>Glass message bubbles</source>
         <translation>Хабарлардың шыны фоны</translation>
     </message>

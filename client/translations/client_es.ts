@@ -520,6 +520,10 @@
         <translation>Degradado del encabezado al fondo</translation>
     </message>
     <message>
+        <source>Accent color for incoming messages</source>
+        <translation>Color de acento para los mensajes recibidos</translation>
+    </message>
+    <message>
         <source>Glass message bubbles</source>
         <translation>Burbujas de mensaje de cristal</translation>
     </message>

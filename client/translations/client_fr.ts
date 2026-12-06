@@ -520,6 +520,10 @@
         <translation>Fondre l’en-tête dans le fond</translation>
     </message>
     <message>
+        <source>Accent color for incoming messages</source>
+        <translation>Couleur d’accentuation pour les messages reçus</translation>
+    </message>
+    <message>
         <source>Glass message bubbles</source>
         <translation>Bulles de message en verre</translation>
     </message>
