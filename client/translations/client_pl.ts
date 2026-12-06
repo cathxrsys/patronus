@@ -496,6 +496,18 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Header gradient position</source>
+        <translation>Położenie gradientu nagłówka</translation>
+    </message>
+    <message>
+        <source>Fade header into background</source>
+        <translation>Przejście nagłówka w kolor tła</translation>
+    </message>
+    <message>
+        <source>Glass message bubbles</source>
+        <translation>Szklane dymki wiadomości</translation>
+    </message>
+    <message>
         <source>OR</source>
         <translation>LUB</translation>
     </message>

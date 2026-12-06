@@ -1269,13 +1269,14 @@ Window {
             spacing: 2
 
             Logo {
-                visible: Platform.useCustomWindowFrame && !topPanel.showCommands
+                visible: Platform.useCustomWindowFrame
                 Layout.preferredWidth: 13
                 Layout.preferredHeight: 13
                 accentColor: theme.accent
             }
             Text {
-                visible: Platform.useCustomWindowFrame && !topPanel.showCommands
+                visible: Platform.useCustomWindowFrame
+                Layout.rightMargin: topPanel.showCommands ? 8 : 0
                 text: "Patronus"
                 color: theme.accent
                 font.pixelSize: 11
@@ -2650,6 +2651,69 @@ Window {
         }
     }
 
+    component ContactCodeField: ColumnLayout {
+        id: contactCode
+        required property string payload
+        property bool compact: false
+        readonly property real horizontalPadding: codeSurface.textInset
+        spacing: 8
+
+        Timer {
+            id: copiedTimer
+            interval: contactCode.compact ? 2000 : 2500
+        }
+        Text {
+            visible: !contactCode.compact
+            Layout.topMargin: 12
+            text: qsTr("Contact code")
+            color: theme.accent
+            font.family: geologicaFont.name
+            font.pixelSize: 13
+            font.weight: Font.Medium
+        }
+        GlassFieldSurface {
+            id: codeSurface
+            Layout.fillWidth: true
+            Layout.preferredHeight: qrPayloadText.implicitHeight + (contactCode.compact ? 12 : 24)
+            baseColor: theme.background
+            edgeColor: mainWindow.chatPanelBorderColor
+            Text {
+                id: qrPayloadText
+                anchors.fill: parent
+                anchors.leftMargin: parent.textInset
+                anchors.rightMargin: parent.textInset
+                text: contactCode.compact && copiedTimer.running ? qsTr("Copied") : contactCode.payload
+                horizontalAlignment: contactCode.compact && copiedTimer.running ? Text.AlignHCenter : Text.AlignLeft
+                textFormat: Text.PlainText
+                verticalAlignment: Text.AlignVCenter
+                wrapMode: contactCode.compact ? Text.NoWrap : Text.WrapAnywhere
+                elide: contactCode.compact ? Text.ElideRight : Text.ElideNone
+                color: theme.accent
+                font.pixelSize: 12
+                font.family: "Roboto"
+            }
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    ClipboardHelper.setText(contactCode.payload)
+                    copiedTimer.restart()
+                }
+            }
+        }
+        Text {
+            visible: !contactCode.compact
+            Layout.fillWidth: true
+            text: copiedTimer.running ? qsTr("Contact code copied")
+                                     : Platform.isMobile ? qsTr("tap the code to copy it")
+                                    : qsTr("click the code to copy it")
+            color: theme.halfAccent
+            font.pixelSize: 12
+            font.family: geologicaFont.name
+            wrapMode: Text.Wrap
+        }
+    }
+
     component ChatPaneDivider: Rectangle {
         width: 1
         height: parent.height
@@ -2884,6 +2948,97 @@ Window {
         }
     }
 
+    // Each bubble refracts the same wallpaper texture, including while scrolling.
+    component BubbleGlass: ShaderEffect {
+        anchors.fill: parent
+        required property Item source
+        required property vector2d sourceOrigin
+        readonly property vector2d sourceSize: Qt.vector2d(Math.max(1, source.width), Math.max(1, source.height))
+        readonly property vector2d panelSize: Qt.vector2d(width, height)
+        readonly property real cornerRadius: parent.radius
+        readonly property color backdrop: theme.background
+        readonly property real refraction: glassPreferences.refraction
+        readonly property real tint: glassPreferences.tint / 100
+        readonly property real highlightStrength: glassPreferences.highlightBrightness / 100
+        readonly property real sigma: glassPreferences.blur
+        readonly property real texelHeight: 1 / sourceSize.y
+        fragmentShader: "qrc:/shaders/wallpaperGlass.frag.qsb"
+    }
+
+    component BubbleWallpaper: Item {
+        id: wallpaper
+        readonly property bool blurEnabled: glassPreferences.glassBubbles && glassPreferences.blur > 0
+        readonly property Item bubbleTexture: blurEnabled ? blurredTexture : artwork
+
+        Item {
+            id: artwork
+            anchors.fill: parent
+            layer.enabled: glassPreferences.glassBubbles
+            layer.smooth: true
+            ChatWallpaper {
+                anchors.fill: parent
+                preferences: wallpaperPreferences
+            }
+        }
+        // Share the horizontal pass across bubbles. Each bubble samples the
+        // vertical pass at its refracted coordinates on this texture.
+        ShaderEffect {
+            id: horizontalPass
+            anchors.fill: parent
+            visible: false
+            property var source: artwork
+            property real sigma: glassPreferences.blur
+            property real texelWidth: 1 / Math.max(1, width)
+            fragmentShader: "qrc:/shaders/glassBlurHorizontal.frag.qsb"
+        }
+        ShaderEffectSource {
+            id: blurredTexture
+            anchors.fill: parent
+            visible: false
+            smooth: true
+            sourceItem: wallpaper.blurEnabled ? horizontalPass : null
+            textureSize: Qt.size(Math.max(1, Math.ceil(width)), Math.max(1, Math.ceil(height)))
+        }
+    }
+
+    component GlassChatHeader: Rectangle {
+        id: header
+        required property bool floating
+        readonly property real fadeMidpoint: glassPreferences.headerFadePosition / 100
+        color: glassPreferences.active ? "transparent" : (floating ? mainWindow.chatPanelSurface : theme.background)
+        radius: floating ? height / 2 : 0
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.topMargin: floating ? 6 : 0
+        anchors.leftMargin: floating ? 8 : 0
+        anchors.rightMargin: floating ? 8 : 0
+        height: 56
+
+        Rectangle {
+            anchors.fill: parent
+            visible: glassPreferences.active && glassPreferences.fadeHeader && !header.floating
+            gradient: Gradient {
+                GradientStop { position: Math.max(0, 2 * header.fadeMidpoint - 1); color: theme.background }
+                GradientStop { position: Math.min(1, 2 * header.fadeMidpoint); color: Qt.alpha(theme.background, 0) }
+            }
+        }
+
+        PanelBorder {
+            visible: header.floating
+            edgeColor: mainWindow.glassBorderColor
+        }
+
+        ChatPaneDivider {
+            visible: !header.floating
+            color: glassPreferences.active ? mainWindow.glassBorderColor : Qt.alpha(theme.text, 0.04)
+            width: parent.width
+            height: 1
+            anchors.bottom: parent.bottom
+        }
+
+    }
+
     component GlassPreview: Item {
         id: preview
         readonly property bool floating: !glassPreferences.docked
@@ -2893,9 +3048,9 @@ Window {
             id: conversation
             anchors.fill: parent
             color: theme.background
-            ChatWallpaper {
+            BubbleWallpaper {
+                id: previewWallpaper
                 anchors.fill: parent
-                preferences: wallpaperPreferences
             }
             Repeater {
                 model: [qsTr("Hello!"), qsTr("Good to see you!")]
@@ -2903,11 +3058,16 @@ Window {
                     required property int index
                     required property string modelData
                     x: index === 0 ? 14 : parent.width - width - 14
-                    y: index === 0 ? 18 : 74
+                    y: index === 0 ? 51 : 105
                     width: bubbleText.implicitWidth + 26
                     height: 36
                     radius: 14
-                    color: mainWindow.messageBubbleFill
+                    color: glassPreferences.glassBubbles ? "transparent" : mainWindow.messageBubbleFill
+                    BubbleGlass {
+                        visible: glassPreferences.glassBubbles
+                        source: previewWallpaper.bubbleTexture
+                        sourceOrigin: Qt.vector2d(parent.x, parent.y)
+                    }
                     PanelBorder { edgeColor: mainWindow.messageBubbleRim }
                     Text {
                         id: bubbleText
@@ -2917,6 +3077,43 @@ Window {
                         font.family: geologicaFont.name
                         font.pixelSize: 14
                     }
+                }
+            }
+        }
+        WallpaperGlass {
+            anchors.fill: previewHeader
+            visible: glassPreferences.active
+            preferences: glassPreferences
+            backdropItem: conversation
+            cornerRadius: previewHeader.radius
+            backdrop: theme.background
+        }
+        GlassChatHeader {
+            id: previewHeader
+            floating: preview.floating
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 14
+                anchors.rightMargin: 14
+                spacing: 10
+                AvatarBackground {
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
+                    showGradient: true
+                    color: theme.minimumAccent
+                    Text {
+                        anchors.centerIn: parent
+                        text: "A"
+                        color: theme.accent
+                        font.family: geologicaFont.name
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: "Alex"
+                    color: theme.text
+                    font.family: geologicaFont.name
+                    font.weight: Font.Medium
                 }
             }
         }
@@ -3699,7 +3896,15 @@ Window {
                                         Layout.preferredHeight: Layout.preferredWidth
                                         active: emptyChats.visible && mainPagePage.homeServerConnected
                                     }
+                                    ContactCodeField {
+                                        compact: true
+                                        Layout.alignment: Qt.AlignHCenter
+                                        Layout.fillWidth: false
+                                        Layout.preferredWidth: Math.ceil(inviteCaption.contentWidth) + 2 * horizontalPadding
+                                        payload: emptyInvite.text
+                                    }
                                     Text {
+                                        id: inviteCaption
                                         Layout.alignment: Qt.AlignHCenter
                                         Layout.preferredWidth: Math.min(qrChoice.width, 166)
                                         text: qsTr("Let your contact scan this code to add you.")
@@ -4339,32 +4544,10 @@ Window {
                             cornerRadius: chatHeaderRect.radius
                             backdrop: theme.background
                         }
-                        Rectangle {
+                        GlassChatHeader {
                             id: chatHeaderRect
-                            readonly property bool floating: mainChatContainer.floatingPanels
+                            floating: mainChatContainer.floatingPanels
                             readonly property int actionWidth: floating ? 38 : height
-                            color: glassPreferences.active ? "transparent" : (floating ? mainWindow.chatPanelSurface : theme.background)
-                            radius: floating ? height / 2 : 0
-                            anchors.top: parent.top
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.topMargin: floating ? 6 : 0
-                            anchors.leftMargin: floating ? 8 : 0
-                            anchors.rightMargin: floating ? 8 : 0
-                            height: 56
-
-                            PanelBorder {
-                                visible: chatHeaderRect.floating
-                                edgeColor: mainWindow.glassBorderColor
-                            }
-
-                            ChatPaneDivider {
-                                visible: !chatHeaderRect.floating
-                                color: glassPreferences.active ? mainWindow.glassBorderColor : Qt.alpha(theme.text, 0.04)
-                                width: parent.width
-                                height: 1
-                                anchors.bottom: parent.bottom
-                            }
 
                             AvatarBackground { // header avatar
                                 id: headerAvatarContainer
@@ -4975,9 +5158,9 @@ Window {
                             z: -1
                             anchors.fill: parent
                             clip: true
-                            ChatWallpaper {
+                            BubbleWallpaper {
+                                id: messageWallpaper
                                 anchors.fill: parent
-                                preferences: wallpaperPreferences
                             }
                             Menu {
                                 id: sharedMessageMenu
@@ -5371,7 +5554,13 @@ Window {
                                             (isAlbum ? preferredAlbumWidth : (isAudio ? preferredAudioWidth : ((isImage || isVideo) ? preferredMediaWidth : (isFile ? preferredFileWidth : Math.max(80, Math.min(fullTextWidth, maxPossibleWidth)))))))))
                                         height: (isDate || isInfo) ? (dateText.implicitHeight + 12) : (contentColumn.height + 16)
                                         radius: 14
-                                        color: (isDate || isInfo) ? "transparent" : (mediaMessage ? theme.background : mainWindow.messageBubbleFill)
+                                        color: (isDate || isInfo || glassPreferences.glassBubbles) ? "transparent" : (mediaMessage ? theme.background : mainWindow.messageBubbleFill)
+                                        BubbleGlass {
+                                            visible: glassPreferences.glassBubbles && !isDate && !isInfo && delegateItem.isInViewport
+                                            source: messageWallpaper.bubbleTexture
+                                            sourceOrigin: Qt.vector2d(messagesList.x + delegateItem.x + bubble.x + delegateItem.swipeOffset,
+                                                                      messagesList.y + delegateItem.y + bubble.y - messagesList.contentY)
+                                        }
                                         // Rim tracing the full rounded silhouette (see PanelBorder.qml),
                                         // only on real filled bubbles — date/info separators and the
                                         // single-media message (square-cropped image) get none.
@@ -9351,19 +9540,42 @@ Window {
                         }
                         SettingsPanel {
                             heading: qsTr("Liquid glass")
-                            BoolSetting {
-                                accentColor: theme.accent
-                                settingName: "liquidGlassEnabled"
-                                settingText: qsTr("Enable liquid glass")
-                                onToggled: checked => glassPreferences.active = checked
-                            }
-                            BoolSetting {
-                                visible: Platform.isDesktop
-                                accentColor: theme.accent
-                                settingName: "liquidGlassDocked"
-                                settingText: qsTr("Docked")
-                                defaultValue: false
-                                onToggled: checked => glassPreferences.docked = checked
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: Platform.isDesktop ? 2 : 1
+                                uniformCellWidths: true
+                                columnSpacing: 20
+                                rowSpacing: 4
+                                BoolSetting {
+                                    accentColor: theme.accent
+                                    settingName: "liquidGlassEnabled"
+                                    settingText: qsTr("Enable liquid glass")
+                                    onToggled: checked => glassPreferences.active = checked
+                                }
+                                BoolSetting {
+                                    visible: Platform.isDesktop
+                                    accentColor: theme.accent
+                                    settingName: "liquidGlassDocked"
+                                    settingText: qsTr("Docked")
+                                    defaultValue: Platform.isDesktop
+                                    onToggled: checked => glassPreferences.docked = checked
+                                }
+                                BoolSetting {
+                                    visible: Platform.isDesktop && glassPreferences.active && glassPreferences.docked
+                                    accentColor: theme.accent
+                                    settingName: "liquidGlassFadeHeader"
+                                    settingText: qsTr("Fade header into background")
+                                    defaultValue: true
+                                    onToggled: checked => glassPreferences.fadeHeader = checked
+                                }
+                                BoolSetting {
+                                    visible: glassPreferences.active
+                                    accentColor: theme.accent
+                                    settingName: "liquidGlassMessageBubbles"
+                                    settingText: qsTr("Glass message bubbles")
+                                    defaultValue: true
+                                    onToggled: checked => glassPreferences.messageBubbles = checked
+                                }
                             }
                             GridLayout {
                                 Layout.fillWidth: true
@@ -9390,12 +9602,21 @@ Window {
                                         accentColor: theme.accent
                                     }
                                 }
+                                SettingsAdjustment {
+                                    visible: Platform.isDesktop && glassPreferences.docked && glassPreferences.fadeHeader
+                                    key: "headerFadePosition"
+                                    label: qsTr("Header gradient position")
+                                    preferences: glassPreferences
+                                    range: glassPreferences.ranges[key]
+                                    settingsFontFamily: geologicaFont.name
+                                    accentColor: theme.accent
+                                }
                             }
                             Loader {
                                 active: Platform.isDesktop
                                 visible: active
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: active ? 148 : 0
+                                Layout.preferredHeight: active ? 204 : 0
                                 sourceComponent: GlassPreview {}
                             }
                         }
@@ -10913,50 +11134,9 @@ Window {
                                 font.pixelSize: 15
                                 wrapMode: Text.Wrap
                             }
-                            Text {
-                                Layout.topMargin: 12
-                                text: qsTr("Contact code")
-                                color: theme.accent
-                                font.family: geologicaFont.name
-                                font.pixelSize: 13
-                                font.weight: Font.Medium
-                            }
-                            GlassFieldSurface {
+                            ContactCodeField {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: qrPayloadText.implicitHeight + 24
-                                baseColor: theme.background
-                                edgeColor: mainWindow.chatPanelBorderColor
-                                TextEdit {
-                                    id: qrPayloadText
-                                    anchors.fill: parent
-                                    anchors.margins: 12
-                                    anchors.leftMargin: parent.textInset
-                                    anchors.rightMargin: parent.textInset
-                                    text: qrCodeCard.text
-                                    readOnly: true
-                                    selectByMouse: false
-                                    wrapMode: TextEdit.WrapAnywhere
-                                    color: theme.accent
-                                    font.pixelSize: 12
-                                    font.family: "Roboto"
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        ClipboardHelper.setText(qrCodeCard.text)
-                                        shareStatus.show(qsTr("Contact code copied"))
-                                    }
-                                }
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                text: Platform.isMobile ? qsTr("tap the code to copy it")
-                                                        : qsTr("click the code to copy it")
-                                color: theme.halfAccent
-                                font.pixelSize: 12
-                                font.family: geologicaFont.name
-                                wrapMode: Text.Wrap
+                                payload: qrCodeCard.text
                             }
                             Flow {
                                 Layout.fillWidth: !Platform.isMobile

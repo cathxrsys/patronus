@@ -18,6 +18,8 @@ ShaderEffect {
     readonly property real sigma: preferences.blur * samplingScale
     readonly property real texelHeight: 1 / patchPixels.height
     property vector2d panelSize: Qt.vector2d(width, height)
+    readonly property vector2d sourceOrigin: Qt.vector2d(sampleMargin, sampleMargin)
+    readonly property vector2d sourceSize: Qt.vector2d(width + 2 * sampleMargin, height + 2 * sampleMargin)
     property var source: sigma > 0 ? horizontalTexture : scenePatch
     fragmentShader: "qrc:/shaders/wallpaperGlass.frag.qsb"
 

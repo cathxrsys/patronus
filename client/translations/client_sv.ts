@@ -496,6 +496,18 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Header gradient position</source>
+        <translation>Toningens position i rubrikfältet</translation>
+    </message>
+    <message>
+        <source>Fade header into background</source>
+        <translation>Tona rubrikfältet mot bakgrunden</translation>
+    </message>
+    <message>
+        <source>Glass message bubbles</source>
+        <translation>Meddelandebubblor i glas</translation>
+    </message>
+    <message>
         <source>OR</source>
         <translation>ELLER</translation>
     </message>

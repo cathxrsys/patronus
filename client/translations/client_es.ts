@@ -496,6 +496,18 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Header gradient position</source>
+        <translation>Posición del degradado del encabezado</translation>
+    </message>
+    <message>
+        <source>Fade header into background</source>
+        <translation>Degradado del encabezado al fondo</translation>
+    </message>
+    <message>
+        <source>Glass message bubbles</source>
+        <translation>Burbujas de mensaje de cristal</translation>
+    </message>
+    <message>
         <source>OR</source>
         <translation>O</translation>
     </message>

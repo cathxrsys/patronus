@@ -496,6 +496,18 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Header gradient position</source>
+        <translation>Yläpalkin liukuvärin sijainti</translation>
+    </message>
+    <message>
+        <source>Fade header into background</source>
+        <translation>Häivytä yläpalkki taustaan</translation>
+    </message>
+    <message>
+        <source>Glass message bubbles</source>
+        <translation>Lasiset viestikuplat</translation>
+    </message>
+    <message>
         <source>OR</source>
         <translation>TAI</translation>
     </message>

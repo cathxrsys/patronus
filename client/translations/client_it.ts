@@ -496,6 +496,18 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Header gradient position</source>
+        <translation>Posizione della sfumatura dell’intestazione</translation>
+    </message>
+    <message>
+        <source>Fade header into background</source>
+        <translation>Sfuma l’intestazione nello sfondo</translation>
+    </message>
+    <message>
+        <source>Glass message bubbles</source>
+        <translation>Bolle dei messaggi in vetro</translation>
+    </message>
+    <message>
         <source>OR</source>
         <translation>OPPURE</translation>
     </message>

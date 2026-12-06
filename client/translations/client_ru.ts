@@ -496,6 +496,18 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Header gradient position</source>
+        <translation>Положение градиента шапки</translation>
+    </message>
+    <message>
+        <source>Fade header into background</source>
+        <translation>Переход к цвету фона вверху панели</translation>
+    </message>
+    <message>
+        <source>Glass message bubbles</source>
+        <translation>Стеклянный фон сообщений</translation>
+    </message>
+    <message>
         <source>Docked</source>
         <translation>Закрепить панели</translation>
     </message>

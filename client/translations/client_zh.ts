@@ -496,6 +496,18 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Header gradient position</source>
+        <translation>顶栏渐变位置</translation>
+    </message>
+    <message>
+        <source>Fade header into background</source>
+        <translation>顶栏渐变至背景色</translation>
+    </message>
+    <message>
+        <source>Glass message bubbles</source>
+        <translation>玻璃消息气泡</translation>
+    </message>
+    <message>
         <source>OR</source>
         <translation>或</translation>
     </message>

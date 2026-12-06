@@ -496,6 +496,18 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Header gradient position</source>
+        <translation>Жоғарғы панель градиентінің орны</translation>
+    </message>
+    <message>
+        <source>Fade header into background</source>
+        <translation>Жоғарғы панельді фон түсіне біртіндеп ауыстыру</translation>
+    </message>
+    <message>
+        <source>Glass message bubbles</source>
+        <translation>Хабарлардың шыны фоны</translation>
+    </message>
+    <message>
         <source>OR</source>
         <translation>НЕМЕСЕ</translation>
     </message>

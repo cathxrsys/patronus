@@ -496,6 +496,18 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Header gradient position</source>
+        <translation>Poziția gradientului antetului</translation>
+    </message>
+    <message>
+        <source>Fade header into background</source>
+        <translation>Estompează antetul spre fundal</translation>
+    </message>
+    <message>
+        <source>Glass message bubbles</source>
+        <translation>Bule de mesaje din sticlă</translation>
+    </message>
+    <message>
         <source>OR</source>
         <translation>SAU</translation>
     </message>

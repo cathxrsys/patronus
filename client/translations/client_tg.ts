@@ -496,6 +496,18 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Header gradient position</source>
+        <translation>Мавқеи градиенти сарлавҳа</translation>
+    </message>
+    <message>
+        <source>Fade header into background</source>
+        <translation>Гузариши тадриҷии сарлавҳа ба ранги замина</translation>
+    </message>
+    <message>
+        <source>Glass message bubbles</source>
+        <translation>Заминаи шишагии паёмҳо</translation>
+    </message>
+    <message>
         <source>OR</source>
         <translation>Ё</translation>
     </message>

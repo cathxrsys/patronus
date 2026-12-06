@@ -496,6 +496,18 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Header gradient position</source>
+        <translation>Position du dégradé de l’en-tête</translation>
+    </message>
+    <message>
+        <source>Fade header into background</source>
+        <translation>Fondre l’en-tête dans le fond</translation>
+    </message>
+    <message>
+        <source>Glass message bubbles</source>
+        <translation>Bulles de message en verre</translation>
+    </message>
+    <message>
         <source>OR</source>
         <translation>OU</translation>
     </message>

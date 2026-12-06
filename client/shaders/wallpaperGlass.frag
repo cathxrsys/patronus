@@ -7,7 +7,8 @@ layout(std140, binding = 0) uniform Block {
     float qt_Opacity;
     float cornerRadius;
     vec2 panelSize;
-    float sampleMargin;
+    vec2 sourceOrigin;
+    vec2 sourceSize;
     vec4 backdrop;
     float sigma;
     float texelHeight;
@@ -41,7 +42,7 @@ void main()
     float bevel = 1.0 - smoothstep(0.0, max(1.0, bevelRadius * 0.85), -distance);
     // Let displacement reach zero before the normal flips at the center.
     vec2 offset = normal * refraction * bevel;
-    vec2 uv = (local + sampleMargin - offset) / (panelSize + 2.0 * sampleMargin);
+    vec2 uv = (sourceOrigin + local - offset) / sourceSize;
     vec4 chat = sigma > 0.0
         ? gaussianAxis(source, uv, vec2(0.0, texelHeight), sigma)
         : texture(source, uv);

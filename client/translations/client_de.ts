@@ -496,6 +496,18 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Header gradient position</source>
+        <translation>Position des Kopfzeilenverlaufs</translation>
+    </message>
+    <message>
+        <source>Fade header into background</source>
+        <translation>Kopfzeile in den Hintergrund überblenden</translation>
+    </message>
+    <message>
+        <source>Glass message bubbles</source>
+        <translation>Gläserne Nachrichtenblasen</translation>
+    </message>
+    <message>
         <source>OR</source>
         <translation>ODER</translation>
     </message>

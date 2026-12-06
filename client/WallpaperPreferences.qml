@@ -3,13 +3,13 @@ import "WallpaperArt.js" as Art
 
 QtObject {
     required property color ink
-    property string design: "space"
-    property string palette: "theme"
-    property int density: 100
-    property int strength: 13
-    property int spacing: 82
+    property string design: "winter"
+    property string palette: "berry"
+    property int density: 260
+    property int strength: 49
+    property int spacing: 47
     property int variation: 30
-    property int tilt: 35
+    property int tilt: 40
     property int seed: 17
 
     function restore() {
@@ -23,13 +23,13 @@ QtObject {
         function number(key, fallback, min, max) {
             return Number.isInteger(data[key]) ? Math.max(min, Math.min(max, data[key])) : fallback
         }
-        design = (data.design === "plain" || Array.isArray(Art.motifs[data.design])) ? data.design : "space"
-        palette = Array.isArray(Art.gradients[data.palette]) ? data.palette : "theme"
-        density = number("density", 100, ...Art.ranges.density)
-        strength = number("strength", 13, ...Art.ranges.strength)
-        spacing = number("spacing", 82, ...Art.ranges.spacing)
+        design = (data.design === "plain" || Array.isArray(Art.motifs[data.design])) ? data.design : "winter"
+        palette = (data.palette === "theme" || Array.isArray(Art.gradients[data.palette])) ? data.palette : "berry"
+        density = number("density", 260, ...Art.ranges.density)
+        strength = number("strength", 49, ...Art.ranges.strength)
+        spacing = number("spacing", 47, ...Art.ranges.spacing)
         variation = number("variation", 30, ...Art.ranges.variation)
-        tilt = number("tilt", 35, ...Art.ranges.tilt)
+        tilt = number("tilt", 40, ...Art.ranges.tilt)
         seed = number("seed", 17, 0, 2147483647)
     }
 

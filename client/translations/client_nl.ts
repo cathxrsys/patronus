@@ -496,6 +496,18 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Header gradient position</source>
+        <translation>Positie van het kleurverloop in de kopbalk</translation>
+    </message>
+    <message>
+        <source>Fade header into background</source>
+        <translation>Kopbalk laten overlopen in de achtergrond</translation>
+    </message>
+    <message>
+        <source>Glass message bubbles</source>
+        <translation>Glazen berichtballonnen</translation>
+    </message>
+    <message>
         <source>OR</source>
         <translation>OF</translation>
     </message>

@@ -496,6 +496,18 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Header gradient position</source>
+        <translation>Положення градієнта шапки</translation>
+    </message>
+    <message>
+        <source>Fade header into background</source>
+        <translation>Перехід до кольору тла вгорі панелі</translation>
+    </message>
+    <message>
+        <source>Glass message bubbles</source>
+        <translation>Скляне тло повідомлень</translation>
+    </message>
+    <message>
         <source>OR</source>
         <translation>АБО</translation>
     </message>
