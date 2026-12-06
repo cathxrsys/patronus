@@ -32,6 +32,7 @@ class WheelScroller : public QObject {
   Q_OBJECT
   Q_PROPERTY(QQuickItem* flickable READ flickable WRITE setFlickable NOTIFY
                  flickableChanged)
+  Q_PROPERTY(Qt::Orientation orientation MEMBER m_orientation)
   Q_PROPERTY(qreal step READ step WRITE setStep NOTIFY stepChanged)
 
  public:
@@ -90,23 +91,22 @@ class WheelScroller : public QObject {
       return QObject::eventFilter(watched, event);  // horizontal-only wheel
     }
 
-    const qreal contentHeight = m_flickable->property("contentHeight").toReal();
-    const qreal viewportHeight = m_flickable->height();
-    const qreal span = contentHeight - viewportHeight;
+    const bool horizontal = m_orientation == Qt::Horizontal;
+    const char* positionProperty = horizontal ? "contentX" : "contentY";
+    const qreal extent = m_flickable->property(horizontal ? "contentWidth" : "contentHeight").toReal();
+    const qreal span = extent - (horizontal ? m_flickable->width() : m_flickable->height());
     if (span <= 0) {
-      return QObject::eventFilter(watched, event);  // nothing to scroll
+      return QObject::eventFilter(watched, event);
     }
 
-    const qreal originY = m_flickable->property("originY").toReal();
-    const qreal contentY = m_flickable->property("contentY").toReal();
+    const qreal origin = m_flickable->property(horizontal ? "originX" : "originY").toReal();
+    const qreal position = m_flickable->property(positionProperty).toReal();
     // angleDelta is in 1/8-degree units; 120 == one notch.
-    const qreal target =
-        std::clamp(contentY - (angle / 120.0) * m_step, originY, originY + span);
+    const qreal target = std::clamp(position - (angle / 120.0) * m_step, origin, origin + span);
 
-    if (!qFuzzyCompare(target, contentY)) {
-      // Kill any in-flight flick so consecutive notches don't fight it.
+    if (!qFuzzyCompare(target, position)) {
       QMetaObject::invokeMethod(m_flickable, "cancelFlick");
-      m_flickable->setProperty("contentY", target);
+      m_flickable->setProperty(positionProperty, target);
       emit scrolled();
     }
     return true;  // consume, so Flickable's own smooth-scroll never runs
@@ -114,5 +114,6 @@ class WheelScroller : public QObject {
 
  private:
   QPointer<QQuickItem> m_flickable;
+  Qt::Orientation m_orientation = Qt::Vertical;
   qreal m_step = 75.0;
 };

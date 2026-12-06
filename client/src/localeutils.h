@@ -27,6 +27,7 @@ inline QString normalizeLanguageCode(const QString& locale) {
 
   normalized = normalized.toLower();
 
+  if (normalized == QStringLiteral("pt")) return QStringLiteral("pt_BR");
   if (normalized == QStringLiteral("ua")) return QStringLiteral("uk");
   if (normalized == QStringLiteral("kz")) return QStringLiteral("kk");
   if (normalized == QStringLiteral("cn")) return QStringLiteral("zh");
@@ -56,6 +57,10 @@ inline QString displayNameForLanguageCode(const QString& locale) {
   if (normalized == QStringLiteral("sv")) return QStringLiteral("Svenska");
   if (normalized == QStringLiteral("ro")) return QStringLiteral("Română");
   if (normalized == QStringLiteral("tg")) return QStringLiteral("Тоҷикӣ");
+  if (normalized == QStringLiteral("hi")) return QStringLiteral("हिन्दी");
+  if (normalized == QStringLiteral("pt_BR")) return QStringLiteral("Português (Brasil)");
+  if (normalized == QStringLiteral("id")) return QStringLiteral("Bahasa Indonesia");
+  if (normalized == QStringLiteral("bn")) return QStringLiteral("বাংলা");
 
   return normalized;
 }
@@ -69,6 +74,9 @@ inline QString flagAssetCodeForLocale(const QString& locale) {
   if (normalized == QStringLiteral("be")) return QStringLiteral("by");
   if (normalized == QStringLiteral("sv")) return QStringLiteral("se");
   if (normalized == QStringLiteral("tg")) return QStringLiteral("tj");
+  if (normalized == QStringLiteral("hi")) return QStringLiteral("in");
+  if (normalized == QStringLiteral("pt_BR")) return QStringLiteral("br");
+  if (normalized == QStringLiteral("bn")) return QStringLiteral("bd");
 
   return normalized;
 }
@@ -92,6 +100,10 @@ inline QLocale qLocaleForUiLanguage(const QString& locale) {
   if (normalized == QStringLiteral("sv")) return QLocale(QStringLiteral("sv_SE"));
   if (normalized == QStringLiteral("ro")) return QLocale(QStringLiteral("ro_RO"));
   if (normalized == QStringLiteral("tg")) return QLocale(QStringLiteral("tg_TJ"));
+  if (normalized == QStringLiteral("hi")) return QLocale(QStringLiteral("hi_IN"));
+  if (normalized == QStringLiteral("pt_BR")) return QLocale(QStringLiteral("pt_BR"));
+  if (normalized == QStringLiteral("id")) return QLocale(QStringLiteral("id_ID"));
+  if (normalized == QStringLiteral("bn")) return QLocale(QStringLiteral("bn_BD"));
 
   return QLocale::system();
 }
@@ -101,7 +113,8 @@ inline const QStringList& supportedLocales() {
       QStringLiteral("en"), QStringLiteral("ru"), QStringLiteral("uk"), QStringLiteral("kk"),
       QStringLiteral("pl"), QStringLiteral("fr"), QStringLiteral("de"), QStringLiteral("it"),
       QStringLiteral("es"), QStringLiteral("nl"), QStringLiteral("zh"), QStringLiteral("be"),
-      QStringLiteral("fi"), QStringLiteral("sv"), QStringLiteral("ro"), QStringLiteral("tg")};
+      QStringLiteral("fi"), QStringLiteral("sv"), QStringLiteral("ro"), QStringLiteral("tg"),
+      QStringLiteral("hi"), QStringLiteral("pt_BR"), QStringLiteral("id"), QStringLiteral("bn")};
   return locales;
 }
 

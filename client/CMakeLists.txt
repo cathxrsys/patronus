@@ -271,7 +271,7 @@ endif()
 
 qt_standard_project_setup(
     REQUIRES 6.8
-    I18N_TRANSLATED_LANGUAGES ru uk de es fr it kk pl nl zh be fi sv ro tg
+    I18N_TRANSLATED_LANGUAGES ru uk de es fr it kk pl nl zh be fi sv ro tg hi pt_BR id bn
 )
 
 set(TS_FILES
@@ -290,6 +290,10 @@ set(TS_FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/translations/client_sv.ts
     ${CMAKE_CURRENT_SOURCE_DIR}/translations/client_ro.ts
     ${CMAKE_CURRENT_SOURCE_DIR}/translations/client_tg.ts
+    ${CMAKE_CURRENT_SOURCE_DIR}/translations/client_hi.ts
+    ${CMAKE_CURRENT_SOURCE_DIR}/translations/client_pt_BR.ts
+    ${CMAKE_CURRENT_SOURCE_DIR}/translations/client_id.ts
+    ${CMAKE_CURRENT_SOURCE_DIR}/translations/client_bn.ts
 )
 
 set_source_files_properties(Platform.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -473,7 +477,6 @@ qt_add_qml_module(patronus
         MyMenuItem.qml
         MyMenuItemWithIcon.qml
         MyMenuItemWithColorIcon.qml
-        LanguagesBox.qml
         ColorImage.qml
         resources/logo.svg
         Logo.qml
@@ -600,6 +603,10 @@ qt_add_qml_module(patronus
         resources/flags/ch.svg
         resources/flags/se.svg
         resources/flags/tj.svg
+        resources/flags/in.svg
+        resources/flags/br.svg
+        resources/flags/id.svg
+        resources/flags/bd.svg
 
         resources/sounds/incoming_call_Default.wav
         resources/sounds/outgoing_calling.wav

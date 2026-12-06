@@ -3183,18 +3183,31 @@ Window {
         id: viewport
         required property var model
         required property Component delegate
+        property bool singleRow: Platform.isMobile
+        property int minimumCardWidth: 88
+        readonly property int desktopColumns: Math.max(1, Math.min(8,
+            Math.floor((width + cards.columnSpacing) / (minimumCardWidth + cards.columnSpacing))))
+        property int fadeWidth: 36
+        property color fadeColor: mainWindow.settingsPanelSurface
+        readonly property real rowGap: cards.rowSpacing
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         implicitHeight: cards.implicitHeight
         contentWidth: cards.width
         contentHeight: cards.implicitHeight
         clip: true
-        interactive: Platform.isMobile
+        interactive: singleRow
         flickableDirection: Flickable.HorizontalFlick
         boundsBehavior: Flickable.StopAtBounds
 
+        WheelScroller {
+            flickable: viewport.singleRow && Platform.isDesktop ? viewport : null
+            orientation: Qt.Horizontal
+            step: viewport.minimumCardWidth + cards.columnSpacing
+        }
+
         function revealSelection() {
-            if (!Platform.isMobile || !visible || width <= 0)
+            if (!singleRow || !visible || width <= 0)
                 return
             cards.ensurePolished()
             for (let i = 0; i < choices.count; ++i) {
@@ -3211,10 +3224,10 @@ Window {
 
         GridLayout {
             id: cards
-            width: Platform.isMobile ? implicitWidth : viewport.width
-            columns: Platform.isMobile ? Math.max(1, choices.count) : 8
+            width: viewport.singleRow ? implicitWidth : viewport.width
+            columns: viewport.singleRow ? Math.max(1, choices.count) : desktopColumns
             uniformCellWidths: true
-            columnSpacing: Platform.isMobile ? 5 : 6
+            columnSpacing: viewport.singleRow ? 5 : 6
             rowSpacing: columnSpacing
 
             Repeater {
@@ -3229,12 +3242,13 @@ Window {
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            width: Math.min(36, Math.max(0, viewport.originX + viewport.contentWidth - viewport.contentX - viewport.width))
-            visible: Platform.isMobile && width > 0
+            z: 1
+            width: Math.min(viewport.fadeWidth, viewport.width / 2, Math.max(0, viewport.originX + viewport.contentWidth - viewport.contentX - viewport.width))
+            visible: viewport.singleRow && width > 0
             gradient: Gradient {
                 orientation: Gradient.Horizontal
-                GradientStop { position: 0; color: Qt.alpha(mainWindow.settingsPanelSurface, 0) }
-                GradientStop { position: 1; color: mainWindow.settingsPanelSurface }
+                GradientStop { position: 0; color: Qt.alpha(viewport.fadeColor, 0) }
+                GradientStop { position: 1; color: viewport.fadeColor }
             }
         }
     }
@@ -3297,6 +3311,78 @@ Window {
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: 10
                 elide: Text.ElideRight
+            }
+        }
+    }
+
+    component LanguagePicker: Item {
+        id: picker
+        property alias singleRow: languageGrid.singleRow
+        property alias fadeWidth: languageGrid.fadeWidth
+        property color surfaceColor: mainWindow.settingsPanelSurface
+        property bool expanded: false
+        readonly property int cardHeight: Platform.isMobile ? 76 : 88
+        readonly property bool foldable: !singleRow && languageGrid.model.length > languageGrid.desktopColumns
+        readonly property bool folded: foldable && !expanded
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        implicitHeight: folded ? picker.cardHeight * 1.5 + languageGrid.rowGap
+                               : languageGrid.implicitHeight + (foldable ? foldButton.height : 0)
+        clip: true
+
+        PreviewGrid {
+            id: languageGrid
+            width: parent.width
+            height: implicitHeight
+            fadeColor: picker.surfaceColor
+            model: languageChanger.supportedLocales
+            delegate: PreviewButton {
+                id: languageCard
+                required property int index
+                required property string modelData
+                Layout.preferredWidth: picker.singleRow ? languageGrid.minimumCardWidth : 1
+                Layout.preferredHeight: picker.cardHeight
+                enabled: !picker.folded || index < languageGrid.desktopColumns
+                text: languageChanger.languageName(modelData)
+                selected: languageChanger.currentLocale === modelData
+                onClicked: languageChanger.loadLanguage(modelData)
+                preview: Image {
+                    source: "resources/flags/" + languageChanger.flagAssetCodeForLocale(languageCard.modelData) + ".svg"
+                    fillMode: Image.PreserveAspectFit
+                    sourceSize: Qt.size(96, 96)
+                    mipmap: true
+                }
+            }
+        }
+
+        AbstractButton {
+            id: foldButton
+            visible: picker.foldable
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: picker.folded ? picker.cardHeight / 2 : 28
+            Accessible.name: qsTr("Language")
+            Accessible.checkable: true
+            Accessible.checked: picker.expanded
+            onClicked: picker.expanded = !picker.expanded
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            background: Rectangle {
+                gradient: Gradient {
+                    GradientStop { position: 0; color: Qt.alpha(picker.surfaceColor, picker.folded ? 0 : 1) }
+                    GradientStop { position: 1; color: picker.surfaceColor }
+                }
+            }
+            contentItem: Item {
+                ColorImage {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 2
+                    width: 20
+                    height: width
+                    source: "resources/arrow_left.svg"
+                    rotation: picker.expanded ? 90 : -90
+                    accentColor: foldButton.visualFocus || foldButton.hovered ? theme.accent : theme.text
+                }
             }
         }
     }
@@ -9493,28 +9579,13 @@ Window {
                         SettingsPanel {
                             visible: settingsPageRoot.section === "general"
                             heading: qsTr("Language")
-                            PreviewGrid {
-                                id: languageGrid
-                                model: languageChanger.supportedLocales
-                                delegate: PreviewButton {
-                                    id: languageCard
-                                    required property string modelData
-                                    text: languageChanger.languageName(modelData)
-                                    selected: languageChanger.currentLocale === modelData
-                                    onClicked: languageChanger.loadLanguage(modelData)
-                                    preview: Image {
-                                        source: "resources/flags/" + languageChanger.flagAssetCodeForLocale(languageCard.modelData) + ".svg"
-                                        fillMode: Image.PreserveAspectFit
-                                        sourceSize: Qt.size(96, 96)
-                                        mipmap: true
-                                    }
-                                }
-                            }
+                            LanguagePicker {}
                         }
                         SettingsPanel {
                             visible: settingsPageRoot.section === "appearance"
                             heading: qsTr("Theme")
                             PreviewGrid {
+                                minimumCardWidth: 78
                                 model: [
                                     { key: "dark", label: "Dark", palette: telegraphTheme },
                                     { key: "violet", label: "Violet", palette: violetTheme },
@@ -9534,6 +9605,13 @@ Window {
                                     { key: "garnet", label: "Garnet", palette: garnetTheme }
                                 ]
                                 delegate: ThemePreviewButton {}
+                            }
+                            BoolSetting {
+                                accentColor: theme.accent
+                                settingName: "accentIncomingMessages"
+                                settingText: qsTr("Accent color for incoming messages")
+                                defaultValue: false
+                                onToggled: checked => mainWindow.accentIncomingMessages = checked
                             }
                         }
                         SettingsPanel {
@@ -9643,13 +9721,6 @@ Window {
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: active ? 204 : 0
                                 sourceComponent: GlassPreview {}
-                            }
-                            BoolSetting {
-                                accentColor: theme.accent
-                                settingName: "accentIncomingMessages"
-                                settingText: qsTr("Accent color for incoming messages")
-                                defaultValue: false
-                                onToggled: checked => mainWindow.accentIncomingMessages = checked
                             }
                         }
                         SettingsPanel {
@@ -10658,16 +10729,10 @@ Window {
                     secondary: true
                     onClicked: stack.push(regPage)
                 },
-                LanguagesBox {
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredHeight: 44
-                    Layout.preferredWidth: 154
-                    transparentBool: true
-                    backgroundColor: theme.background
-                    accentColor: theme.accent
-                    menuTextColor: theme.text
-                    surfaceColor: mainWindow.chatPanelSurface
-                    borderColor: mainWindow.chatPanelBorderColor
+                LanguagePicker {
+                    singleRow: true
+                    fadeWidth: 128
+                    surfaceColor: theme.background
                 }
             ]
         }
