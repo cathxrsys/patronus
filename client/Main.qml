@@ -9202,7 +9202,8 @@ Window {
                         Layout.fillWidth: true
                         spacing: 10
                         ColorImage {
-                            Layout.preferredWidth: Platform.isMobile ? 22 : 24
+                            visible: !Platform.isMobile
+                            Layout.preferredWidth: 24
                             Layout.preferredHeight: Layout.preferredWidth
                             source: settingsPageRoot.currentSection?.icon || ""
                             accentColor: theme.accent
