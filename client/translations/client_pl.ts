@@ -532,6 +532,10 @@
         <translation>Kolor akcentu dla wiadomości przychodzących</translation>
     </message>
     <message>
+        <source>Glass message context menu</source>
+        <translation>Efekt szkła w menu kontekstowym wiadomości</translation>
+    </message>
+    <message>
         <source>Glass message bubbles</source>
         <translation>Szklane dymki wiadomości</translation>
     </message>

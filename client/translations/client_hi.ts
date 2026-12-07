@@ -1474,6 +1474,10 @@ You can compare it with the fingerprint shown on their device.</source>
     </message>
     <message>
         <location line="+8" />
+        <source>Glass message context menu</source>
+        <translation>संदेश के संदर्भ मेन्यू में काँच का प्रभाव</translation>
+    </message>
+    <message>
         <source>Glass message bubbles</source>
         <translation>काँच जैसे संदेश बबल</translation>
     </message>

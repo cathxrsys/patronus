@@ -532,6 +532,10 @@
         <translation>Кіріс хабарлар үшін екпін түсі</translation>
     </message>
     <message>
+        <source>Glass message context menu</source>
+        <translation>Хабардың контекстік мәзіріндегі әйнек әсері</translation>
+    </message>
+    <message>
         <source>Glass message bubbles</source>
         <translation>Хабарлардың шыны фоны</translation>
     </message>

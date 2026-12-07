@@ -532,6 +532,10 @@
         <translation>Акцэнтны колер уваходных паведамленняў</translation>
     </message>
     <message>
+        <source>Glass message context menu</source>
+        <translation>Шкляное кантэкстнае меню паведамлення</translation>
+    </message>
+    <message>
         <source>Glass message bubbles</source>
         <translation>Шкляны фон паведамленняў</translation>
     </message>

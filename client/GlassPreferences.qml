@@ -7,6 +7,7 @@ QtObject {
     property int headerFadePosition: 64
     property bool messageBubbles: true
     readonly property bool glassBubbles: active && messageBubbles
+    property bool messageMenu: true
     property int blur: 5
     property int refraction: 14
     property int tint: 88
@@ -19,6 +20,7 @@ QtObject {
         active = Settings.getBoolSetting("liquidGlassEnabled", true)
         fadeHeader = Settings.getBoolSetting("liquidGlassFadeHeader", true)
         messageBubbles = Settings.getBoolSetting("liquidGlassMessageBubbles", true)
+        messageMenu = Settings.getBoolSetting("liquidGlassMessageMenu", true)
         const saved = Settings.getTextSetting("liquidGlass", "")
         let values = {}
         try {

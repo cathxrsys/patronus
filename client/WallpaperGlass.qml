@@ -10,7 +10,7 @@ ShaderEffect {
     readonly property real highlightStrength: preferences.highlightBrightness / 100
     readonly property real tint: preferences.tint / 100
     readonly property real sampleMargin: Math.ceil(refraction + preferences.blur * 3 + 2)
-    readonly property point sampleOrigin: parent.mapToItem(backdropItem, x, y)
+    property point sampleOrigin: parent.mapToItem(backdropItem, x, y)
     // Keep fine text in the captured patch even at the largest blur setting.
     readonly property real samplingScale: Math.min(2, Screen.devicePixelRatio)
     readonly property size patchPixels: Qt.size(Math.max(1, Math.ceil((width + 2 * sampleMargin) * samplingScale)),

@@ -5446,8 +5446,23 @@ Window {
                                 id: messageWallpaper
                                 anchors.fill: parent
                             }
+                            // Catch outside left presses below the popup. Right clicks pass
+                            // through to the message delegate so it can retarget the open menu.
+                            MouseArea {
+                                parent: messagesContainer.Overlay.overlay
+                                anchors.fill: parent
+                                z: -1
+                                visible: sharedMessageMenu.visible
+                                acceptedButtons: Qt.LeftButton
+                                onPressed: sharedMessageMenu.close()
+                            }
                             Menu {
                                 id: sharedMessageMenu
+                                popupType: Popup.Item
+                                modal: false
+                                dim: false
+                                closePolicy: Popup.CloseOnEscape
+                                readonly property bool glassEnabled: glassPreferences.active && glassPreferences.messageMenu
                                 y: parent.height
                                 topInset: 0
                                 bottomInset: 0
@@ -5462,13 +5477,22 @@ Window {
                                 property bool messageDownloadable: false
                                 background: Rectangle {
                                     implicitWidth: 150
-                                    color: mainWindow.chatPanelSurface
+                                    color: sharedMessageMenu.glassEnabled ? "transparent" : mainWindow.chatPanelSurface
                                     border.color: mainWindow.chatPanelBorderColor
-                                    border.width: 1
+                                    border.width: sharedMessageMenu.glassEnabled ? 0 : 1
                                     radius: 14
 
+                                    WallpaperGlass {
+                                        anchors.fill: parent
+                                        visible: sharedMessageMenu.visible && sharedMessageMenu.glassEnabled
+                                        preferences: glassPreferences
+                                        backdropItem: messagesContainer
+                                        sampleOrigin: Qt.point(sharedMessageMenu.x + parent.x, sharedMessageMenu.y + parent.y)
+                                        cornerRadius: parent.radius
+                                        backdrop: theme.background
+                                    }
                                     PanelBorder {
-                                        edgeColor: mainWindow.chatPanelBorderColor
+                                        edgeColor: sharedMessageMenu.glassEnabled ? mainWindow.messageBubbleRim : mainWindow.chatPanelBorderColor
                                     }
                                 }
                                 MyMenuItem {
@@ -7225,15 +7249,27 @@ Window {
 
                             Rectangle {
                                 id: replyStrip
-                                width: parent.width
+                                x: inputBarBg.x - composeExtras.x
+                                width: inputBarBg.width
                                 visible: replyDraft.active
                                 height: visible ? 48 : 0
                                 radius: composeExtras.floating ? 18 : 0
-                                color: composeExtras.floating ? mainWindow.chatPanelSurface : theme.background
+                                color: glassPreferences.active ? "transparent"
+                                     : composeExtras.floating ? mainWindow.chatPanelSurface : theme.background
 
+                                WallpaperGlass {
+                                    anchors.fill: parent
+                                    visible: replyStrip.visible && glassPreferences.active
+                                    preferences: glassPreferences
+                                    backdropItem: messagesContainer
+                                    sampleOrigin: Qt.point(composeExtras.x + replyStrip.x - messagesContainer.x,
+                                                           composeExtras.y + replyStrip.y - messagesContainer.y)
+                                    cornerRadius: replyStrip.radius
+                                    backdrop: theme.background
+                                }
                                 PanelBorder {
                                     visible: composeExtras.floating
-                                    edgeColor: mainWindow.chatPanelBorderColor
+                                    edgeColor: glassPreferences.active ? mainWindow.glassBorderColor : mainWindow.chatPanelBorderColor
                                 }
 
                                 ColorImage {
@@ -9715,6 +9751,14 @@ Window {
                                     settingText: qsTr("Glass message bubbles")
                                     defaultValue: true
                                     onToggled: checked => glassPreferences.messageBubbles = checked
+                                }
+                                BoolSetting {
+                                    visible: glassPreferences.active
+                                    accentColor: theme.accent
+                                    settingName: "liquidGlassMessageMenu"
+                                    settingText: qsTr("Glass message context menu")
+                                    defaultValue: true
+                                    onToggled: checked => glassPreferences.messageMenu = checked
                                 }
                             }
                             GridLayout {

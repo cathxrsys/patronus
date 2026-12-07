@@ -532,6 +532,10 @@
         <translation>为收到的消息使用强调色</translation>
     </message>
     <message>
+        <source>Glass message context menu</source>
+        <translation>消息上下文菜单玻璃效果</translation>
+    </message>
+    <message>
         <source>Glass message bubbles</source>
         <translation>玻璃消息气泡</translation>
     </message>

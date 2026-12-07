@@ -1474,6 +1474,10 @@ Compare-a com a que aparece no dispositivo dele.</translation>
     </message>
     <message>
         <location line="+8" />
+        <source>Glass message context menu</source>
+        <translation>Efeito de vidro no menu de contexto da mensagem</translation>
+    </message>
+    <message>
         <source>Glass message bubbles</source>
         <translation>Balões de mensagem de vidro</translation>
     </message>
