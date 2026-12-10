@@ -29,10 +29,6 @@
 
 namespace {
 
-constexpr auto kDefaultManifestAssetName = "manifest.json";
-constexpr auto kGitHubApiBase = "https://api.github.com/repos/";
-constexpr auto kLatestReleaseSuffix = "/releases/latest";
-
 QString trimTrailingSlash(QString value) {
   while (value.endsWith('/')) {
     value.chop(1);
@@ -203,17 +199,9 @@ void UpdateManager::startCheck(bool automatic) {
     return;
   }
 
-  const QUrl releaseUrl(QString::fromLatin1(kGitHubApiBase) + m_repository +
-                        QString::fromLatin1(kLatestReleaseSuffix));
-  QNetworkRequest request(releaseUrl);
-  request.setHeader(QNetworkRequest::UserAgentHeader,
-                    QStringLiteral("patronus/%1 updater").arg(currentVersion()));
-  request.setRawHeader("Accept", "application/vnd.github+json");
-
-  m_releaseReply = m_networkManager->get(request);
-  applySslPolicy(m_releaseReply);
-  connect(m_releaseReply, &QNetworkReply::finished, this,
-          [this, reply = m_releaseReply]() { handleReleaseReply(reply); });
+  beginManifestRequest(
+      QStringLiteral("https://github.com/%1/releases/latest/download/manifest.json")
+          .arg(m_repository));
 }
 
 void UpdateManager::downloadUpdate() {
@@ -287,18 +275,12 @@ void UpdateManager::setStatusText(const QString& text) {
 }
 
 void UpdateManager::resetCheckState() {
-  if (m_releaseReply != nullptr) {
-    m_releaseReply->disconnect(this);
-    m_releaseReply->abort();
-    m_releaseReply->deleteLater();
-  }
   if (m_manifestReply != nullptr) {
     m_manifestReply->disconnect(this);
     m_manifestReply->abort();
     m_manifestReply->deleteLater();
   }
 
-  m_releaseReply = nullptr;
   m_manifestReply = nullptr;
   m_checking = false;
   m_updateAvailable = false;
@@ -366,57 +348,6 @@ void UpdateManager::beginManifestRequest(const QString& manifestUrl) {
           [this, reply = m_manifestReply]() { handleManifestReply(reply); });
 
   setStatusText(tr("Checking for updates..."));
-}
-
-void UpdateManager::handleReleaseReply(QNetworkReply* reply) {
-  if (reply == nullptr) {
-    failWithMessage(tr("Release request failed"));
-    return;
-  }
-
-  const QByteArray body = reply->readAll();
-  const auto error = reply->error();
-  const QString errorText = reply->errorString();
-  reply->deleteLater();
-  m_releaseReply = nullptr;
-
-  if (error != QNetworkReply::NoError) {
-    failWithMessage(
-        tr("Failed to query GitHub release API: %1").arg(errorText));
-    return;
-  }
-
-  const QJsonDocument jsonDocument = QJsonDocument::fromJson(body);
-  if (!jsonDocument.isObject()) {
-    failWithMessage(tr("GitHub release response is not valid JSON"));
-    return;
-  }
-
-  const QJsonArray assets =
-      jsonDocument.object().value(QStringLiteral("assets")).toArray();
-  QString manifestUrl;
-  for (const QJsonValue& assetValue : assets) {
-    const QJsonObject assetObject = assetValue.toObject();
-    const QString assetName =
-        assetObject.value(QStringLiteral("name")).toString();
-    if (assetName.compare(QString::fromLatin1(kDefaultManifestAssetName),
-                          Qt::CaseInsensitive) == 0) {
-      manifestUrl =
-          assetObject.value(QStringLiteral("browser_download_url")).toString();
-      if (manifestUrl.isEmpty()) {
-        manifestUrl = assetObject.value(QStringLiteral("url")).toString();
-      }
-      break;
-    }
-  }
-
-  if (manifestUrl.isEmpty()) {
-    failWithMessage(
-        tr("manifest.json was not found in the latest release assets"));
-    return;
-  }
-
-  beginManifestRequest(manifestUrl);
 }
 
 void UpdateManager::handleManifestReply(QNetworkReply* reply) {

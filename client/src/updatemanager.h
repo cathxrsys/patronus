@@ -95,7 +95,6 @@ class UpdateManager : public QObject {
   void resetDownloadState();
   void applySslPolicy(QNetworkReply* reply) const;
   void beginManifestRequest(const QString& manifestUrl);
-  void handleReleaseReply(QNetworkReply* reply);
   void handleManifestReply(QNetworkReply* reply);
   void startDownloadInternal();
   void handleDownloadFinished();
@@ -119,7 +118,6 @@ class UpdateManager : public QObject {
   SettingsManager* m_settingsManager = nullptr;
   AndroidSystemUi* m_androidSystemUi = nullptr;
   QNetworkAccessManager* m_networkManager = nullptr;
-  QPointer<QNetworkReply> m_releaseReply;
   QPointer<QNetworkReply> m_manifestReply;
   QPointer<QNetworkReply> m_downloadReply;
   QSaveFile* m_downloadFile = nullptr;

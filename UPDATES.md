@@ -41,14 +41,14 @@ https://downloads.example.com/patronus/manifest.json
 Behavior:
 
 1. If the value starts with `http://` or `https://`, the client treats it as a direct manifest URL.
-2. Otherwise, the client treats it as a GitHub repository slug and queries the GitHub API for the latest release.
+2. Otherwise, the client treats it as a GitHub repository slug and builds the download URL for the latest release manifest.
 
 ## GitHub Release Flow
 
 When `updatesRepository` is set to `owner/repo`, the client requests:
 
 ```text
-https://api.github.com/repos/owner/repo/releases/latest
+https://github.com/owner/repo/releases/latest/download/manifest.json
 ```
 
 The latest release must contain an asset named exactly:
@@ -57,7 +57,7 @@ The latest release must contain an asset named exactly:
 manifest.json
 ```
 
-The updater searches the asset list of the latest release, finds `manifest.json`, downloads it, and then chooses the correct artifact for the current platform.
+The updater follows redirects, reads the manifest, and selects the artifact for the current platform.
 
 Important consequences:
 
@@ -341,14 +341,14 @@ https://downloads.example.com/patronus/manifest.json
 Поведение:
 
 1. Если значение начинается с `http://` или `https://`, клиент считает, что это прямой URL на manifest.
-2. Иначе клиент считает, что это slug GitHub-репозитория, и запрашивает latest release через GitHub API.
+2. Для записи `owner/repo` клиент формирует ссылку на манифест последнего релиза.
 
 ## Сценарий GitHub Release
 
 Когда `updatesRepository` задан как `owner/repo`, клиент запрашивает:
 
 ```text
-https://api.github.com/repos/owner/repo/releases/latest
+https://github.com/owner/repo/releases/latest/download/manifest.json
 ```
 
 В latest release обязательно должен лежать asset с точным именем:
@@ -357,7 +357,7 @@ https://api.github.com/repos/owner/repo/releases/latest
 manifest.json
 ```
 
-Updater проходит по списку assets у latest release, находит `manifest.json`, скачивает его и затем выбирает подходящий артефакт для текущей платформы.
+Клиент следует перенаправлениям GitHub, читает манифест и выбирает файл для текущей платформы.
 
 Что из этого следует:
 
