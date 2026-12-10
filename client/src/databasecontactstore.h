@@ -33,8 +33,6 @@ class DatabaseContactStore {
                         const QString& contactPubKey) const;
   void deleteContactByPubKey(const QString& serverId,
                              const QString& contactPubKey) const;
-  void updateLastOnline(const QString& serverId, const QString& contactPubKey,
-                        const QString& lastOnline) const;
   void updateContactTimerValue(const QString& serverId,
                                const QString& contactPubKey,
                                int timerValue) const;

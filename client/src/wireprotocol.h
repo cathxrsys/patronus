@@ -30,8 +30,11 @@ inline constexpr int kFromKeyOffset = kTypeSize;  // 1
 // Offset of the body that follows [type][requestId].
 inline constexpr int kBodyAfterRequestId = kTypeSize + kRequestIdSize;  // 5
 // Offset of the contact key in an ONLINE_STATUS frame:
-// [type][requestId][onlineFlag][key...].
+// [type][requestId][onlineFlag][key][lastSeenUnix][serverNowUnix], timestamps in seconds (big endian).
 inline constexpr int kOnlineKeyOffset = kBodyAfterRequestId + kOnlineFlagSize;  // 6
+inline constexpr int kLastSeenOffset = kOnlineKeyOffset + kPubKeySize;
+inline constexpr int kServerNowOffset = kLastSeenOffset + 8;
+inline constexpr int kOnlineStatusSize = kServerNowOffset + 8;
 // Offset of the byte that follows [type][fromKey] in a full frame (message id /
 // db id / format byte / payload, depending on the frame).
 inline constexpr int kPayloadAfterFromKey = kTypeSize + kPubKeySize;  // 33

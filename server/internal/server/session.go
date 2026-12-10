@@ -185,7 +185,13 @@ func (s *Session) Run(ctx context.Context) {
 		return
 	}
 
+	s.mu.Lock()
+	if s.closed || ctx.Err() != nil {
+		s.mu.Unlock()
+		return
+	}
 	s.server.sessions.Add(s.identityHex, s)
+	s.mu.Unlock()
 	s.logger.Info("sending auth success",
 		slog.String("identity", s.identityHex),
 		slog.Int("token_length", len(s.accessToken)),
@@ -398,7 +404,7 @@ func (s *Session) syncOfflineMessages(ctx context.Context) error {
 func (s *Session) handleRequest(ctx context.Context, requestType protocol.RequestType, requestID uint32, body []byte) {
 	switch requestType {
 	case protocol.RequestOnlineStatus:
-		s.handleOnlineStatus(requestID, body)
+		s.handleOnlineStatus(ctx, requestID, body)
 	case protocol.RequestSendMessage:
 		s.handleSendMessage(ctx, requestID, body)
 	case protocol.RequestCountPrekeys:
@@ -567,11 +573,23 @@ func (s *Session) handleRevokeIdentity(ctx context.Context, body []byte) {
 	s.logger.Warn("identity key revoked", slog.String("identity", s.identityHex))
 }
 
-func (s *Session) handleOnlineStatus(requestID uint32, body []byte) {
+func (s *Session) handleOnlineStatus(ctx context.Context, requestID uint32, body []byte) {
+	if len(body) != protocol.PubKeySize {
+		return
+	}
 	targetIdentity := protocol.HexIdentity(body)
 	isOnline := s.server.sessions.Find(targetIdentity) != nil
 
-	if err := s.send(protocol.OnlineStatus(requestID, isOnline, body), false); err != nil {
+	var lastSeen int64
+	if !isOnline {
+		var err error
+		lastSeen, err = s.server.repo.LastSeen(ctx, targetIdentity)
+		if err != nil {
+			s.logger.Error("failed to read presence history", slog.Any("error", err))
+			return
+		}
+	}
+	if err := s.send(protocol.OnlineStatus(requestID, isOnline, body, lastSeen, time.Now().Unix()), false); err != nil {
 		s.logger.Warn("failed to send online status", slog.Any("error", err))
 	}
 }
@@ -1176,9 +1194,8 @@ func (s *Session) nextOutbound() (outboundItem, bool) {
 
 func (s *Session) shutdown(cause error) {
 	s.closeOnce.Do(func() {
-		s.server.sessions.Remove(s.identityHex, s)
-
 		s.mu.Lock()
+		disconnected := s.server.sessions.Remove(s.identityHex, s)
 		s.accessToken = ""
 		s.closed = true
 		pending := append(append([]outboundItem(nil), s.highQueue...), s.lowQueue...)
@@ -1194,6 +1211,13 @@ func (s *Session) shutdown(cause error) {
 		}
 
 		_ = s.conn.Close()
+		if !disconnected.IsZero() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			if err := s.server.repo.RecordDisconnect(ctx, s.identityHex, disconnected); err != nil {
+				s.logger.Error("failed to record disconnect", slog.Any("error", err))
+			}
+			cancel()
+		}
 		close(s.done)
 
 		if s.identityHex != "" {

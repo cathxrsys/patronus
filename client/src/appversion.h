@@ -1,11 +1,11 @@
 #pragma once
 
 #ifndef PATRONUS_VERSION
-#define PATRONUS_VERSION "1.1.0"
+#define PATRONUS_VERSION "1.1.1"
 #endif
 
 #ifndef PATRONUS_PROTOCOL_VERSION
-#define PATRONUS_PROTOCOL_VERSION "3"
+#define PATRONUS_PROTOCOL_VERSION "4"
 #endif
 
 namespace appversion {

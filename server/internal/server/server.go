@@ -20,16 +20,17 @@ import (
 )
 
 type Server struct {
-	cfg         config.Config
-	repo        *storage.Repository
-	logger      *slog.Logger
-	sessions    *Registry
-	files       *filesvc.Service
-	notifier    *push.Service
-	mws         []Middleware
-	baseCtx     context.Context
-	upgrader    websocket.Upgrader
-	gateEnabled bool
+	cfg              config.Config
+	repo             *storage.Repository
+	logger           *slog.Logger
+	sessions         *Registry
+	sessionLifetimes sync.RWMutex // Wait for WebSocket disconnect writes before closing the repository.
+	files            *filesvc.Service
+	notifier         *push.Service
+	mws              []Middleware
+	baseCtx          context.Context
+	upgrader         websocket.Upgrader
+	gateEnabled      bool
 
 	prekeyRatePerMin int
 	prekeyLimiterMu  sync.Mutex
@@ -53,12 +54,12 @@ func New(cfg config.Config, repo *storage.Repository, logger *slog.Logger) (*Ser
 	logger.Info("fcm notifier state", slog.Bool("enabled", notifier != nil))
 
 	return &Server{
-		cfg:         cfg,
-		repo:        repo,
-		logger:      logger,
-		sessions:    NewRegistry(),
-		files:       filesvc.New(cfg, repo, logger),
-		notifier:    notifier,
+		cfg:                      cfg,
+		repo:                     repo,
+		logger:                   logger,
+		sessions:                 NewRegistry(),
+		files:                    filesvc.New(cfg, repo, logger),
+		notifier:                 notifier,
 		gateEnabled:              cfg.MembershipGateEnabled(),
 		prekeyRatePerMin:         cfg.PrekeyRatePerMinute,
 		prekeyLimiters:           make(map[string]*rateLimiter),
@@ -111,7 +112,10 @@ func (s *Server) Run(ctx context.Context) error {
 	case <-ctx.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		return httpServer.Shutdown(shutdownCtx)
+		err := httpServer.Shutdown(shutdownCtx)
+		s.sessionLifetimes.Lock()
+		s.sessionLifetimes.Unlock()
+		return err
 	case err := <-errCh:
 		if err == http.ErrServerClosed {
 			return nil

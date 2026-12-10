@@ -30,7 +30,7 @@ bool DatabaseSchemaService::ensureSchema(QSqlDatabase* database,
       QStringLiteral("CREATE TABLE IF NOT EXISTS contacts (serverAddress TEXT "
                      "NOT NULL, pubKey TEXT NOT NULL, firstName TEXT, lastName "
                      "TEXT, aboutMe TEXT, avatar BLOB, doubleratchet TEXT, "
-                     "lastOnline TEXT DEFAULT CURRENT_TIMESTAMP, timerValue "
+                     "lastOnline TEXT, timerValue "
                      "INTEGER DEFAULT 0, nameStyle TEXT DEFAULT '', revoked "
                      "INTEGER NOT NULL DEFAULT 0, isPending INTEGER NOT NULL "
                      "DEFAULT 0, memberEnrolled INTEGER NOT NULL DEFAULT 0, "

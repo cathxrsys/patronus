@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	ProtocolVersion  = "3"
+	ProtocolVersion  = "4"
 	MaxWSMessageSize = 10 * 1024 * 1024
 	ChallengeSize    = 64
 	MaxPrekeysPerID  = 100
@@ -234,14 +234,17 @@ func EnrollAck(requestID uint32) []byte {
 	return msg
 }
 
-func OnlineStatus(requestID uint32, isOnline bool, originalPayload []byte) []byte {
-	msg := make([]byte, 1+RequestIDSize+1+len(originalPayload))
+func OnlineStatus(requestID uint32, isOnline bool, identity []byte, lastSeen, serverNow int64) []byte {
+	const keyEnd = 1 + RequestIDSize + 1 + PubKeySize
+	msg := make([]byte, keyEnd+16)
 	msg[0] = byte(ResponseOnlineStatus)
 	PutUint32(msg[1:], requestID)
 	if isOnline {
 		msg[5] = 1
 	}
-	copy(msg[6:], originalPayload)
+	copy(msg[6:keyEnd], identity)
+	PutUint64(msg[keyEnd:], uint64(lastSeen))
+	PutUint64(msg[keyEnd+8:], uint64(serverNow))
 	return msg
 }
 

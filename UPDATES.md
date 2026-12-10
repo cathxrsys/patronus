@@ -91,7 +91,7 @@ This field is optional.
 If it is present and does not match the client's compiled protocol version, the client marks a protocol mismatch. At the time of writing, the current protocol version in this repository is:
 
 ```text
-1
+4
 ```
 
 ### Optional release notes
@@ -391,7 +391,7 @@ Updater также понимает поля:
 Если оно присутствует и не совпадает со скомпилированной в клиент версии протокола, клиент помечает protocol mismatch. На момент написания текущая версия протокола в этом репозитории такая:
 
 ```text
-1
+4
 ```
 
 ### Опциональные release notes

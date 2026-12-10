@@ -6,6 +6,7 @@
 #include <QDebug>
 #include <QMetaObject>
 #include <QtConcurrent>
+#include <QtEndian>
 
 #include "accountmanager.h"
 #include "connectionmanager.h"
@@ -207,18 +208,16 @@ void ConnectionProtocolHandler::handlePrekeyFrame(
 
 void ConnectionProtocolHandler::handleOnlineStatusFrame(
     const QString& serverId, const QByteArray& data) const {
-  if (frameTooShort(data, wire::kOnlineKeyOffset, "[ONLINE_STATUS]",
-                    serverId)) {
-    return;
-  }
+  if (data.size() != wire::kOnlineStatusSize) return;
   const uint32_t requestId = parseRequestId(data);
-  const bool isOnline =
-      static_cast<bool>(static_cast<uint8_t>(data[wire::kBodyAfterRequestId]));
-  const QString contactPubKey = parseHexKey(data, wire::kOnlineKeyOffset,
-                                            data.size() - wire::kOnlineKeyOffset);
+  const bool isOnline = data[wire::kBodyAfterRequestId] != 0;
+  const QString contactPubKey = parseHexKey(data, wire::kOnlineKeyOffset, wire::kPubKeySize);
+  const auto lastSeen = qFromBigEndian<qint64>(data.constData() + wire::kLastSeenOffset);
+  const auto serverNow = qFromBigEndian<qint64>(data.constData() + wire::kServerNowOffset);
+  if (lastSeen < 0 || serverNow <= 0) return;
 
   if (m_contactsModel != nullptr) {
-    m_contactsModel->setContactOnline(serverId, contactPubKey, isOnline);
+    m_contactsModel->setContactOnline(serverId, contactPubKey, isOnline, lastSeen, serverNow);
   }
 
   if (m_callbacks.invokeCallback) {

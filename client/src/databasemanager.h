@@ -334,12 +334,6 @@ class DatabaseWorker : public QObject {
     updateMessageSendedStatus(serverId, contactPubKey, mid.toULongLong());
   }
 
-  void onLastOnlineChanged(const QString& serverId,
-                           const QString& contactPubKey,
-                           const QString& lastOnline) {
-    m_contactStore.updateLastOnline(serverId, contactPubKey, lastOnline);
-  }
-
   void onE2eTextMessageReceived(const QString& serverId,
                                 const QString& fromPubKey,
                                 const QString& messageText, quint64 messageId,

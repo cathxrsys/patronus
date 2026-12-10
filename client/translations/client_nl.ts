@@ -158,8 +158,8 @@
         <location line="+413"/>
         <location line="+9"/>
         <location line="+6"/>
-        <source>never</source>
-        <translation>nooit</translation>
+        <source>offline</source>
+        <translation>offline</translation>
     </message>
     <message>
         <location line="-10"/>

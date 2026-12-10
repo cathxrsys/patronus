@@ -314,8 +314,6 @@ DatabaseManager::DatabaseManager(QObject* parent,
           m_worker, &DatabaseWorker::onMessageStatusDelivered);
   connect(&MainSignals::instance(), &MainSignals::messageStatusSended, m_worker,
           &DatabaseWorker::onMessageStatusSended);
-  connect(&MainSignals::instance(), &MainSignals::lastOnlineChanged, m_worker,
-          &DatabaseWorker::onLastOnlineChanged);
   connect(&MainSignals::instance(), &MainSignals::timerTicked, m_worker,
           &DatabaseWorker::onTimerTicked);
   connect(&MainSignals::instance(), &MainSignals::e2eTextMessageReceived,

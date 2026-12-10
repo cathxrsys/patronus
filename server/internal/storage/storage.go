@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -88,6 +89,7 @@ func (r *Repository) InitSchema(ctx context.Context) error {
 	}
 
 	queries := []string{
+		`CREATE TABLE IF NOT EXISTS presence_history (identity_hex TEXT PRIMARY KEY, last_seen BIGINT NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS messages (
 			id SERIAL PRIMARY KEY,
 			request_id TEXT NOT NULL,
@@ -177,6 +179,21 @@ func (r *Repository) InitSchema(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+func (r *Repository) RecordDisconnect(ctx context.Context, identity string, at time.Time) error {
+	_, err := r.pool.Exec(ctx, `INSERT INTO presence_history (identity_hex, last_seen) VALUES ($1, $2)
+		ON CONFLICT (identity_hex) DO UPDATE SET last_seen = GREATEST(presence_history.last_seen, EXCLUDED.last_seen)`, identity, at.Unix())
+	return err
+}
+
+func (r *Repository) LastSeen(ctx context.Context, identity string) (int64, error) {
+	var stamp int64
+	err := r.pool.QueryRow(ctx, `SELECT last_seen FROM presence_history WHERE identity_hex = $1`, identity).Scan(&stamp)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	return stamp, err
 }
 
 func (r *Repository) StoreMessage(ctx context.Context, requestID uint32, fromAddr, toAddr string, payload []byte) (int64, error) {

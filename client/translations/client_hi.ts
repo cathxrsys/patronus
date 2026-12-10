@@ -158,8 +158,8 @@
         <location line="+413" />
         <location line="+9" />
         <location line="+6" />
-        <source>never</source>
-        <translation>कभी नहीं</translation>
+        <source>offline</source>
+        <translation>ऑफ़लाइन</translation>
     </message>
     <message>
         <location line="-10" />

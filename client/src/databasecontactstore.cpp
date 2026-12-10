@@ -66,7 +66,6 @@ QList<Contact> DatabaseContactStore::loadContactsBase() const {
     contact.timerValue = query.value("timerValue").toInt();
     contact.avatar =
         contact.firstName.isEmpty() ? QString() : contact.firstName[0];
-    contact.lastOnline = query.value("lastOnline").toString();
     contact.avatarBlob = query.value("avatar").toByteArray();
     contact.revoked = query.value("revoked").toBool();
 
@@ -270,26 +269,6 @@ void DatabaseContactStore::deleteContactByPubKey(
   query.bindValue(":pubKey", contactPubKey);
   if (!query.exec()) {
     qCritical() << "ContactStore deleteContactByPubKey failed:"
-                << query.lastError().text() << "\nQuery:" << query.lastQuery();
-  }
-}
-
-void DatabaseContactStore::updateLastOnline(const QString& serverId,
-                                            const QString& contactPubKey,
-                                            const QString& lastOnline) const {
-  if (!ensureOpen()) {
-    return;
-  }
-
-  QSqlQuery query(*m_database);
-  query.prepare(
-      "UPDATE contacts SET lastOnline = :lastOnline WHERE serverAddress = "
-      ":serverAddress AND pubKey = :pubKey");
-  query.bindValue(":lastOnline", lastOnline);
-  query.bindValue(":serverAddress", serverId);
-  query.bindValue(":pubKey", contactPubKey);
-  if (!query.exec()) {
-    qCritical() << "ContactStore updateLastOnline failed:"
                 << query.lastError().text() << "\nQuery:" << query.lastQuery();
   }
 }

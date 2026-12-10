@@ -1,6 +1,8 @@
 // contactsmodel.cpp
 #include "contactsmodel.h"
 
+#include <QTimeZone>
+
 #include "databasemanager.h"
 
 ContactsModel::ContactsModel(QObject* parent, DatabaseManager* dbManager)
@@ -505,7 +507,8 @@ Q_INVOKABLE QString ContactsModel::getTimerValueS(int timerValue) const {
 }
 
 Q_INVOKABLE void ContactsModel::setContactOnline(
-    const QString& serverId, const QString& pubkeyFingerprint, bool isOnline) {
+    const QString& serverId, const QString& pubkeyFingerprint, bool isOnline,
+    qint64 lastSeen, qint64 serverNow) {
   const int contactIndex = findContactIndex(serverId, pubkeyFingerprint);
   if (contactIndex < 0) {
     return;
@@ -514,11 +517,11 @@ Q_INVOKABLE void ContactsModel::setContactOnline(
   Contact& contact = m_contacts[contactIndex];
   contact.isOnline = isOnline;
 
-  if (isOnline) {
-    contact.lastOnline = QDateTime::currentDateTime().toString(Qt::ISODate);
-    emit MainSignals::instance().emitLastOnlineChanged(
-        contact.server, contact.pubkeyFingerprint, contact.lastOnline);
-  }
+  contact.lastOnline = lastSeen > 0
+      ? QDateTime::fromSecsSinceEpoch(lastSeen, QTimeZone::UTC).toString(Qt::ISODate)
+      : QString();
+  contact.lastSeenAge = qMax<qint64>(0, serverNow - lastSeen);
+  contact.presenceReceived.start();
 
   const QModelIndex idx = index(contactIndex);
 
@@ -665,7 +668,7 @@ Q_INVOKABLE bool ContactsModel::hasContact(const QString& serverId,
 }
 
 Q_INVOKABLE QString ContactsModel::getLastOnlineDescription(int index) const {
-  if (index < 0 || index >= m_contacts.count()) return tr("never");
+  if (index < 0 || index >= m_contacts.count()) return tr("offline");
 
   const Contact& contact = m_contacts[index];
 
@@ -673,28 +676,21 @@ Q_INVOKABLE QString ContactsModel::getLastOnlineDescription(int index) const {
     return tr("online");
   }
 
-  if (contact.lastOnline == "") {
-    return tr("never");
+  if (contact.lastOnline.isEmpty() || !contact.presenceReceived.isValid()) {
+    return tr("offline");
   }
 
-  QDateTime lastOnlineDT =
-      QDateTime::fromString(contact.lastOnline, Qt::ISODate);
-  if (!lastOnlineDT.isValid()) {
-    return tr("never");
-  }
-
-  qint64 secondsDiff = lastOnlineDT.secsTo(QDateTime::currentDateTime());
-
+  const qint64 secondsDiff = contact.lastSeenAge + contact.presenceReceived.elapsed() / 1000;
   if (secondsDiff < 60) {
     return tr("just now");
   } else if (secondsDiff < 3600) {
-    int minutes = secondsDiff / 60;
+    const auto minutes = secondsDiff / 60;
     return tr("was %1 minute(s) ago").arg(minutes);
   } else if (secondsDiff < 86400) {
-    int hours = secondsDiff / 3600;
+    const auto hours = secondsDiff / 3600;
     return tr("was %1 hour(s) ago").arg(hours);
   } else {
-    int days = secondsDiff / 86400;
+    const auto days = secondsDiff / 86400;
     return tr("was %1 day(s) ago").arg(days);
   }
 }

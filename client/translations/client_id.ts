@@ -158,8 +158,8 @@
         <location line="+413" />
         <location line="+9" />
         <location line="+6" />
-        <source>never</source>
-        <translation>belum pernah</translation>
+        <source>offline</source>
+        <translation>luring</translation>
     </message>
     <message>
         <location line="-10" />

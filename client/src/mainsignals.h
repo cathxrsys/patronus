@@ -47,14 +47,6 @@ class MainSignals : public QObject {
     emit messageStatusSended(message_id, serverId, contactPubKey);
   }
 
-  Q_INVOKABLE void emitLastOnlineChanged(const QString& serverId,
-                                         const QString& contactPubKey,
-                                         const QString& lastOnline) {
-    // qDebug() << "Emitting lastOnlineChanged signal:" << contactPubKey <<
-    // lastOnline;
-    emit lastOnlineChanged(serverId, contactPubKey, lastOnline);
-  }
-
   Q_INVOKABLE void emitTimerTicked() {
     // qDebug() << "Timer ticked signal emitted.";
     emit timerTicked();
@@ -309,8 +301,6 @@ class MainSignals : public QObject {
                               const QString& contactPubKey);
   void messageStatusSended(const QString& message_id, const QString& serverId,
                            const QString& contactPubKey);
-  void lastOnlineChanged(const QString& serverId, const QString& contactPubKey,
-                         const QString& lastOnline);
   void timerTicked();
   void onlineRequest(const QString& serverAddress,
                      const QString& contactPubKey);

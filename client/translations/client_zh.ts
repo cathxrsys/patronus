@@ -158,8 +158,8 @@
         <location line="+413"/>
         <location line="+9"/>
         <location line="+6"/>
-        <source>never</source>
-        <translation>从未</translation>
+        <source>offline</source>
+        <translation>离线</translation>
     </message>
     <message>
         <location line="-10"/>

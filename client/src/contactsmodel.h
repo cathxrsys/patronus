@@ -4,6 +4,7 @@
 
 #include <QAbstractListModel>
 #include <QObject>
+#include <QElapsedTimer>
 #include <optional>
 
 #include "mainsignals.h"
@@ -27,7 +28,9 @@ struct Contact {
   bool readed = false;
   QString pubkeyFingerprint = "";
   QString sessionFingerprint = "0000-0000-0000-0000-0000";
-  QString lastOnline = "never";
+  QString lastOnline;
+  qint64 lastSeenAge = 0;
+  QElapsedTimer presenceReceived;
   QString aboutMe = "";
   QString nameStyle = "";
   int timerValue = 0;
@@ -119,7 +122,7 @@ class ContactsModel : public QAbstractListModel {
                                     int unreadCount);
   Q_INVOKABLE void setContactOnline(const QString& serverId,
                                     const QString& pubkeyFingerprint,
-                                    bool isOnline);
+                                    bool isOnline, qint64 lastSeen, qint64 serverNow);
 
   Q_INVOKABLE void incrementUnreadedCount(const QString& serverId,
                                           const QString& contactPubKey);

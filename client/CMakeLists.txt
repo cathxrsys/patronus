@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(client VERSION 1.1.0 LANGUAGES C CXX)
+project(client VERSION 1.1.1 LANGUAGES C CXX)
 
 if(WIN32)
     set(PATRONUS_WINDOWS_LIB_CONFIG "Release" CACHE STRING "Windows configuration used for internal prebuilt libraries")
@@ -390,7 +390,7 @@ endif()
 
 target_compile_definitions(patronus PRIVATE
     PATRONUS_VERSION="${PROJECT_VERSION}"
-    PATRONUS_PROTOCOL_VERSION="3"
+    PATRONUS_PROTOCOL_VERSION="4"
 )
 
 # Windows-specific definitions
@@ -624,7 +624,7 @@ endif()
 
 set_target_properties(patronus PROPERTIES
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
-    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
+    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
     MACOSX_BUNDLE TRUE
     WIN32_EXECUTABLE TRUE
 )
@@ -643,8 +643,8 @@ if(ANDROID)
         # Must be non-null: Vivo's camera framework passes the package versionName
         # to ICameraService.setVersionName() when opening the camera, and a null
         # version makes openCamera throw NPE (see android/build.gradle + QrScanner).
-        QT_ANDROID_VERSION_NAME "1.1.0"
-        QT_ANDROID_VERSION_CODE 2
+        QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
+        QT_ANDROID_VERSION_CODE 3
     )
 endif()
 
