@@ -2556,10 +2556,10 @@ Window {
     Component { // updatesPage - page with update information and controls
         id: updatesPage
         EntryPage {
+            id: updatesView
             objectName: "updatesPage"
+            fitFormToViewport: Platform.isDesktop
             heading: qsTr("Updates")
-            detail: qsTr("Current version: %1").arg(UpdateManager.currentVersion)
-                    + "\n" + qsTr("Current protocol version: %1").arg(UpdateManager.currentProtocolVersion)
             Component.onCompleted: {
                 if (!UpdateManager.downloadReady && !UpdateManager.downloadInProgress)
                     UpdateManager.refresh()
@@ -2567,6 +2567,7 @@ Window {
 
             component UpdateText: Text {
                 Layout.fillWidth: true
+                Layout.minimumHeight: implicitHeight
                 color: theme.halfAccent
                 font.pixelSize: 15
                 font.family: geologicaFont.name
@@ -2574,42 +2575,64 @@ Window {
                 textFormat: Text.PlainText
             }
 
-            component UpdateHeading: UpdateText {
-                Layout.topMargin: 8
-                color: theme.accent
-                font.pixelSize: 18
-                font.weight: Font.DemiBold
+            component VersionBadge: Rectangle {
+                id: badge
+                required property string label
+                property bool highlighted: false
+                width: Math.min(parent.width, badgeText.implicitWidth + 20)
+                height: badgeText.height + 10
+                radius: 8
+                color: Qt.alpha(theme.accent, highlighted ? 0.085 : 0.035)
+                PanelBorder { edgeColor: mainWindow.messageBubbleRim }
+
+                Text {
+                    id: badgeText
+                    anchors.centerIn: parent
+                    width: parent.width - 20
+                    text: badge.label
+                    font.family: geologicaFont.name
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                    color: badge.highlighted ? theme.accent : theme.halfAccent
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                }
             }
 
             fields: [
-                EntryButton {
-                    text: UpdateManager.checking ? qsTr("Checking...") : qsTr("Check for updates")
-                    enabled: !UpdateManager.checking
-                    onClicked: UpdateManager.refresh()
+                Flow {
+                    Layout.fillWidth: true
+                    Layout.minimumHeight: implicitHeight
+                    Layout.preferredHeight: implicitHeight
+                    spacing: 6
+                    VersionBadge { label: qsTr("Current version: %1").arg(UpdateManager.currentVersion) }
+                    VersionBadge { label: qsTr("Current protocol version: %1").arg(UpdateManager.currentProtocolVersion) }
+                    VersionBadge {
+                        visible: UpdateManager.updateAvailable
+                        highlighted: true
+                        label: qsTr("Latest version: %1").arg(UpdateManager.latestVersion)
+                    }
+                    VersionBadge {
+                        visible: UpdateManager.protocolMismatch
+                        highlighted: true
+                        label: qsTr("Latest protocol version: %1").arg(UpdateManager.latestProtocolVersion)
+                    }
                 },
-                UpdateHeading { text: qsTr("Status") },
                 UpdateText {
                     text: UpdateManager.statusText
-                    color: UpdateManager.updateAvailable ? theme.yellowAccent : theme.halfAccent
-                },
-                UpdateText {
-                    text: UpdateManager.repositoryConfigured
-                          ? qsTr("Repository: %1").arg(UpdateManager.repository)
-                          : qsTr("Set the GitHub repository in Settings to enable update checks. Use owner/repository format.")
-                },
-                UpdateText {
-                    visible: UpdateManager.latestVersion.length > 0
-                    text: qsTr("Latest version: %1").arg(UpdateManager.latestVersion)
                     color: theme.accent
                     font.weight: Font.Medium
                 },
                 UpdateText {
-                    visible: UpdateManager.latestProtocolVersion.length > 0
-                    text: qsTr("Latest protocol version: %1").arg(UpdateManager.latestProtocolVersion)
+                    font.pixelSize: 13
+                    text: UpdateManager.repositoryConfigured
+                          ? qsTr("Repository: %1").arg(UpdateManager.repository)
+                          : qsTr("Set the GitHub repository in Settings to enable update checks. Use owner/repository format.")
                 },
                 Rectangle {
                     visible: UpdateManager.protocolMismatch
                     Layout.fillWidth: true
+                    Layout.minimumHeight: implicitHeight
                     implicitHeight: protocolWarningText.implicitHeight + 24
                     radius: 8
                     color: Qt.alpha(theme.yellowAccent, 0.06)
@@ -2621,19 +2644,52 @@ Window {
                         color: theme.yellowAccent
                     }
                 },
-                UpdateHeading {
+                Rectangle {
+                    id: notesBubble
                     visible: UpdateManager.releaseNotes.length > 0
-                    text: qsTr("Release Notes")
-                },
-                UpdateText {
-                    visible: UpdateManager.releaseNotes.length > 0
-                    text: UpdateManager.releaseNotes
-                },
-                UpdateHeading {
-                    visible: UpdateManager.updateAvailable || UpdateManager.downloadInProgress || UpdateManager.downloadReady
-                    text: qsTr("Download")
+                    Layout.fillWidth: true
+                    readonly property real paddingHeight: notesHeader.height + 36
+                    readonly property real bodyLimit: updatesView.fitFormToViewport ? 112
+                        : 0.8 * Math.max(88, Math.min(mainWindow.height * 0.28, 220))
+                    implicitHeight: paddingHeight + Math.min(notesBody.implicitHeight, bodyLimit)
+                    Layout.fillHeight: updatesView.fitFormToViewport
+                    Layout.minimumHeight: paddingHeight + Math.min(notesBody.implicitHeight, 36)
+                    radius: 14
+                    color: Qt.alpha(theme.accent, 0.035)
+                    PanelBorder { edgeColor: mainWindow.messageBubbleRim }
+
+                    UpdateText {
+                        id: notesHeader
+                        x: 14
+                        y: 12
+                        width: parent.width - 28
+                        text: qsTr("Release Notes")
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                        color: theme.accent
+                    }
+                    ScrollView {
+                        id: notesView
+                        anchors.top: notesHeader.bottom
+                        anchors.topMargin: 8
+                        x: 14
+                        width: parent.width - 28
+                        height: Math.max(0, notesBubble.height - notesBubble.paddingHeight)
+                        contentWidth: availableWidth
+                        contentHeight: notesBody.implicitHeight
+                        clip: true
+                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                        UpdateText {
+                            id: notesBody
+                            width: notesView.availableWidth - 10
+                            text: UpdateManager.releaseNotes
+                            lineHeight: 1.15
+                            color: theme.accent
+                        }
+                    }
                 },
                 ProgressBar {
+                    Layout.minimumHeight: implicitHeight
                     Material.accent: theme.accent
                     visible: UpdateManager.downloadInProgress || UpdateManager.downloadReady
                     Layout.fillWidth: true
@@ -2652,16 +2708,34 @@ Window {
                                   ? mainWindow.formatFileSize(UpdateManager.downloadBytesTotal)
                                   : qsTr("unknown"))
                 },
-                EntryButton {
-                    visible: UpdateManager.updateAvailable && !UpdateManager.downloadReady
-                    enabled: !UpdateManager.downloadInProgress && UpdateManager.repositoryConfigured
-                    text: UpdateManager.downloadInProgress ? qsTr("Downloading update") : qsTr("Download update")
-                    onClicked: UpdateManager.downloadUpdate()
-                },
-                EntryButton {
-                    visible: UpdateManager.downloadReady
-                    text: qsTr("Install update")
-                    onClicked: UpdateManager.installUpdate()
+                GridLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumHeight: implicitHeight
+                    columns: updatesView.fitFormToViewport && (downloadButton.visible || installButton.visible) ? 2 : 1
+                    rowSpacing: 14
+                    columnSpacing: 8
+                    EntryButton {
+                        Layout.minimumHeight: implicitHeight
+                        id: downloadButton
+                        visible: UpdateManager.updateAvailable && !UpdateManager.downloadReady
+                        enabled: !UpdateManager.downloadInProgress && UpdateManager.repositoryConfigured
+                        text: UpdateManager.downloadInProgress ? qsTr("Downloading update") : qsTr("Download update")
+                        onClicked: UpdateManager.downloadUpdate()
+                    }
+                    EntryButton {
+                        Layout.minimumHeight: implicitHeight
+                        id: installButton
+                        visible: UpdateManager.downloadReady
+                        text: qsTr("Install update")
+                        onClicked: UpdateManager.installUpdate()
+                    }
+                    EntryButton {
+                        Layout.minimumHeight: implicitHeight
+                        secondary: UpdateManager.updateAvailable || UpdateManager.downloadReady
+                        text: UpdateManager.checking ? qsTr("Checking...") : qsTr("Check for updates")
+                        enabled: !UpdateManager.checking && !UpdateManager.downloadInProgress
+                        onClicked: UpdateManager.refresh()
+                    }
                 }
             ]
         }
@@ -3499,6 +3573,7 @@ Window {
         property Component illustration
         readonly property real compactBrandHeight: illustration ? illustrationLoader.implicitHeight : 68
         property bool centeredIntro: false
+        property bool fitFormToViewport: false
         property bool usePageGutter: false
         readonly property bool wide: width >= 820 && !centeredIntro
         background: Rectangle { color: theme.background }
@@ -3537,19 +3612,20 @@ Window {
             anchors.fill: parent
             clip: true
             contentWidth: width
-            contentHeight: Math.max(height, sheet.height + 40)
+            contentHeight: Math.max(height, sheet.height + (entry.fitFormToViewport ? 0 : 40))
             boundsBehavior: Flickable.StopAtBounds
             flickableDirection: Flickable.VerticalFlick
             ScrollBar.vertical: ScrollBar {}
             Item {
                 id: sheet
                 width: entry.usePageGutter ? viewport.width : Math.min(viewport.width - 32, entry.wide ? 900 : 484)
-                height: entry.wide ? Math.max(344, form.implicitHeight + 72, illustrationLoader.implicitHeight + 32)
+                height: entry.fitFormToViewport ? form.height + 24 : entry.wide ? Math.max(344, form.implicitHeight + 72, illustrationLoader.implicitHeight + 32)
                                    : entry.compactBrandHeight + form.implicitHeight + 52
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: (viewport.contentHeight - height) / 2
                 Item {
                     id: brand
+                    visible: !entry.fitFormToViewport || entry.wide
                     x: 8
                     y: 8
                     width: entry.wide ? sheet.width * 0.39 : sheet.width - 16
@@ -3574,11 +3650,15 @@ Window {
                     id: form
                     x: entry.wide ? brand.x + brand.width + 36 : entry.usePageGutter ? mainWindow.onboardingGutter(entry.width) : 20
                     width: sheet.width - x - (entry.wide ? 36 : x)
-                    y: entry.wide ? (sheet.height - height) / 2 : brand.y + brand.height + 20
-                    spacing: 14
+                    height: entry.fitFormToViewport
+                        ? Math.min(implicitHeight, Math.max(Layout.minimumHeight, viewport.height - 24))
+                        : implicitHeight
+                    y: entry.fitFormToViewport || entry.wide ? (sheet.height - height) / 2 : brand.y + brand.height + 20
+                    spacing: entry.fitFormToViewport ? 8 : 14
                     Text {
                         Layout.fillWidth: true
                         horizontalAlignment: entry.centeredIntro ? Text.AlignHCenter : Text.AlignLeft
+                        Layout.minimumHeight: implicitHeight
                         text: entry.heading
                         font.family: geologicaFont.name
                         font.pixelSize: entry.wide ? 34 : 27
