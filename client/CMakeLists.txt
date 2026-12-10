@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(client VERSION 1.0.0 LANGUAGES C CXX)
+project(client VERSION 1.1.0 LANGUAGES C CXX)
 
 if(WIN32)
     set(PATRONUS_WINDOWS_LIB_CONFIG "Release" CACHE STRING "Windows configuration used for internal prebuilt libraries")
@@ -643,8 +643,8 @@ if(ANDROID)
         # Must be non-null: Vivo's camera framework passes the package versionName
         # to ICameraService.setVersionName() when opening the camera, and a null
         # version makes openCamera throw NPE (see android/build.gradle + QrScanner).
-        QT_ANDROID_VERSION_NAME "1.0.0"
-        QT_ANDROID_VERSION_CODE 1
+        QT_ANDROID_VERSION_NAME "1.1.0"
+        QT_ANDROID_VERSION_CODE 2
     )
 endif()
 
