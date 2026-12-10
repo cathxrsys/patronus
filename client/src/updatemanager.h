@@ -9,7 +9,7 @@
 class AndroidSystemUi;
 class QNetworkAccessManager;
 class QNetworkReply;
-class QFile;
+class QSaveFile;
 class SettingsManager;
 
 class UpdateManager : public QObject {
@@ -68,12 +68,14 @@ class UpdateManager : public QObject {
   qint64 downloadBytesTotal() const;
 
   Q_INVOKABLE void refresh();
+  Q_INVOKABLE void checkAutomatically();
   Q_INVOKABLE void downloadUpdate();
   Q_INVOKABLE void cancelDownload();
   Q_INVOKABLE bool installUpdate();
 
  signals:
   void stateChanged();
+  void previewOpened();
   void repositoryConfiguredChanged();
   void repositoryChanged();
   void errorOccurred(const QString& message);
@@ -86,6 +88,7 @@ class UpdateManager : public QObject {
     bool isValid() const { return !url.isEmpty(); }
   };
 
+  void startCheck(bool automatic);
   void updateRepositoryFromSettings();
   void setStatusText(const QString& text);
   void resetCheckState();
@@ -119,7 +122,7 @@ class UpdateManager : public QObject {
   QPointer<QNetworkReply> m_releaseReply;
   QPointer<QNetworkReply> m_manifestReply;
   QPointer<QNetworkReply> m_downloadReply;
-  QFile* m_downloadFile = nullptr;
+  QSaveFile* m_downloadFile = nullptr;
 
   QString m_repository;
   QString m_statusText;
@@ -129,8 +132,8 @@ class UpdateManager : public QObject {
   QString m_manifestUrl;
   QString m_downloadedFilePath;
   QString m_downloadedFileName;
-  QString m_pendingDownloadPath;
   ArtifactInfo m_artifact;
+  bool m_automaticCheck = false;
   bool m_checking = false;
   bool m_updateAvailable = false;
   bool m_protocolMismatch = false;

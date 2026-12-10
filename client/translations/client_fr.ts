@@ -496,6 +496,30 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Automatically check for updates</source>
+        <translation>Rechercher automatiquement les mises à jour</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Mettre à jour</translation>
+    </message>
+    <message>
+        <source>Downloading...</source>
+        <translation>Téléchargement...</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Installer</translation>
+    </message>
+    <message>
+        <source>Test update</source>
+        <translation>Mise à jour de test</translation>
+    </message>
+    <message>
+        <source>The test file opened successfully.</source>
+        <translation>Le fichier de test a bien été ouvert.</translation>
+    </message>
+    <message>
         <source>Language</source>
         <translation>Langue</translation>
     </message>
@@ -2109,6 +2133,10 @@ Nous ne pouvons pas garantir la confidentialité de la correspondance si l'appar
 </context>
 <context>
     <name>UpdateManager</name>
+    <message>
+        <source>Invalid update preview file</source>
+        <translation>Fichier de mise à jour de test non valide</translation>
+    </message>
     <message>
         <location filename="../src/updatemanager.cpp" line="+84"/>
         <source>Update check has not started yet</source>

@@ -496,6 +496,30 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Automatically check for updates</source>
+        <translation>Аўтаматычна правяраць абнаўленні</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Абнавіць</translation>
+    </message>
+    <message>
+        <source>Downloading...</source>
+        <translation>Спампоўванне...</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Усталяваць</translation>
+    </message>
+    <message>
+        <source>Test update</source>
+        <translation>Тэставае абнаўленне</translation>
+    </message>
+    <message>
+        <source>The test file opened successfully.</source>
+        <translation>Тэставы файл паспяхова адкрыты.</translation>
+    </message>
+    <message>
         <source>Language</source>
         <translation>Мова</translation>
     </message>
@@ -2109,6 +2133,10 @@ We cannot guarantee the confidentiality of correspondence if the device on which
 </context>
 <context>
     <name>UpdateManager</name>
+    <message>
+        <source>Invalid update preview file</source>
+        <translation>Некарэктны файл тэставага абнаўлення</translation>
+    </message>
     <message>
         <location filename="../src/updatemanager.cpp" line="+84"/>
         <source>Update check has not started yet</source>

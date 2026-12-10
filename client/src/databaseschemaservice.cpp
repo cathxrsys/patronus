@@ -64,6 +64,12 @@ bool DatabaseSchemaService::ensureSchema(QSqlDatabase* database,
                      "('nameStyle', '')"),
       QStringLiteral("INSERT OR IGNORE INTO textsettings (name, value) VALUES "
                      "('serverAddress', 'localhost:443')"),
+      QStringLiteral("INSERT OR IGNORE INTO textsettings (name, value) VALUES "
+                     "('updatesRepository', 'cathxrsys/patronus')"),
+      QStringLiteral("UPDATE textsettings SET value = 'cathxrsys/patronus' "
+                     "WHERE name = 'updatesRepository' AND trim(value) = ''"),
+      QStringLiteral("INSERT OR IGNORE INTO boolsettings (name, value) VALUES "
+                     "('autoCheckUpdates', 1)"),
       QStringLiteral("INSERT OR IGNORE INTO boolsettings (name, value) VALUES "
                      "('startWithSystem', 0)"),
       QStringLiteral("INSERT OR IGNORE INTO boolsettings (name, value) VALUES "

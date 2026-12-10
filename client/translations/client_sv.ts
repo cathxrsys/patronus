@@ -496,6 +496,30 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Automatically check for updates</source>
+        <translation>Sök automatiskt efter uppdateringar</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Uppdatera</translation>
+    </message>
+    <message>
+        <source>Downloading...</source>
+        <translation>Laddar ner...</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Installera</translation>
+    </message>
+    <message>
+        <source>Test update</source>
+        <translation>Testuppdatering</translation>
+    </message>
+    <message>
+        <source>The test file opened successfully.</source>
+        <translation>Testfilen har öppnats.</translation>
+    </message>
+    <message>
         <source>Language</source>
         <translation>Språk</translation>
     </message>
@@ -2109,6 +2133,10 @@ Vi kan inte garantera konfidentialitet för korrespondens om enheten där klient
 </context>
 <context>
     <name>UpdateManager</name>
+    <message>
+        <source>Invalid update preview file</source>
+        <translation>Ogiltig fil för testuppdatering</translation>
+    </message>
     <message>
         <location filename="../src/updatemanager.cpp" line="+84"/>
         <source>Update check has not started yet</source>

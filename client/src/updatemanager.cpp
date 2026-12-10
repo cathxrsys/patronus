@@ -12,6 +12,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QProcess>
+#include <QSaveFile>
 #include <QSslError>
 #include <QStandardPaths>
 #include <QSysInfo>
@@ -88,7 +89,15 @@ UpdateManager::UpdateManager(SettingsManager* settingsManager,
     connect(m_settingsManager, &SettingsManager::settingChanged, this,
             [this](const QString& settingName, const QString&) {
               if (settingName == QStringLiteral("updatesRepository")) {
+                const QString previous = m_repository;
                 updateRepositoryFromSettings();
+                if (previous != m_repository) {
+                  resetCheckState();
+                  resetDownloadState();
+                  m_downloadedFilePath.clear();
+                  emit stateChanged();
+                  checkAutomatically();
+                }
               }
             });
   }
@@ -160,7 +169,21 @@ qint64 UpdateManager::downloadBytesTotal() const {
   return m_downloadBytesTotal;
 }
 
-void UpdateManager::refresh() {
+void UpdateManager::checkAutomatically() {
+  if (m_settingsManager && m_settingsManager->getBoolSetting(
+          QStringLiteral("autoCheckUpdates"), true) && !downloadReady()) {
+    startCheck(true);
+  }
+}
+
+void UpdateManager::refresh() { startCheck(false); }
+
+void UpdateManager::startCheck(bool automatic) {
+  if (m_checking || m_downloadInProgress) {
+    return;
+  }
+  m_automaticCheck = automatic;
+  m_downloadedFilePath.clear();
   updateRepositoryFromSettings();
   resetCheckState();
 
@@ -213,6 +236,18 @@ bool UpdateManager::installUpdate() {
     return false;
   }
 
+  // The UI test release uses text fixtures on both platforms.
+  if (m_downloadedFileName.endsWith(QStringLiteral("-preview.txt"))) {
+    QFile preview(m_downloadedFilePath);
+    if (!preview.open(QIODevice::ReadOnly) ||
+        preview.readLine(64) != QByteArrayLiteral("PATRONUS-UPDATE-PREVIEW-1\n")) {
+      failWithMessage(tr("Invalid update preview file"));
+      return false;
+    }
+    emit previewOpened();
+    return true;
+  }
+
 #ifdef Q_OS_ANDROID
   return installDownloadedFileAndroid();
 #elif defined(Q_OS_WIN)
@@ -229,7 +264,8 @@ void UpdateManager::updateRepositoryFromSettings() {
   if (m_settingsManager != nullptr) {
     m_repository = trimTrailingSlash(
         m_settingsManager
-            ->getTextSetting(QStringLiteral("updatesRepository"), QString())
+            ->getTextSetting(QStringLiteral("updatesRepository"),
+                             QStringLiteral("cathxrsys/patronus"))
             .trimmed());
   } else {
     m_repository.clear();
@@ -252,10 +288,12 @@ void UpdateManager::setStatusText(const QString& text) {
 
 void UpdateManager::resetCheckState() {
   if (m_releaseReply != nullptr) {
+    m_releaseReply->disconnect(this);
     m_releaseReply->abort();
     m_releaseReply->deleteLater();
   }
   if (m_manifestReply != nullptr) {
+    m_manifestReply->disconnect(this);
     m_manifestReply->abort();
     m_manifestReply->deleteLater();
   }
@@ -275,22 +313,16 @@ void UpdateManager::resetCheckState() {
 
 void UpdateManager::resetDownloadState() {
   if (m_downloadReply != nullptr) {
+    m_downloadReply->disconnect(this);
     m_downloadReply->abort();
     m_downloadReply->deleteLater();
     m_downloadReply = nullptr;
   }
 
   if (m_downloadFile != nullptr) {
-    if (m_downloadFile->isOpen()) {
-      m_downloadFile->close();
-    }
+    m_downloadFile->cancelWriting();
     m_downloadFile->deleteLater();
     m_downloadFile = nullptr;
-  }
-
-  if (!m_pendingDownloadPath.isEmpty()) {
-    QFile::remove(m_pendingDownloadPath);
-    m_pendingDownloadPath.clear();
   }
 
   m_downloadInProgress = false;
@@ -419,11 +451,10 @@ void UpdateManager::handleManifestReply(QNetworkReply* reply) {
       {QStringLiteral("protocolVersion"), QStringLiteral("protocol_version")});
   m_releaseNotes = parseNotes(manifestObject);
   m_artifact = parseArtifactInfo(manifestObject);
-  m_updateAvailable = !m_latestVersion.isEmpty() &&
+  m_updateAvailable = m_artifact.isValid() && !m_latestVersion.isEmpty() &&
                       isNewerVersion(m_latestVersion, currentVersion());
   m_protocolMismatch = !m_latestProtocolVersion.isEmpty() &&
                        m_latestProtocolVersion != currentProtocolVersion();
-  m_checking = false;
 
   if (m_latestVersion.isEmpty()) {
     failWithMessage(tr("Manifest does not contain an application version"));
@@ -436,6 +467,8 @@ void UpdateManager::handleManifestReply(QNetworkReply* reply) {
     return;
   }
 
+  m_checking = false;
+  m_automaticCheck = false;
   if (m_updateAvailable) {
     setStatusText(tr("Update %1 is available").arg(m_latestVersion));
   } else {
@@ -463,10 +496,7 @@ void UpdateManager::startDownloadInternal() {
   }
 
   const QString finalPath = QDir(directoryPath).filePath(m_downloadedFileName);
-  m_pendingDownloadPath = finalPath + QStringLiteral(".part");
-  QFile::remove(m_pendingDownloadPath);
-
-  m_downloadFile = new QFile(m_pendingDownloadPath, this);
+  m_downloadFile = new QSaveFile(finalPath, this);
   if (!m_downloadFile->open(QIODevice::WriteOnly)) {
     m_downloadFile->deleteLater();
     m_downloadFile = nullptr;
@@ -475,6 +505,8 @@ void UpdateManager::startDownloadInternal() {
   }
 
   QNetworkRequest request(QUrl(m_artifact.url));
+  // Request package bytes directly so Content-Length matches bytes written.
+  request.setRawHeader("Accept-Encoding", "identity");
   request.setHeader(QNetworkRequest::UserAgentHeader,
                     QStringLiteral("patronus/%1 updater").arg(currentVersion()));
   request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
@@ -489,14 +521,12 @@ void UpdateManager::startDownloadInternal() {
   connect(m_downloadReply, &QNetworkReply::readyRead, this, [this]() {
     if (m_downloadReply != nullptr && m_downloadFile != nullptr) {
       m_downloadFile->write(m_downloadReply->readAll());
+      m_downloadBytesReceived = m_downloadFile->pos();
+      m_downloadBytesTotal =
+          m_downloadReply->header(QNetworkRequest::ContentLengthHeader).toLongLong();
+      emit stateChanged();
     }
   });
-  connect(m_downloadReply, &QNetworkReply::downloadProgress, this,
-          [this](qint64 bytesReceived, qint64 bytesTotal) {
-            m_downloadBytesReceived = bytesReceived;
-            m_downloadBytesTotal = bytesTotal;
-            emit stateChanged();
-          });
   connect(m_downloadReply, &QNetworkReply::finished, this,
           &UpdateManager::handleDownloadFinished);
 }
@@ -509,8 +539,6 @@ void UpdateManager::handleDownloadFinished() {
 
   if (m_downloadFile != nullptr) {
     m_downloadFile->write(m_downloadReply->readAll());
-    m_downloadFile->flush();
-    m_downloadFile->close();
   }
 
   const auto error = m_downloadReply->error();
@@ -524,32 +552,29 @@ void UpdateManager::handleDownloadFinished() {
     return;
   }
 
-  const QString finalPath =
-      QDir(updatesDirectory()).filePath(m_downloadedFileName);
-  QFile::remove(finalPath);
-  if (!QFile::rename(m_pendingDownloadPath, finalPath)) {
+  if (!m_downloadFile || !m_downloadFile->commit()) {
     resetDownloadState();
     failWithMessage(tr("Failed to finalize the downloaded update file"));
     return;
   }
 
-  m_pendingDownloadPath.clear();
-  if (m_downloadFile != nullptr) {
-    m_downloadFile->deleteLater();
-    m_downloadFile = nullptr;
-  }
-
-  m_downloadedFilePath = finalPath;
+  m_downloadedFilePath = m_downloadFile->fileName();
+  m_downloadFile->deleteLater();
+  m_downloadFile = nullptr;
   m_downloadInProgress = false;
   setStatusText(tr("Update downloaded and ready to install"));
   emit stateChanged();
 }
 
 void UpdateManager::failWithMessage(const QString& message) {
+  const bool silent = m_checking && m_automaticCheck;
+  m_automaticCheck = false;
   m_checking = false;
   m_downloadInProgress = false;
   setStatusText(message);
-  emit errorOccurred(message);
+  if (!silent) {
+    emit errorOccurred(message);
+  }
   emit stateChanged();
 }
 

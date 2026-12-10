@@ -732,8 +732,16 @@ Window {
                 qsTr("A contact reported their key as hacked. Do not trust it until you re-verify in person."))
         }
     }
+    MessageDialog {
+        id: updatePreviewDialog
+        title: qsTr("Test update")
+        text: qsTr("The test file opened successfully.")
+        informativeText: UpdateManager.downloadedFileName
+        buttons: MessageDialog.Ok
+    }
     Connections {
         target: UpdateManager
+        function onPreviewOpened() { updatePreviewDialog.open() }
         function onErrorOccurred(message) {
             if (message && message.length > 0)
                 AppNotifier.showNotification(qsTr("Update error"), message)
@@ -1750,13 +1758,9 @@ Window {
         // so it stays put across Chats · Settings · Add contact · My QR instead of
         // being covered when those pages get pushed. The active tab tracks the
         // current stack page; taps route through mainWindow.openChatsTab().
-        WallpaperGlass {
-            anchors.fill: bottomNavBar
-            visible: bottomNavBar.visible && glassPreferences.active
-            preferences: glassPreferences
+        NavGlass {
+            panel: bottomNavBar
             backdropItem: stack
-            cornerRadius: bottomNavBar.radius
-            backdrop: theme.background
         }
         Rectangle {
             id: bottomNavBar
@@ -2556,7 +2560,10 @@ Window {
             heading: qsTr("Updates")
             detail: qsTr("Current version: %1").arg(UpdateManager.currentVersion)
                     + "\n" + qsTr("Current protocol version: %1").arg(UpdateManager.currentProtocolVersion)
-            Component.onCompleted: UpdateManager.refresh()
+            Component.onCompleted: {
+                if (!UpdateManager.downloadReady && !UpdateManager.downloadInProgress)
+                    UpdateManager.refresh()
+            }
 
             component UpdateText: Text {
                 Layout.fillWidth: true
@@ -2977,6 +2984,15 @@ Window {
             cursorShape: Qt.PointingHandCursor
             onClicked: Account.selectAndSaveAvatar()
         }
+    }
+
+    component NavGlass: WallpaperGlass {
+        required property Item panel
+        anchors.fill: panel
+        visible: panel.visible && glassPreferences.active
+        preferences: glassPreferences
+        cornerRadius: panel.height / 2
+        backdrop: theme.background
     }
 
     // Each bubble refracts the same wallpaper texture, including while scrolling.
@@ -3842,6 +3858,14 @@ Window {
                 mainWindow.smoothChatScrolling = Settings.getBoolSetting("smoothChatScrolling", false)
                 mainWindow.accentIncomingMessages = Settings.getBoolSetting("accentIncomingMessages", false)
                 refreshHomeServerStatus()
+                UpdateManager.checkAutomatically()
+            }
+
+            Timer {
+                interval: 6 * 60 * 60 * 1000
+                repeat: true
+                running: Qt.application.state === Qt.ApplicationActive
+                onTriggered: UpdateManager.checkAutomatically()
             }
 
             Connections {
@@ -3997,6 +4021,7 @@ Window {
                 anchors.fill: parent
                 color: theme.background
                 RowLayout {
+                    id: chatColumns
                     anchors.fill: parent
                     spacing: 0
                     ColumnLayout { // sideBar
@@ -4148,7 +4173,7 @@ Window {
                             visible: chats.count === 0
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            Layout.bottomMargin: mainPagePage.isMobileLayout ? 76 + mainWindow.safeBottomInset : 0
+                            bottomMargin: updatePill.visible ? updatePill.height + updatePill.anchors.bottomMargin + 8 : (mainPagePage.isMobileLayout ? 76 + mainWindow.safeBottomInset : 0)
                             clip: true
                             contentWidth: width
                             contentHeight: Math.max(height, emptyContent.implicitHeight + 32)
@@ -4282,7 +4307,7 @@ Window {
                             Layout.fillHeight: true
                             // Trailing space so the last chat can scroll clear of the
                             // floating bottom nav bar (mobile) instead of hiding behind it.
-                            bottomMargin: mainPagePage.isMobileLayout ? 92 : 0
+                            bottomMargin: updatePill.visible ? updatePill.height + updatePill.anchors.bottomMargin + 8 : (mainPagePage.isMobileLayout ? 92 : 0)
                             model: contactsModel
                             spacing: 6
                             currentIndex: -1
@@ -9049,6 +9074,99 @@ Window {
                         } // scrollArea
                     }
                 }
+                NavGlass {
+                    panel: updatePill
+                    backdropItem: chatColumns
+                }
+                T.Button {
+                    id: updatePill
+                    property bool installPressed: false
+                    property real ringProgress: UpdateManager.downloadReady ? 1 : UpdateManager.downloadProgress
+                    readonly property bool showingProgress: UpdateManager.downloadInProgress
+                        || (UpdateManager.downloadReady && ringProgress < 1)
+                    Behavior on ringProgress {
+                        enabled: UpdateManager.downloadInProgress || UpdateManager.downloadReady
+                        NumberAnimation { duration: 100 }
+                    }
+                    visible: sideBar.visible && UpdateManager.updateAvailable
+                    enabled: !showingProgress && !downloadClickGuard.running
+                    HoverHandler {
+                        enabled: updatePill.enabled
+                        cursorShape: Qt.PointingHandCursor
+                    }
+                    Timer {
+                        id: downloadClickGuard
+                        interval: Qt.styleHints.mouseDoubleClickInterval
+                    }
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: mainPagePage.isMobileLayout ? bottomNavBar.height + 26 : 12
+                    x: sideBar.x + (sideBar.width - width) / 2
+                    width: Math.min(sideBar.width - 24, Math.max(148, implicitContentWidth + 40))
+                    height: 44
+                    text: showingProgress ? qsTr("Downloading...")
+                        : UpdateManager.downloadReady ? qsTr("Install update") : qsTr("Update")
+                    onPressed: installPressed = UpdateManager.downloadReady
+                    onClicked: {
+                        if (UpdateManager.downloadReady) {
+                            if (installPressed) UpdateManager.installUpdate()
+                        } else {
+                            downloadClickGuard.restart()
+                            UpdateManager.downloadUpdate()
+                        }
+                        installPressed = false
+                    }
+                    background: Rectangle {
+                        radius: height / 2
+                        color: glassPreferences.active ? "transparent" : mainWindow.messageBubbleFill
+                        PanelBorder { edgeColor: mainWindow.messageBubbleRim }
+                    }
+                    contentItem: Item {
+                        implicitWidth: updateLabel.implicitWidth
+                        Row {
+                            id: updateLabel
+                            anchors.centerIn: parent
+                            spacing: 8
+                            Shape {
+                                visible: updatePill.showingProgress
+                                preferredRendererType: Shape.CurveRenderer
+                                antialiasing: true
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 18
+                                height: 18
+                                ShapePath {
+                                    strokeColor: theme.accent
+                                    strokeWidth: 2
+                                    fillColor: "transparent"
+                                    capStyle: ShapePath.RoundCap
+                                    PathAngleArc {
+                                        centerX: 9
+                                        centerY: 9
+                                        radiusX: 7
+                                        radiusY: 7
+                                        startAngle: -90
+                                        sweepAngle: UpdateManager.downloadBytesTotal > 0 || UpdateManager.downloadReady
+                                            ? 360 * updatePill.ringProgress : 90
+                                    }
+                                }
+                                RotationAnimator on rotation {
+                                    running: UpdateManager.downloadInProgress && UpdateManager.downloadBytesTotal <= 0
+                                    from: 0
+                                    to: 360
+                                    duration: 900
+                                    loops: Animation.Infinite
+                                }
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: updatePill.text
+                                color: theme.accent
+                                font.family: geologicaFont.name
+                                font.pixelSize: 15
+                                font.weight: Font.Medium
+                            }
+                        }
+                    }
+                }
                 RoundButton { // FAB - Add contact floating action button
                     id: addContactFab
                     // Replaced by the floating bottomNavBar (which has an Add contact
@@ -9179,7 +9297,7 @@ Window {
                 || aboutMeInput.inputText !== Settings.getTextSetting("aboutMe")
                 || nameStyleField.styleCss !== Settings.getTextSetting("nameStyle")
                 || serverAddressInput.inputText !== Settings.getTextSetting("serverAddress")
-                || updatesRepositoryInput.inputText !== Settings.getTextSetting("updatesRepository")
+                || updatesRepositoryInput.inputText !== Settings.getTextSetting("updatesRepository", updatesRepositoryInput.defaultValue)
 
             // Navigation deferred until the user answers the unsaved-changes
             // dialog (set by requestLeaveConfirmation, run on Save / Don't save).
@@ -9201,7 +9319,7 @@ Window {
                 Settings.setTextSetting("aboutMe", aboutMeInput.inputText)
                 Settings.setTextSetting("nameStyle", nameStyleField.styleCss)
                 Settings.setTextSetting("serverAddress", cleanServer)
-                Settings.setTextSetting("updatesRepository", updatesRepositoryInput.inputText.trim())
+                Settings.setTextSetting("updatesRepository", updatesRepositoryInput.inputText.trim() || updatesRepositoryInput.defaultValue)
                 connections.addServer(cleanServer)
                 connections.translateAccountInfo()
                 return true
@@ -9947,6 +10065,10 @@ Window {
                                 color: theme.redAccent
                                 wrapMode: Text.Wrap
                             }
+                        }
+                        SettingsPanel {
+                            visible: settingsPageRoot.section === "general"
+                            heading: qsTr("Updates")
                             TextSetting {
                                 id: updatesRepositoryInput
                                 textWeight: Font.Normal
@@ -9957,7 +10079,17 @@ Window {
                                 backgroundColor: theme.background
                                 settingText: qsTr("Repository")
                                 settingName: "updatesRepository"
-                                placeholderText: "owner/repository"
+                                defaultValue: "cathxrsys/patronus"
+                                placeholderText: defaultValue
+                            }
+                            BoolSetting {
+                                settingName: "autoCheckUpdates"
+                                settingText: qsTr("Automatically check for updates")
+                                accentColor: theme.accent
+                                defaultValue: true
+                                onToggled: checked => {
+                                    if (checked) Qt.callLater(UpdateManager.checkAutomatically)
+                                }
                             }
                         }
                         SettingsPanel {

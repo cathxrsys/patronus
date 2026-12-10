@@ -488,6 +488,30 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Automatically check for updates</source>
+        <translation>Periksa pembaruan secara otomatis</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Perbarui</translation>
+    </message>
+    <message>
+        <source>Downloading...</source>
+        <translation>Mengunduh...</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Instal</translation>
+    </message>
+    <message>
+        <source>Test update</source>
+        <translation>Pembaruan uji coba</translation>
+    </message>
+    <message>
+        <source>The test file opened successfully.</source>
+        <translation>Berkas uji coba berhasil dibuka.</translation>
+    </message>
+    <message>
         <location filename="../Main.qml" line="+123" />
         <location line="+5641" />
         <location line="+1103" />
@@ -2164,6 +2188,10 @@ Kami tidak dapat menjamin kerahasiaan percakapan jika perangkat yang menyimpan d
 </context>
 <context>
     <name>UpdateManager</name>
+    <message>
+        <source>Invalid update preview file</source>
+        <translation>Berkas pembaruan uji coba tidak valid</translation>
+    </message>
     <message>
         <location filename="../src/updatemanager.cpp" line="+84" />
         <source>Update check has not started yet</source>

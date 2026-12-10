@@ -488,6 +488,30 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Automatically check for updates</source>
+        <translation>স্বয়ংক্রিয়ভাবে আপডেট পরীক্ষা করুন</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>আপডেট করুন</translation>
+    </message>
+    <message>
+        <source>Downloading...</source>
+        <translation>ডাউনলোড হচ্ছে...</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>ইনস্টল করুন</translation>
+    </message>
+    <message>
+        <source>Test update</source>
+        <translation>পরীক্ষামূলক আপডেট</translation>
+    </message>
+    <message>
+        <source>The test file opened successfully.</source>
+        <translation>পরীক্ষামূলক ফাইলটি খোলা হয়েছে।</translation>
+    </message>
+    <message>
         <location filename="../Main.qml" line="+123" />
         <location line="+5641" />
         <location line="+1103" />
@@ -2164,6 +2188,10 @@ We cannot guarantee the confidentiality of correspondence if the device on which
 </context>
 <context>
     <name>UpdateManager</name>
+    <message>
+        <source>Invalid update preview file</source>
+        <translation>পরীক্ষামূলক আপডেট ফাইলটি সঠিক নয়</translation>
+    </message>
     <message>
         <location filename="../src/updatemanager.cpp" line="+84" />
         <source>Update check has not started yet</source>

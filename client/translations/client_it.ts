@@ -496,6 +496,30 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Automatically check for updates</source>
+        <translation>Cerca aggiornamenti automaticamente</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Aggiorna</translation>
+    </message>
+    <message>
+        <source>Downloading...</source>
+        <translation>Download in corso...</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Installa</translation>
+    </message>
+    <message>
+        <source>Test update</source>
+        <translation>Aggiornamento di prova</translation>
+    </message>
+    <message>
+        <source>The test file opened successfully.</source>
+        <translation>Il file di prova è stato aperto correttamente.</translation>
+    </message>
+    <message>
         <source>Language</source>
         <translation>Lingua</translation>
     </message>
@@ -2109,6 +2133,10 @@ Non possiamo garantire la riservatezza della corrispondenza se il dispositivo su
 </context>
 <context>
     <name>UpdateManager</name>
+    <message>
+        <source>Invalid update preview file</source>
+        <translation>File di aggiornamento di prova non valido</translation>
+    </message>
     <message>
         <location filename="../src/updatemanager.cpp" line="+84"/>
         <source>Update check has not started yet</source>

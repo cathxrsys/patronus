@@ -496,6 +496,30 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Automatically check for updates</source>
+        <translation>Verifică automat dacă există actualizări</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Actualizează</translation>
+    </message>
+    <message>
+        <source>Downloading...</source>
+        <translation>Se descarcă...</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Instalează</translation>
+    </message>
+    <message>
+        <source>Test update</source>
+        <translation>Actualizare de test</translation>
+    </message>
+    <message>
+        <source>The test file opened successfully.</source>
+        <translation>Fișierul de test a fost deschis.</translation>
+    </message>
+    <message>
         <source>Language</source>
         <translation>Limbă</translation>
     </message>
@@ -2109,6 +2133,10 @@ Nu putem garanta confidențialitatea corespondenței dacă dispozitivul pe care 
 </context>
 <context>
     <name>UpdateManager</name>
+    <message>
+        <source>Invalid update preview file</source>
+        <translation>Fișier de actualizare de test nevalid</translation>
+    </message>
     <message>
         <location filename="../src/updatemanager.cpp" line="+84"/>
         <source>Update check has not started yet</source>
