@@ -1,7 +1,7 @@
 #pragma once
 
 #ifndef PATRONUS_VERSION
-#define PATRONUS_VERSION "1.1.1"
+#define PATRONUS_VERSION "1.1.2"
 #endif
 
 #ifndef PATRONUS_PROTOCOL_VERSION
