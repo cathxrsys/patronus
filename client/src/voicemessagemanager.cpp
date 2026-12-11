@@ -182,7 +182,6 @@ void VoiceMessageManager::seekPlayback(quint64 messageId,
     m_playbackPaused = true;
   } else {
     shouldResume = isPlaying();
-    m_player.stop();
   }
 
   m_player.seek(boundedRatio);
@@ -229,7 +228,9 @@ void VoiceMessageManager::resumePlayback() {
   }
 
   const bool wasPlaying = isPlaying();
-  m_player.play();
+  if (!m_player.play()) {
+    return;
+  }
   m_playbackPaused = false;
   m_playbackPositionMs = m_player.positionMs();
 

@@ -15,12 +15,11 @@ class VoiceClipPlayer : public QObject {
   ~VoiceClipPlayer() override;
 
   bool loadClip(const QString& localPath, QString* errorText = nullptr);
-  void play();
+  bool play();
   void pause();
   void stop();
   void seek(qreal positionRatio);
 
-  bool isPlaying() const;
   bool hasClip() const;
   int durationMs() const;
   int positionMs() const;
@@ -32,22 +31,18 @@ class VoiceClipPlayer : public QObject {
 
  private slots:
   void onPositionTimer();
-  void onAudioStateChanged(QtAudio::State state);
 
  private:
   void cleanupDecoder();
   bool ensureAudioSink();
-  void restartSinkAtCurrentPosition(bool startPlayback);
-  void resetPlaybackBuffer();
   int bytesPerMillisecond() const;
   int alignedBytePosition(int bytePosition) const;
   int currentBufferPosition() const;
-  int totalPlaybackBytes() const;
+  int clipBytes() const;
 
   OpusDecoder* m_decoder = nullptr;
   QAudioSink* m_audioSink = nullptr;
   QBuffer m_pcmBufferDevice;
-  QByteArray m_pcmData;
   QTimer m_positionTimer;
   int m_durationMs = 0;
   bool m_started = false;
