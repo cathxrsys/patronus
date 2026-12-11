@@ -556,8 +556,8 @@
         <translation>Culoare de accent pentru mesajele primite</translation>
     </message>
     <message>
-        <source>Glass message context menu</source>
-        <translation>Efect de sticlă în meniul contextual al mesajului</translation>
+        <source>Glass context menus</source>
+        <translation>Efect de sticlă în meniurile contextuale</translation>
     </message>
     <message>
         <source>Glass message bubbles</source>

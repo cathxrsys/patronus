@@ -76,6 +76,7 @@ QList<Contact> DatabaseContactStore::loadContactsBase() const {
           0, QDateTime::currentSecsSinceEpoch() - lastOnline.toSecsSinceEpoch());
       contact.presenceReceived.start();
     }
+    contact.pinRank = query.value("pinRank").toLongLong();
     contact.revoked = query.value("revoked").toBool();
 
     const std::string doubleRatchetJsonString =

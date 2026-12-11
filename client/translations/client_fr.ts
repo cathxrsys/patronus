@@ -556,8 +556,8 @@
         <translation>Couleur d’accentuation pour les messages reçus</translation>
     </message>
     <message>
-        <source>Glass message context menu</source>
-        <translation>Effet de verre du menu contextuel des messages</translation>
+        <source>Glass context menus</source>
+        <translation>Effet de verre des menus contextuels</translation>
     </message>
     <message>
         <source>Glass message bubbles</source>

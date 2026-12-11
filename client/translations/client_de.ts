@@ -556,8 +556,8 @@
         <translation>Akzentfarbe für eingehende Nachrichten</translation>
     </message>
     <message>
-        <source>Glass message context menu</source>
-        <translation>Glaseffekt für das Nachrichten-Kontextmenü</translation>
+        <source>Glass context menus</source>
+        <translation>Glaseffekt für Kontextmenüs</translation>
     </message>
     <message>
         <source>Glass message bubbles</source>

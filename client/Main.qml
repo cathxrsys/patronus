@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Window
 import QtQuick.Layouts
+import QtQuick.Controls.impl as ControlsImpl
 import QtQuick.Controls.Material
 import QtQuick.Templates as T
 import QtQuick.Effects
@@ -3060,6 +3061,32 @@ Window {
         }
     }
 
+    component GlassMenuBackground: Rectangle {
+        id: menuSurface
+        required property Menu menu
+        readonly property bool glassEnabled: glassPreferences.active && glassPreferences.messageMenu
+        implicitWidth: 150
+        radius: 14
+        color: glassEnabled ? "transparent" : mainWindow.chatPanelSurface
+        border.color: mainWindow.chatPanelBorderColor
+        border.width: glassEnabled ? 0 : 1
+
+        Loader {
+            anchors.fill: parent
+            active: menuSurface.menu.visible && menuSurface.glassEnabled
+            sourceComponent: WallpaperGlass {
+                preferences: glassPreferences
+                backdropItem: menuSurface.menu.parent
+                sampleOrigin: Qt.point(menuSurface.menu.x + menuSurface.x, menuSurface.menu.y + menuSurface.y)
+                cornerRadius: menuSurface.radius
+                backdrop: theme.background
+            }
+        }
+        PanelBorder {
+            edgeColor: menuSurface.glassEnabled ? mainWindow.messageBubbleRim : mainWindow.chatPanelBorderColor
+        }
+    }
+
     component NavGlass: WallpaperGlass {
         required property Item panel
         anchors.fill: panel
@@ -4391,23 +4418,35 @@ Window {
                             model: contactsModel
                             spacing: 6
                             currentIndex: -1
-                            // A new message bumps its contact to the top of the
-                            // list. QQuickListView does NOT move currentIndex with
-                            // a relocated row, so pin the open chat here — otherwise
-                            // currentIndex would silently point at the wrong contact
-                            // (wrong header, and messages sent to the wrong person).
+                            property Item draggedChat: null
+                            property real dragTop: 0
+                            moveDisplaced: Transition {
+                                enabled: chats.draggedChat !== null
+                                NumberAnimation { property: "y"; duration: 140; easing.type: Easing.OutCubic }
+                            }
+                            function revealCurrentChat() {
+                                forceLayout()
+                                positionViewAtBeginning()
+                                if (currentIndex >= 0)
+                                    positionViewAtIndex(currentIndex, ListView.Contain)
+                            }
                             Connections {
                                 target: contactsModel
+                                property int selectionBeforeMove: -1
+                                function onRowsAboutToBeMoved() {
+                                    selectionBeforeMove = chats.currentIndex
+                                }
                                 function onContactMoved(from, to) {
-                                    const cur = chats.currentIndex
-                                    if (cur < 0 || from === to)
-                                        return
+                                    const cur = selectionBeforeMove
+                                    let next = cur
                                     if (cur === from)
-                                        chats.currentIndex = to
+                                        next = to
                                     else if (from < to && cur > from && cur <= to)
-                                        chats.currentIndex = cur - 1
+                                        next = cur - 1
                                     else if (from > to && cur >= to && cur < from)
-                                        chats.currentIndex = cur + 1
+                                        next = cur + 1
+                                    chats.forceLayout()
+                                    chats.currentIndex = next
                                 }
                             }
                             delegate: ItemDelegate {
@@ -4416,39 +4455,53 @@ Window {
                                 leftInset: 3
                                 rightInset: 3
                                 height: 72
+                                readonly property bool dragging: chats.draggedChat === chatDelegate
+                                z: dragging ? 3 : 1
+                                transform: Translate {
+                                    y: chatDelegate.dragging ? chats.dragTop - chatDelegate.y : 0
+                                }
                                 readonly property bool selectedChat: chats.currentIndex === index
                                 hoverEnabled: !mainPagePage.isMobileLayout
                                 property bool serverConnected: server.length > 0 ? connections.isConnected(server) : false
                                 background: ChatRowBackground {
                                     selected: chatDelegate.selectedChat
+                                    color: chatDelegate.dragging ? mainWindow.chatPanelSurface
+                                          : selected ? Qt.alpha(theme.accent, 0.10) : theme.aroundZeroAccent
+                                    opacity: chatDelegate.dragging || selected ? 1 : 0.75
                                     visible: selected || chatDelegate.hovered || chatMouseArea.pressed
                                 }
+                                readonly property bool isPinned: model.pinned
                                 Menu { //  optionsMenu3 - menu for each chat in the list
                                     id: optionsMenu3
-                                    y: parent.height
+                                    popupType: Popup.Item
+                                    parent: chatColumns
                                     topInset: 0
                                     bottomInset: 0
                                     padding: 0
-                                    property bool leftAlign: false
-                                    property bool isRed: false
+                                    component ChatMenuAction: MyMenuItem {
+                                        leftAlign: true
+                                        iconLeftMargin: 8
+                                        extraLabelMargin: 8
+                                        colorAccent: "white"
+                                    }
                                     // Identify the target by stable (server, pubkey)
                                     // rather than row index: a message can bump a
                                     // contact to the top while this menu is open,
                                     // shifting indices out from under it.
                                     property string contactServer: ""
                                     property string contactPubKey: ""
-                                    background: Rectangle {
-                                        implicitWidth: 150
-                                        color: mainWindow.chatPanelSurface
-                                        border.color: mainWindow.chatPanelBorderColor
-                                        border.width: 1
-                                        radius: 14
-
-                                        PanelBorder {
-                                            edgeColor: mainWindow.chatPanelBorderColor
+                                    background: GlassMenuBackground { menu: optionsMenu3 }
+                                    ChatMenuAction {
+                                        text: model.pinned ? qsTr("Unpin chat") : qsTr("Pin chat")
+                                        iconSource: "resources/pin.svg"
+                                        onTriggered: {
+                                            const pinning = !model.pinned
+                                            contactsModel.togglePinned(optionsMenu3.contactServer, optionsMenu3.contactPubKey)
+                                            if (pinning)
+                                                Qt.callLater(chats.positionViewAtBeginning)
                                         }
                                     }
-                                    MyMenuItem { // removeContactMenuItem
+                                    ChatMenuAction { // removeContactMenuItem
                                         text: qsTr("Remove")
                                         onTriggered: {
                                             if (optionsMenu3.contactPubKey.length === 0)
@@ -4459,9 +4512,7 @@ Window {
                                                 optionsMenu3.contactPubKey
                                             )
                                         }
-                                        leftAlign: optionsMenu3.leftAlign
                                         isRed: true
-                                        colorAccent: theme.accent
                                         colorBackground: theme.background
                                         colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
                                         iconSource: "resources/remove.svg"
@@ -4470,15 +4521,70 @@ Window {
                                 MouseArea { // chatMouseArea
                                     id: chatMouseArea
                                     anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
+                                    property real grabY: 0
+                                    property real pointerY: 0
+                                    property bool reordering: false
+                                    cursorShape: chatDelegate.dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
                                     acceptedButtons: Qt.RightButton | Qt.LeftButton
-                                    onClicked: (mouse) => { // !!!
+                                    preventStealing: model.pinned && !mainPagePage.isMobileLayout
+                                    onPressed: (mouse) => {
+                                        grabY = mouse.y
+                                        reordering = false
+                                    }
+                                    function placeDraggedChat() {
+                                        const pitch = chatDelegate.height + chats.spacing
+                                        const firstY = chats.originY
+                                        const last = contactsModel.pinnedCount() - 1
+                                        if (last < 0) return
+                                        chats.dragTop = Math.max(firstY, Math.min(firstY + last * pitch,
+                                            chats.contentY + pointerY - grabY))
+                                        const to = Math.round((chats.dragTop - firstY) / pitch)
+                                        if (to !== index)
+                                            contactsModel.movePinned(server, pubkeyFingerprint, to)
+                                    }
+                                    function trackPointer(mouse) {
+                                        if (!model.pinned) return
+                                        pointerY = mapToItem(chats, mouse.x, mouse.y).y
+                                        if (!reordering) {
+                                            if (Math.abs(mouse.y - grabY) < Qt.styleHints.startDragDistance) return
+                                            reordering = true
+                                            chats.dragTop = chatDelegate.y
+                                            chats.draggedChat = chatDelegate
+                                        }
+                                        placeDraggedChat()
+                                    }
+                                    Timer {
+                                        interval: 20
+                                        repeat: true
+                                        running: chatDelegate.dragging && (chatMouseArea.pointerY < 28
+                                            || chatMouseArea.pointerY > chats.height - 28)
+                                        onTriggered: {
+                                            const bottom = Math.min(chats.contentHeight - chats.height + chats.bottomMargin,
+                                                contactsModel.pinnedCount() * (chatDelegate.height + chats.spacing) - chats.height)
+                                            const step = chatMouseArea.pointerY < 28 ? -10 : 10
+                                            const next = chats.originY + Math.max(0, Math.min(bottom, chats.contentY - chats.originY + step))
+                                            if (next !== chats.contentY) {
+                                                chats.contentY = next
+                                                chatMouseArea.placeDraggedChat()
+                                            }
+                                        }
+                                    }
+                                    onPositionChanged: (mouse) => {
+                                        if (pressedButtons & Qt.LeftButton)
+                                            trackPointer(mouse)
+                                    }
+                                    onReleased: (mouse) => {
+                                        if (mouse.button === Qt.LeftButton) trackPointer(mouse)
+                                        if (chatDelegate.dragging) chats.draggedChat = null
+                                    }
+                                    onCanceled: if (chatDelegate.dragging) chats.draggedChat = null
+                                    onClicked: (mouse) => {
+                                        if (reordering) return
                                         if (mouse.button === Qt.RightButton) {
-                                            optionsMenu3.leftAlign = true
-                                            optionsMenu3.isRed = false
                                             optionsMenu3.contactServer = server
                                             optionsMenu3.contactPubKey = pubkeyFingerprint
-                                            optionsMenu3.popup(mouse.x, mouse.y)
+                                            const point = chatMouseArea.mapToItem(chatColumns, mouse.x, mouse.y)
+                                            optionsMenu3.popup(point.x, point.y)
                                             return;
                                         } else if (mouse.button == Qt.LeftButton) {
                                             mainPagePage.openChat(index, server, pubkeyFingerprint, unread)
@@ -4662,6 +4768,16 @@ Window {
                                                 maximumLineCount: 2
                                                 opacity: chatDelegate.selectedChat ? 1 : 0.6
                                                 lineHeight: 0.9
+                                            }
+                                            ControlsImpl.IconImage {
+                                                visible: chatDelegate.isPinned
+                                                Layout.preferredWidth: 16
+                                                Layout.preferredHeight: 16
+                                                source: "resources/pin-solid.svg"
+                                                sourceSize: Qt.size(64, 64)
+                                                smooth: true
+                                                mipmap: true
+                                                color: theme.halfAccent
                                             }
                                             Rectangle { // unread messages counter
                                                 Layout.alignment: Qt.AlignRight | Qt.AlignBottom
@@ -5567,7 +5683,6 @@ Window {
                                 modal: false
                                 dim: false
                                 closePolicy: Popup.CloseOnEscape
-                                readonly property bool glassEnabled: glassPreferences.active && glassPreferences.messageMenu
                                 y: parent.height
                                 topInset: 0
                                 bottomInset: 0
@@ -5580,26 +5695,7 @@ Window {
                                 property string messagePreview: ""
                                 property bool messageReplyable: true
                                 property bool messageDownloadable: false
-                                background: Rectangle {
-                                    implicitWidth: 150
-                                    color: sharedMessageMenu.glassEnabled ? "transparent" : mainWindow.chatPanelSurface
-                                    border.color: mainWindow.chatPanelBorderColor
-                                    border.width: sharedMessageMenu.glassEnabled ? 0 : 1
-                                    radius: 14
-
-                                    WallpaperGlass {
-                                        anchors.fill: parent
-                                        visible: sharedMessageMenu.visible && sharedMessageMenu.glassEnabled
-                                        preferences: glassPreferences
-                                        backdropItem: messagesContainer
-                                        sampleOrigin: Qt.point(sharedMessageMenu.x + parent.x, sharedMessageMenu.y + parent.y)
-                                        cornerRadius: parent.radius
-                                        backdrop: theme.background
-                                    }
-                                    PanelBorder {
-                                        edgeColor: sharedMessageMenu.glassEnabled ? mainWindow.messageBubbleRim : mainWindow.chatPanelBorderColor
-                                    }
-                                }
+                                background: GlassMenuBackground { menu: sharedMessageMenu }
                                 MyMenuItem {
                                     text: qsTr("Reply")
                                     visible: sharedMessageMenu.messageReplyable
@@ -7563,6 +7659,7 @@ Window {
                                 messageModel.sendMessage(mid, contactServer, contactPubKey, oldText, messageTimestamp, rTo, rPreview, rKind, rIsOwn)
                                 messagesList.positionViewAtEnd()
                                 contactsModel.setLastMessageAt(contactServer, contactPubKey, oldText, messageTimestamp)
+                                chats.revealCurrentChat()
                                 MainSignals.emitMessageSended(mid, contactServer, contactPubKey, oldText, messageTimestamp, rTo, rPreview, rKind, rIsOwn)
                                 Qt.callLater(function() {
                                     var payload = {
@@ -9954,7 +10051,7 @@ Window {
                                     visible: glassPreferences.active
                                     accentColor: theme.accent
                                     settingName: "liquidGlassMessageMenu"
-                                    settingText: qsTr("Glass message context menu")
+                                    settingText: qsTr("Glass context menus")
                                     defaultValue: true
                                     onToggled: checked => glassPreferences.messageMenu = checked
                                 }

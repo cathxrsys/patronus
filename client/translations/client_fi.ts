@@ -556,8 +556,8 @@
         <translation>Saapuvien viestien korostusväri</translation>
     </message>
     <message>
-        <source>Glass message context menu</source>
-        <translation>Viestin pikavalikon lasitehoste</translation>
+        <source>Glass context menus</source>
+        <translation>Pikavalikoiden lasitehoste</translation>
     </message>
     <message>
         <source>Glass message bubbles</source>

@@ -556,8 +556,8 @@
         <translation>Accentkleur voor inkomende berichten</translation>
     </message>
     <message>
-        <source>Glass message context menu</source>
-        <translation>Glaseffect voor het contextmenu van berichten</translation>
+        <source>Glass context menus</source>
+        <translation>Glaseffect voor contextmenu’s</translation>
     </message>
     <message>
         <source>Glass message bubbles</source>

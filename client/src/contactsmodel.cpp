@@ -113,6 +113,8 @@ QVariant ContactsModel::data(const QModelIndex& index, int role) const {
       return contact.aboutMe;
     case NameStyleRole:
       return contact.nameStyle;
+    case PinnedRole:
+      return contact.pinRank > 0;
     case RevokedRole:
       return contact.revoked;
     default:
@@ -141,6 +143,7 @@ QHash<int, QByteArray> ContactsModel::roleNames() const {
   roles[AboutMeRole] = "aboutMe";
   roles[NameStyleRole] = "nameStyle";
   roles[RevokedRole] = "revoked";
+  roles[PinnedRole] = "pinned";
   return roles;
 }
 
@@ -570,36 +573,66 @@ void ContactsModel::setLastMessageAt(const QString& serverId,
   setLastMessage(serverId, pubkeyFingerprint, message,
                  QDateTime::fromSecsSinceEpoch(static_cast<qint64>(timestamp))
                      .toString(QStringLiteral("HH:mm")));
-  // A fresh message (incoming or outgoing) bumps the contact to the top so the
-  // list stays ordered newest-first. Delete/clear paths use the plain
-  // setLastMessage() overload above and intentionally keep their position.
-  moveContactToTop(findContactIndex(serverId, pubkeyFingerprint));
+  const int row = findContactIndex(serverId, pubkeyFingerprint);
+  if (row < 0) return;
+  m_contacts[row].lastActivity = timestamp;
+  if (!m_contacts[row].pinRank) moveContact(row, pinnedCount());
 }
 
 void ContactsModel::setLastMessageNow(const QString& serverId,
                                       const QString& pubkeyFingerprint,
                                       const QString& message) {
-  setLastMessage(
-      serverId, pubkeyFingerprint, message,
-      QDateTime::currentDateTime().toString(QStringLiteral("HH:mm")));
-  moveContactToTop(findContactIndex(serverId, pubkeyFingerprint));
+  setLastMessageAt(serverId, pubkeyFingerprint, message,
+                   QDateTime::currentSecsSinceEpoch());
 }
 
-void ContactsModel::moveContactToTop(int index) {
-  // index < 0 -> contact not found; index == 0 -> already on top.
-  if (index <= 0 || index >= m_contacts.count()) {
-    return;
-  }
+int ContactsModel::pinnedCount() const {
+  int count = 0;
+  while (count < m_contacts.size() && m_contacts[count].pinRank > 0) ++count;
+  return count;
+}
 
-  // beginMoveRows validates the move; destination row 0 is outside the moved
-  // range so this always succeeds, but guard defensively regardless.
-  if (!beginMoveRows(QModelIndex(), index, index, QModelIndex(), 0)) {
-    return;
+void ContactsModel::togglePinned(const QString& server, const QString& pubKey) {
+  const int from = findContactIndex(server, pubKey);
+  if (from < 0) return;
+  const bool pin = !m_contacts[from].pinRank;
+  const qint64 rank = pin ? m_contacts.first().pinRank + 1 : 0;
+  if (m_db && !m_db->execute("UPDATE contacts SET pinRank = ? WHERE serverAddress = ? AND pubKey = ?",
+                             {rank, server, pubKey})) return;
+  int to = 0;
+  if (!pin) {
+    to = pinnedCount() - 1;
+    while (to + 1 < m_contacts.size() &&
+           m_contacts[to + 1].lastActivity > m_contacts[from].lastActivity) ++to;
   }
-  m_contacts.move(index, 0);
+  m_contacts[from].pinRank = rank;
+  moveContact(from, to);
+  emit dataChanged(index(to), index(to), {PinnedRole});
+}
+
+void ContactsModel::movePinned(const QString& server, const QString& pubKey, int to) {
+  const int from = findContactIndex(server, pubKey);
+  if (from < 0 || to < 0 || to >= pinnedCount() ||
+      !m_contacts[from].pinRank || from == to) return;
+
+  const qint64 oldRank = m_contacts[from].pinRank;
+  const qint64 newRank = m_contacts[to].pinRank;
+  const int shift = from < to ? 1 : -1;
+  if (m_db && !m_db->execute(
+          "UPDATE contacts SET pinRank = CASE WHEN pinRank = ? THEN ? ELSE pinRank + ? END "
+          "WHERE pinRank BETWEEN ? AND ?",
+          {oldRank, newRank, shift, qMin(oldRank, newRank), qMax(oldRank, newRank)})) return;
+  for (int i = qMin(from, to); i <= qMax(from, to); ++i) m_contacts[i].pinRank += shift;
+  m_contacts[from].pinRank = newRank;
+  moveContact(from, to);
+}
+
+void ContactsModel::moveContact(int from, int to) {
+  if (from == to) return;
+  if (!beginMoveRows({}, from, from, {}, to > from ? to + 1 : to)) return;
+  m_contacts.move(from, to);
   endMoveRows();
-
-  emit contactMoved(index, 0);
+  emit contactMoved(from, to);
 }
 
 Q_INVOKABLE void ContactsModel::setUnreadedCount(

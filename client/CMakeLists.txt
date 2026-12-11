@@ -516,6 +516,8 @@ qt_add_qml_module(patronus
         resources/call_accent.svg
         resources/call_background.svg
         resources/send.svg
+        resources/pin-solid.svg
+        resources/pin.svg
         resources/remove.svg
         resources/clear.svg
         resources/secure.svg

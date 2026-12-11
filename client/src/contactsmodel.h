@@ -19,6 +19,8 @@ struct Contact {
   QString avatar = "";
   QString avatarSource = "";
   QByteArray avatarBlob;
+  qint64 pinRank = 0;
+  quint64 lastActivity = 0;
   int unread = 0;
   bool isOnline = false;
   QString email = "";
@@ -72,7 +74,8 @@ class ContactsModel : public QAbstractListModel {
     LastOnlineRole,
     AboutMeRole,
     NameStyleRole,
-    RevokedRole
+    RevokedRole,
+    PinnedRole
   };
 
   Q_ENUM(ContactRoles)
@@ -97,6 +100,9 @@ class ContactsModel : public QAbstractListModel {
   Q_INVOKABLE bool hasContact(const QString& serverId,
                               const QString& pubkey) const;
 
+  Q_INVOKABLE void togglePinned(const QString& server, const QString& pubKey);
+  Q_INVOKABLE int pinnedCount() const;
+  Q_INVOKABLE void movePinned(const QString& server, const QString& pubKey, int to);
   Q_INVOKABLE void addContact(const QVariantMap& contactData);
   void addAnonymousContact(const QString& serverId,
                            const QString& pubkeyFingerprint,
@@ -159,7 +165,7 @@ class ContactsModel : public QAbstractListModel {
   void contactUpdated(int index);
   void contactRemoved(int index);
   void lastOnlineUpdated(int index);
-  // Emitted after a contact row is relocated (currently only "bump to top").
+  // Emitted after a contact row is relocated.
   // QML uses this to keep the open-chat currentIndex pinned to its contact,
   // since QQuickListView does not adjust currentIndex on row moves.
   void contactMoved(int from, int to);
@@ -167,9 +173,7 @@ class ContactsModel : public QAbstractListModel {
  private:
   int findContactIndex(const QString& serverId,
                        const QString& pubkeyFingerprint) const;
-  // Moves the contact at the given index to the top of the list (newest-first
-  // ordering). No-op when index <= 0 (not found or already on top).
-  void moveContactToTop(int index);
+  void moveContact(int from, int to);
   QList<Contact> m_contacts;
   DatabaseManager* m_db;
 };

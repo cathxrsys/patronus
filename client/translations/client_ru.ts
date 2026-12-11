@@ -496,6 +496,14 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Pin chat</source>
+        <translation>Закрепить чат</translation>
+    </message>
+    <message>
+        <source>Unpin chat</source>
+        <translation>Открепить чат</translation>
+    </message>
+    <message>
         <source>Automatically check for updates</source>
         <translation>Автоматически проверять обновления</translation>
     </message>
@@ -556,8 +564,8 @@
         <translation>Акцентный цвет входящих сообщений</translation>
     </message>
     <message>
-        <source>Glass message context menu</source>
-        <translation>Стеклянное контекстное меню сообщения</translation>
+        <source>Glass context menus</source>
+        <translation>Стеклянные контекстные меню</translation>
     </message>
     <message>
         <source>Glass message bubbles</source>

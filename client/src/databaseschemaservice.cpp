@@ -5,6 +5,7 @@
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QSqlRecord>
 
 bool DatabaseSchemaService::ensureSchema(QSqlDatabase* database,
                                          QString* lastError) const {
@@ -129,6 +130,12 @@ bool DatabaseSchemaService::ensureSchema(QSqlDatabase* database,
       }
       return false;
     }
+  }
+
+  if (!database->record("contacts").contains("pinRank") &&
+      !query.exec("ALTER TABLE contacts ADD COLUMN pinRank INTEGER NOT NULL DEFAULT 0")) {
+    if (lastError) *lastError = query.lastError().text();
+    return false;
   }
 
   // Migration for databases created before the `revoked` column existed. SQLite

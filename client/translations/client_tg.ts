@@ -556,8 +556,8 @@
         <translation>Ранги таъкидӣ барои паёмҳои воридотӣ</translation>
     </message>
     <message>
-        <source>Glass message context menu</source>
-        <translation>Таъсири шиша дар менюи контекстии паём</translation>
+        <source>Glass context menus</source>
+        <translation>Таъсири шиша дар менюҳои контекстӣ</translation>
     </message>
     <message>
         <source>Glass message bubbles</source>

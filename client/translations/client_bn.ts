@@ -1498,8 +1498,8 @@ You can compare it with the fingerprint shown on their device.</source>
     </message>
     <message>
         <location line="+8" />
-        <source>Glass message context menu</source>
-        <translation>বার্তার প্রসঙ্গ মেনুতে কাচের প্রভাব</translation>
+        <source>Glass context menus</source>
+        <translation>প্রসঙ্গ মেনুতে কাচের প্রভাব</translation>
     </message>
     <message>
         <source>Glass message bubbles</source>

@@ -439,10 +439,6 @@ bool DatabaseManager::openDatabase(const QString& path,
 
 void DatabaseWorker::loadContacts() {
   QList<Contact> contacts = m_contactStore.loadContactsBase();
-  // Last-activity timestamp per contact, aligned index-for-index with
-  // `contacts`; used below to order the list newest-first.
-  QList<quint64> sortKeys;
-  sortKeys.reserve(contacts.size());
   for (Contact& contact : contacts) {
     const Message lastMessage = m_messageStore.loadLastMessage(
         contact.server, contact.pubkeyFingerprint);
@@ -488,28 +484,14 @@ void DatabaseWorker::loadContacts() {
       }
     }
 
-    sortKeys.append(sortKey);
+    contact.lastActivity = sortKey;
   }
 
-  // Order contacts newest-first by their last-activity timestamp so the list
-  // matches the in-session move-to-top behaviour and survives restarts.
-  // Contacts with no messages (sortKey == 0) sink to the bottom; stable_sort
-  // preserves their relative order.
-  QList<int> order;
-  order.reserve(contacts.size());
-  for (int i = 0; i < contacts.size(); ++i) {
-    order.append(i);
-  }
-  std::stable_sort(order.begin(), order.end(),
-                   [&sortKeys](int a, int b) { return sortKeys[a] > sortKeys[b]; });
-
-  QList<Contact> ordered;
-  ordered.reserve(contacts.size());
-  for (const int i : order) {
-    ordered.append(contacts[i]);
-  }
-
-  emit contactsLoaded(ordered);
+  std::stable_sort(contacts.begin(), contacts.end(), [](const Contact& a, const Contact& b) {
+    if (a.pinRank != b.pinRank) return a.pinRank > b.pinRank;
+    return a.lastActivity > b.lastActivity;
+  });
+  emit contactsLoaded(contacts);
 }
 
 void DatabaseWorker::loadMessages(const QString& serverId,

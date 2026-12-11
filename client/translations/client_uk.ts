@@ -556,8 +556,8 @@
         <translation>Акцентний колір вхідних повідомлень</translation>
     </message>
     <message>
-        <source>Glass message context menu</source>
-        <translation>Скляне контекстне меню повідомлення</translation>
+        <source>Glass context menus</source>
+        <translation>Скляні контекстні меню</translation>
     </message>
     <message>
         <source>Glass message bubbles</source>

@@ -1498,8 +1498,8 @@ Bandingkan dengan sidik jari yang ditampilkan di perangkatnya.</translation>
     </message>
     <message>
         <location line="+8" />
-        <source>Glass message context menu</source>
-        <translation>Efek kaca pada menu konteks pesan</translation>
+        <source>Glass context menus</source>
+        <translation>Efek kaca pada menu konteks</translation>
     </message>
     <message>
         <source>Glass message bubbles</source>
