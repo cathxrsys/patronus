@@ -302,6 +302,14 @@ set_source_files_properties(../icons/main.png PROPERTIES QT_RESOURCE_ALIAS main.
 qt_add_executable(patronus
     main.cpp
     src/clipboardhelper.h
+    src/emoteeditor.cpp
+    src/emoteeditor.h
+    src/inlineemoteframes.cpp
+    src/inlineemoteframes.h
+    src/emotecatalog.h
+    src/emotecatalog.cpp
+    src/emotetext.h
+    src/emotetext.cpp
     src/fonthelper.h
     src/wheelscroller.h
     src/apppaths.cpp
@@ -417,6 +425,9 @@ qt_add_shaders(patronus avatar_shaders
     FILES shaders/avatarGradient.frag shaders/wallpaperGlass.frag shaders/glassBlurHorizontal.frag
 )
 
+file(GLOB EMOTE_IMAGES RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS "resources/emotes/*.webp")
+qt_add_resources(patronus "bundled_emotes" PREFIX "/" FILES resources/emotes/catalog.json ${EMOTE_IMAGES})
+
 file(GLOB WALLPAPER_ICONS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS "resources/wallpapers/*.svg")
 
 qt_add_qml_module(patronus
@@ -488,6 +499,7 @@ qt_add_qml_module(patronus
         NameStylePresets.js
         EmojiData.js
         EmojiPicker.qml
+        PatronusScrollBar.qml
     RESOURCES
         ${WALLPAPER_ICONS}
         resources/wallpapers/CREDITS.txt

@@ -1,4 +1,6 @@
 #include "connectionmanager.h"
+#include "emotecatalog.h"
+#include <QJsonDocument>
 
 #include <corecrypto.h>
 
@@ -596,6 +598,11 @@ void ConnectionManager::retryPendingTextMessages(const QString& serverId) {
     messageJson["type"] = "text";
     messageJson["timestamp"] = static_cast<uint64_t>(resendTimestamp);
     messageJson["text"] = pendingMessage.text.toStdString();
+    const auto emotes = EmoteCatalog::instance().references(pendingMessage.text);
+    if (!emotes.isEmpty()) {
+      messageJson["custom_emotes"] = nlohmann::json::parse(
+          QJsonDocument::fromVariant(emotes).toJson(QJsonDocument::Compact).toStdString());
+    }
     messageJson["message_id"] = static_cast<uint64_t>(pendingMessage.id);
     // Carry the disappearing-message TTL so the peer stores the same value our
     // local copy already has, keeping both sides' timer sweeps in sync (matches

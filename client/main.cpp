@@ -42,6 +42,9 @@
 #include "src/databasemanager.h"
 #include "src/diagnosticsmanager.h"
 #include "src/filetransfermanager.h"
+#include "src/emotecatalog.h"
+#include "src/emoteeditor.h"
+#include "src/emotetext.h"
 #include "src/fonthelper.h"
 #include "src/imageprovider.h"
 #include "src/languagechanger.h"
@@ -281,6 +284,8 @@ int main(int argc, char* argv[]) {
 
   qmlRegisterType<DatabaseManager>("App.Database", 1, 0, "DatabaseManager");
 
+  qmlRegisterType<EmoteEditor>("App.Ui", 1, 0, "EmoteEditor");
+  qmlRegisterType<EmoteText>("App.Ui", 1, 0, "EmoteText");
   qmlRegisterType<WallpaperSurface>("App.Ui", 1, 0, "WallpaperSurface");
   qmlRegisterType<WheelScroller>("App.Ui", 1, 0, "WheelScroller");
 
@@ -417,6 +422,7 @@ int main(int argc, char* argv[]) {
                    &callManager, &CallManager::refreshAudioOutputRoute);
   ClipboardHelper clipboardHelper;
   FontHelper fontHelper;
+  engine.rootContext()->setContextProperty("Emotes", &EmoteCatalog::instance());
 
   DiagnosticsManager diagnosticsManager;
 

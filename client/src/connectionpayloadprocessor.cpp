@@ -1,4 +1,5 @@
 #include "connectionpayloadprocessor.h"
+#include "emotecatalog.h"
 
 #include <QByteArray>
 #include <QDateTime>
@@ -381,8 +382,9 @@ void ConnectionPayloadProcessor::handleDeleteMessageJson(
 void ConnectionPayloadProcessor::handleTextMessageJson(
     const QString& serverId, const QString& fromPubKey,
     const nlohmann::json& msg) {
-  const QString qText =
-      QString::fromStdString(msg.value("text", std::string()));
+  const auto plain = QString::fromStdString(msg.value("text", std::string()));
+  const auto qText = msg.contains("custom_emotes")
+      ? EmoteCatalog::instance().resolveReferences(plain, msg["custom_emotes"]) : plain;
   const quint64 messageId = parseMessageId(msg);
   const quint64 timestamp = parseMessageTimestamp(msg);
   const ReplyInfo reply = parseIncomingReply(msg);

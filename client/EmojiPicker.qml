@@ -17,6 +17,8 @@ Popup {
     id: root
 
     signal picked(string emoji)
+    property var filteredItems: null
+    readonly property bool filtered: filteredItems !== null
 
     padding: 0
     modal: false
@@ -36,7 +38,9 @@ Popup {
     // wide for the margin gets shoved off the right edge.)
     margins: 8
     width: Platform.isMobile ? Math.min(mainWindow.width - 16, 340) : 348
-    height: Platform.isMobile ? 260 : 296
+    height: filtered ? Math.min(Platform.isMobile ? 260 : 296,
+                                2 * pad + Math.ceil(currentList.length / grid.columns) * grid.cellHeight)
+                     : (Platform.isMobile ? 260 : 296)
 
     // ---- recents (stored as a single space-separated string) ----
     property var recent: []
@@ -50,6 +54,8 @@ Popup {
         recent = out
     }
     function pushRecent(e) {
+        // Suggestions can insert an emote before the panel has been opened.
+        if (!visible) loadRecent()
         var arr = recent.slice()
         // Older picker entries omitted the emoji presentation selector.
         var key = e.replace(/\uFE0F/g, "")
@@ -63,6 +69,13 @@ Popup {
         Settings.setTextSetting("recentEmoji", arr.join(" "))
     }
 
+    function pickEntry(code) {
+        // Updating the query or recents can destroy the clicked grid delegate.
+        // Finish the action in the popup's context.
+        if (!filtered) pushRecent(code)
+        picked(code)
+    }
+
     // ---- current view (one category at a time) ----
     readonly property var cats: EmojiData.categories
     property string currentKey: "recent"
@@ -71,24 +84,24 @@ Popup {
         if (key === "recent") {
             var r = []
             for (var k = 0; k < recent.length; k++)
-                r.push({ e: recent[k], n: "" })
+                r.push({ e: recent[k], source: Emotes.lookup(recent[k]).source || "" })
             return r
         }
+        if (key === "custom")
+            return Emotes.items
         for (var c = 0; c < cats.length; c++)
             if (cats[c].key === key)
                 return cats[c].emoji
         return []
     }
-    property var currentList: listFor(currentKey)
-    onCurrentKeyChanged: currentList = listFor(currentKey)
-    // Keep the grid live when picking while the recents tab is open.
-    onRecentChanged: if (currentKey === "recent")
-                         currentList = listFor(currentKey)
+    readonly property var currentList: filtered ? filteredItems : listFor(currentKey)
+    onFilteredItemsChanged: grid.positionViewAtBeginning()
 
     onAboutToShow: {
-        loadRecent()
-        currentKey = recent.length > 0 ? "recent" : "smileys"
-        currentList = listFor(currentKey)
+        if (!filtered) {
+            loadRecent()
+            currentKey = recent.length > 0 ? "recent" : "smileys"
+        }
     }
 
     background: Rectangle {
@@ -112,6 +125,7 @@ Popup {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.topMargin: root.pad
+            Layout.bottomMargin: root.filtered ? root.pad : 0
             Layout.leftMargin: root.pad
             Layout.rightMargin: root.pad
             clip: true
@@ -121,7 +135,7 @@ Popup {
             cellWidth: Math.floor(width / columns)
             cellHeight: cellWidth
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            ScrollBar.vertical: PatronusScrollBar { thumbColor: theme.accent }
 
             // Empty state (mostly: recents tab before anything was picked).
             Text {
@@ -143,51 +157,60 @@ Popup {
                 Rectangle {
                     anchors.fill: parent
                     anchors.margins: 2
-                    radius: 7
+                    radius: root.filtered ? 0 : 7
                     color: cellHover.hovered ? mainWindow.mixColors(theme.background, theme.accent, 0.14)
                                              : "transparent"
                 }
+                AnimatedImage {
+                    anchors.centerIn: parent
+                    width: parent.width - 8
+                    height: parent.height - 8
+                    fillMode: Image.PreserveAspectFit
+                    cache: false
+                    asynchronous: true
+                    source: root.visible && modelData.source ? modelData.source : ""
+                    playing: root.visible && Application.state === Qt.ApplicationActive
+                             && parent.y + parent.height > grid.contentY && parent.y < grid.contentY + grid.height
+                }
                 Text {
                     anchors.centerIn: parent
-                    text: modelData.e
+                    visible: !modelData.source
+                    text: modelData.source ? "" : modelData.e
                     font.family: Fonts.emojiFamily
                     font.pixelSize: Math.round(grid.cellWidth * 0.44)
                 }
+                ToolTip.visible: cellHover.hovered && !!modelData.source
+                ToolTip.text: modelData.code || modelData.e || ""
+                ToolTip.delay: 450
+                Accessible.name: modelData.code || modelData.n || modelData.e || ""
                 HoverHandler { id: cellHover; enabled: !Platform.isMobile }
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        // picked() first: pushRecent() mutates `recent`, which rebuilds
-                        // `currentList` (a new array) whenever the recents tab is showing —
-                        // GridView treats that as a brand-new model and recreates its
-                        // delegates, including this one, mid-click. Reading `modelData`
-                        // AFTER that swap landed on the wrong emoji (needed a second tap).
-                        var e = modelData.e
-                        root.picked(e)
-                        root.pushRecent(e)
-                    }
+                    onClicked: root.pickEntry(modelData.code || modelData.e)
                 }
             }
         }
 
         // ---- category tab strip ----
         Rectangle {
+            visible: !root.filtered
             Layout.fillWidth: true
             Layout.preferredHeight: 1
             color: mainWindow.chatPanelBorderColor
             opacity: 0.6
         }
         RowLayout {
+            visible: !root.filtered
             Layout.fillWidth: true
             Layout.leftMargin: root.pad / 2
             Layout.rightMargin: root.pad / 2
             Layout.bottomMargin: 4
             spacing: 0
 
-            // recent first, then the nine categories
+            // Recently used, the bundled emotes, then Unicode categories.
             Repeater {
-                model: [{ key: "recent", icon: "🕒" }].concat(root.cats)
+                model: root.filtered ? [] : [{ key: "recent", icon: "🕒" }, { key: "custom", icon: "" }].concat(root.cats)
                 delegate: Item {
                     Layout.fillWidth: true
                     Layout.preferredHeight: Platform.isMobile ? 34 : 30
@@ -201,6 +224,15 @@ Popup {
                         visible: parent.active || tabHover.hovered
                         color: parent.active ? mainWindow.mixColors(theme.background, theme.accent, 0.18)
                                              : mainWindow.mixColors(theme.background, Qt.rgba(1, 1, 1, 1), 0.05)
+                    }
+                    AnimatedImage {
+                        anchors.centerIn: parent
+                        width: parent.height - 8
+                        height: width
+                        fillMode: Image.PreserveAspectFit
+                        cache: false
+                        source: root.visible && modelData.key === "custom" ? Emotes.tabIcon : ""
+                        playing: root.visible && Application.state === Qt.ApplicationActive
                     }
                     Text {
                         anchors.centerIn: parent

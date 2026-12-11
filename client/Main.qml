@@ -3633,7 +3633,7 @@ Window {
             contentHeight: Math.max(height, sheet.height + (entry.fitFormToViewport ? 0 : 40))
             boundsBehavior: Flickable.StopAtBounds
             flickableDirection: Flickable.VerticalFlick
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: PatronusScrollBar { thumbColor: theme.accent }
             Item {
                 id: sheet
                 width: entry.usePageGutter ? viewport.width : Math.min(viewport.width - 32, entry.wide ? 900 : 484)
@@ -4711,7 +4711,6 @@ Window {
                                     } // avatar
                                     ColumnLayout {
                                         Layout.fillWidth: true
-                                        Layout.fillHeight: true
                                         Layout.alignment: Qt.AlignVCenter
                                         Layout.margins: 2
                                         spacing: 2
@@ -4777,11 +4776,45 @@ Window {
                                             }
                                         }
                                         RowLayout {
+                                            id: previewRow
+                                            Layout.fillWidth: true
+                                            // Reserve two lines in every contact row so the name stays fixed.
+                                            readonly property int slotHeight: 32
+                                            Layout.minimumHeight: slotHeight
+                                            Layout.preferredHeight: slotHeight
+                                            Layout.maximumHeight: slotHeight
+                                            readonly property string preview: mainWindow.callStatusText(lastMessage)
+                                            readonly property var emotes: preview.includes(":")
+                                                ? Emotes.layout(preview, 12, Fonts) : ({})
+                                            Loader {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                Layout.fillHeight: true
+                                                active: !!previewRow.emotes.html
+                                                visible: active
+                                                sourceComponent: Component {
+                                                    EmoteText {
+                                                        content: previewRow.emotes
+                                                        pixelSize: 12
+                                                        singleLine: true
+                                                        color: theme.halfAccent
+                                                        opacity: chatDelegate.selectedChat ? 1 : 0.6
+                                                        playing: visible && Application.state === Qt.ApplicationActive
+                                                                 && chatDelegate.y + chatDelegate.height > chats.contentY
+                                                                 && chatDelegate.y < chats.contentY + chats.height
+                                                        Accessible.role: Accessible.StaticText
+                                                        Accessible.name: previewRow.preview
+                                                    }
+                                                }
+                                            }
                                             Text { // last message
-                                                text: mainWindow.callStatusText(lastMessage)
+                                                visible: !previewRow.emotes.html
+                                                text: previewRow.preview
                                                 color: theme.halfAccent
                                                 font: Fonts.emoji("Roboto", 12, Font.Normal)
                                                 Layout.fillWidth: true
+                                                Layout.fillHeight: true
+                                                verticalAlignment: Text.AlignTop
                                                 elide: Text.ElideRight
                                                 wrapMode: Text.WordWrap
                                                 maximumLineCount: 2
@@ -6024,7 +6057,7 @@ Window {
                                             z: 100
                                             color: "white"
                                             opacity: 0
-                                            visible: opacity > 0
+                                            visible: opacity > 0 && !bubble.sticker
                                             SequentialAnimation {
                                                 id: highlightAnim
                                                 NumberAnimation { target: highlightOverlay; property: "opacity"; from: 0.0; to: 0.4; duration: 160 }
@@ -6040,7 +6073,14 @@ Window {
                                                 }
                                             }
                                         }
-                                        readonly property bool accented: mainWindow.accentIncomingMessages && !isOwn && !isDate && !isInfo
+                                        readonly property var emoteLayout: (!isFile || isAlbum) && !isCall && !isDate && !isInfo
+                                            && model.text && model.text.includes(":")
+                                            ? Emotes.layout(model.text, isAlbum ? 13 : 14, Fonts) : ({})
+                                        readonly property bool sticker: !isAlbum && !isFile && !!emoteLayout.single?.id
+                                        readonly property real stickerHeight: 8 * Math.round(14 * 1.28)
+                                        readonly property real stickerWidth: sticker
+                                            ? Math.min(maxPossibleWidth - 18, stickerHeight * emoteLayout.single.width / emoteLayout.single.height) : 0
+                                        readonly property bool accented: !sticker && mainWindow.accentIncomingMessages && !isOwn && !isDate && !isInfo
                                         readonly property color foreground: accented ? theme.background : theme.accent
                                         readonly property color secondaryForeground: accented ? theme.background : theme.halfAccent
                                         readonly property bool mediaMessage: isFile && !isAudio && (isImage || isVideo)
@@ -6066,7 +6106,7 @@ Window {
                                         // bubble too narrow for its own content and wrapping at
                                         // seemingly-arbitrary points clustered around the emoji.
                                         readonly property real fullTextWidth: Math.max(
-                                            Fonts.richTextWidth(model.text, 14) + internalPadding + 20,
+                                            (sticker ? stickerWidth : (emoteLayout.html ? emoteLayout.width : Fonts.richTextWidth(model.text, 14))) + internalPadding + 20,
                                             isAudio ? preferredAudioWidth : ((isImage || isVideo) ? preferredMediaWidth : (isFile ? preferredFileWidth : 0))
                                         )
                                         readonly property real callArrowIconSize: 16
@@ -6085,10 +6125,10 @@ Window {
                                             (isAlbum ? preferredAlbumWidth : (isAudio ? preferredAudioWidth : ((isImage || isVideo) ? preferredMediaWidth : (isFile ? preferredFileWidth : Math.max(80, Math.min(fullTextWidth, maxPossibleWidth)))))))))
                                         height: (isDate || isInfo) ? (dateText.implicitHeight + 12) : (contentColumn.height + 16)
                                         radius: 14
-                                        color: (isDate || isInfo || glassPreferences.glassBubbles) ? "transparent"
+                                        color: (sticker || isDate || isInfo || glassPreferences.glassBubbles) ? "transparent"
                                                : accented ? theme.accent : mediaMessage ? theme.background : mainWindow.messageBubbleFill
                                         BubbleGlass {
-                                            visible: glassPreferences.glassBubbles && !isDate && !isInfo && delegateItem.isInViewport
+                                            visible: !bubble.sticker && glassPreferences.glassBubbles && !isDate && !isInfo && delegateItem.isInViewport
                                             backdrop: bubble.accented ? theme.accent : theme.background
                                             source: messageWallpaper.bubbleTexture
                                             sourceOrigin: Qt.vector2d(messagesList.x + delegateItem.x + bubble.x + delegateItem.swipeOffset,
@@ -6098,7 +6138,7 @@ Window {
                                         // only on real filled bubbles — date/info separators and the
                                         // single-media message (square-cropped image) get none.
                                         PanelBorder {
-                                            visible: !(isDate || isInfo || bubble.mediaMessage)
+                                            visible: !(bubble.sticker || isDate || isInfo || bubble.mediaMessage)
                                             cornerRadius: bubble.radius
                                             edgeColor: mainWindow.messageBubbleRim
                                         }
@@ -6229,7 +6269,7 @@ Window {
                                                           ? mediaContentComponent
                                                           : ((isFile && !isAudio && !isImage && !isVideo)
                                                              ? fileContentComponent
-                                                             : textContentComponent))))
+                                                             : (bubble.sticker ? stickerComponent : (bubble.emoteLayout.html ? emoteTextComponent : textContentComponent))))))
                                                 height: item ? item.implicitHeight : 0
                                             }
                                             Component {
@@ -6553,9 +6593,18 @@ Window {
                                                     }
 
                                                     // ---- Caption ----
+                                                    EmoteText {
+                                                        width: parent.width
+                                                        height: implicitHeight
+                                                        visible: !!bubble.emoteLayout.html
+                                                        content: bubble.emoteLayout
+                                                        pixelSize: 13
+                                                        color: bubble.foreground
+                                                        playing: visible && delegateItem.isInViewport && Application.state === Qt.ApplicationActive
+                                                    }
                                                     Text {
                                                         width: parent.width
-                                                        visible: model.text && model.text.length > 0
+                                                        visible: !bubble.emoteLayout.html && model.text && model.text.length > 0
                                                         // Rich text so emoji runs can render bigger + via the
                                                         // bundled color font while plain text stays untouched
                                                         // (Fonts.richText HTML-escapes all plain segments).
@@ -7191,6 +7240,34 @@ Window {
                                                 }
                                             }
                                             Component {
+                                                id: stickerComponent
+                                                Item {
+                                                    Accessible.role: Accessible.Graphic
+                                                    Accessible.name: model.text
+                                                    implicitHeight: bubble.stickerWidth * bubble.emoteLayout.single.height / bubble.emoteLayout.single.width
+                                                    AnimatedImage {
+                                                        anchors.centerIn: parent
+                                                        width: bubble.stickerWidth
+                                                        height: parent.height
+                                                        source: bubble.emoteLayout.single.source
+                                                        fillMode: Image.PreserveAspectFit
+                                                        cache: false
+                                                        asynchronous: true
+                                                        playing: delegateItem.isInViewport && Application.state === Qt.ApplicationActive
+                                                    }
+                                                }
+                                            }
+                                            Component {
+                                                id: emoteTextComponent
+                                                EmoteText {
+                                                    content: bubble.emoteLayout
+                                                    color: bubble.foreground
+                                                    playing: visible && delegateItem.isInViewport && Application.state === Qt.ApplicationActive
+                                                    Accessible.role: Accessible.StaticText
+                                                    Accessible.name: model.text
+                                                }
+                                            }
+                                            Component {
                                                 id: textContentComponent
 
                                                 Row {
@@ -7636,7 +7713,7 @@ Window {
                                 // cleared before `text` catches up), which on mobile made a
                                 // send tap dismiss the keyboard yet drop the message.
                                 const hasAttachments = attachmentStaging.count > 0
-                                const oldText = view.visibleEditorText.trim()
+                                const oldText = messageInput.finishEmoticon(view.visibleEditorText.trim())
                                 Qt.inputMethod.commit()
                                 if (!hasAttachments && oldText.length === 0)
                                     return
@@ -7688,6 +7765,9 @@ Window {
                                         message_id: mid,
                                         timer: msgTimer
                                     }
+                                    const emotes = Emotes.references(payload.text)
+                                    if (emotes.length)
+                                        payload.custom_emotes = emotes
                                     if (rTo && rTo > 0) {
                                         payload.reply_to = rTo
                                         payload.reply_preview = rPreview
@@ -8058,16 +8138,15 @@ Window {
                                 // composing), preeditText belongs at cursorPosition — plain
                                 // `text + preeditText` would reorder it to "Б ВГ" on send.
                                 readonly property string visibleEditorText: {
-                                    var t = messageInput.text
+                                    var t = emoteEditor.plainText
                                     var p = messageInput.preeditText
                                     var result
                                     if (p.length === 0)
                                         result = t
                                     else {
                                         var pos = messageInput.cursorPosition
-                                        if (pos < 0 || pos > t.length)
-                                            pos = t.length
-                                        result = t.slice(0, pos) + p + t.slice(pos)
+                                        result = emoteEditor.expandedText(0, pos) + p
+                                            + emoteEditor.expandedText(pos, messageInput.length)
                                     }
                                     // Strip the zero-width-space metrics anchor (see
                                     // chatInputBar.insertEmoji) — purely a local rendering aid,
@@ -8108,6 +8187,14 @@ Window {
 
                                 TextArea {
                                     id: messageInput
+                                    textFormat: TextEdit.PlainText
+                                    EmoteEditor {
+                                        id: emoteEditor
+                                        editor: messageInput
+                                        pixelSize: messageInput.font.pixelSize
+                                        playing: messageInput.visible && Application.state === Qt.ApplicationActive
+                                    }
+                                    onInputMethodComposingChanged: if (!inputMethodComposing) Qt.callLater(emoteEditor.refresh)
                                     width: messageInputScrollView.width
                                     selectedTextColor: theme.background
                                     // Material's own CursorDelegate hardwires its visibility to
@@ -8172,6 +8259,36 @@ Window {
                                         [":p", "😛"], [":o", "😮"], [":O", "😮"], ["8)", "😎"],
                                         [":*", "😘"], ["xD", "😆"], ["XD", "😆"], [":|", "😐"]
                                     ]
+                                    // :p, :o and :D may also start an emote code. Resolve these
+                                    // legacy shortcuts once the word is complete or sent.
+                                    function finishEmoticon(value) {
+                                        return value.replace(/(^|\s)(:[pPoOD])$/, function(all, space, face) {
+                                            return space + (face === ":D" ? "😀" : (face.toLowerCase() === ":p" ? "😛" : "😮"))
+                                        })
+                                    }
+                                    readonly property string emotePrefix: {
+                                        if (!activeFocus || inputMethodComposing || selectionStart !== selectionEnd)
+                                            return ""
+                                        const match = text.slice(0, cursorPosition).match(/:([a-zA-Z0-9_]{2,64})$/)
+                                        return match ? match[0].toLowerCase() : ""
+                                    }
+                                    EmojiPicker {
+                                        id: emoteHints
+                                        width: emojiPicker.width
+                                        filteredItems: messageInput.emotePrefix
+                                            ? Emotes.items.filter(item => item.code.startsWith(messageInput.emotePrefix))
+                                            : []
+                                        visible: filteredItems.length > 0 && !emojiPicker.visible
+                                        closePolicy: Popup.NoAutoClose
+                                        y: -height - 8
+                                        onPicked: function(code) {
+                                            const end = messageInput.cursorPosition
+                                            const start = end - messageInput.emotePrefix.length
+                                            messageInput.remove(start, end)
+                                            messageInput.insert(start, code)
+                                            emojiPicker.pushRecent(code)
+                                        }
+                                    }
                                     onTextChanged: {
                                         // Skip our own edits and in-progress IME composition.
                                         if (_autoReplacing || preeditText.length > 0)
@@ -8180,8 +8297,21 @@ Window {
                                         if (pos <= 0)
                                             return
                                         var before = text.substring(0, pos)
+                                        if (/\s$/.test(before)) {
+                                            const prefix = before.slice(0, -1)
+                                            const done = finishEmoticon(prefix)
+                                            if (done !== prefix) {
+                                                _autoReplacing = true
+                                                remove(pos - 3, pos - 1)
+                                                insert(pos - 3, done.slice(-2))
+                                                cursorPosition = pos
+                                                _autoReplacing = false
+                                                return
+                                            }
+                                        }
                                         for (var i = 0; i < _emoticons.length; i++) {
                                             var pat = _emoticons[i][0]
+                                            if (/^:[pPoOD]$/.test(pat)) continue
                                             if (before.length >= pat.length
                                                     && before.substring(before.length - pat.length) === pat) {
                                                 var startIdx = pos - pat.length
@@ -8330,7 +8460,7 @@ Window {
                                                 if (messageInput.selectionStart === messageInput.selectionEnd)
                                                     return
 
-                                                messageInput.cut()
+                                                emoteEditor.copySelection(true)
                                             }
                                             leftAlign: optionsMenu2.leftAlign
                                             isRed: true
@@ -8347,7 +8477,7 @@ Window {
                                                 if (messageInput.selectionStart === messageInput.selectionEnd)
                                                     return
 
-                                                messageInput.copy()
+                                                emoteEditor.copySelection(false)
                                             }
                                             leftAlign: optionsMenu2.leftAlign
                                             width: 200
@@ -8393,7 +8523,7 @@ Window {
                                         }
                                         MyMenuItem { // Copy All
                                             text: qsTr("Copy All")
-                                            onTriggered: ClipboardHelper.setText(messageInput.text)
+                                            onTriggered: ClipboardHelper.setText(emoteEditor.plainText.replace(/\u200B/g, ""))
                                             leftAlign: optionsMenu2.leftAlign
                                             width: 200
                                             hotKey: "Ctrl+X"
@@ -9579,6 +9709,13 @@ Window {
                 rightPadding: leftPadding
                 topPadding: Platform.isMobile ? 8 : 20
                 bottomPadding: Platform.isMobile ? 90 : 20
+                ScrollBar.vertical: PatronusScrollBar {
+                    parent: sectionMenu
+                    x: sectionMenu.mirrored ? 0 : sectionMenu.width - width
+                    y: sectionMenu.topPadding
+                    height: sectionMenu.availableHeight
+                    thumbColor: theme.accent
+                }
                 ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
                 ColumnLayout {
@@ -9714,6 +9851,13 @@ Window {
                     contentHeight: columnLayout.implicitHeight + (Platform.isMobile
                         && !(Platform.isAndroid && AndroidSystemUi.available && AndroidSystemUi.edgeToEdge
                              && AndroidSystemUi.keyboardHeight > 0) ? 90 : 0)
+                    ScrollBar.vertical: PatronusScrollBar {
+                        parent: scrollArea1
+                        x: scrollArea1.mirrored ? 0 : scrollArea1.width - width
+                        y: scrollArea1.topPadding
+                        height: scrollArea1.availableHeight
+                        thumbColor: theme.accent
+                    }
                     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                     ColumnLayout {
                         id: columnLayout
