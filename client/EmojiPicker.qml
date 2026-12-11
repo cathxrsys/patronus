@@ -6,12 +6,12 @@ import "EmojiData.js" as EmojiData
 // Emoji picker popup shown above the composer's smile button.
 //
 // Renders the bundled Unicode set (EmojiData.js, generated from Unicode's
-// emoji-test.txt ∩ NotoColorEmoji coverage) grouped into the standard nine
+// emoji-test.txt ∩ bundled font coverage) grouped into the standard nine
 // categories, plus a synthetic "recent" group persisted via Settings. Emits
 // `picked(emoji)` — the composer inserts it at the caret.
 //
 // Relies on ids/properties resolved from Main.qml's context (theme,
-// emojiFont, geologicaFont, Settings, Platform, mainWindow), the same
+// Fonts, geologicaFont, Settings, Platform, mainWindow), the same
 // dynamic-scoping pattern BoolSetting/TextSetting already use.
 Popup {
     id: root
@@ -51,7 +51,9 @@ Popup {
     }
     function pushRecent(e) {
         var arr = recent.slice()
-        var idx = arr.indexOf(e)
+        // Older picker entries omitted the emoji presentation selector.
+        var key = e.replace(/\uFE0F/g, "")
+        var idx = arr.findIndex(entry => entry.replace(/\uFE0F/g, "") === key)
         if (idx !== -1)
             arr.splice(idx, 1)
         arr.unshift(e)
@@ -148,8 +150,8 @@ Popup {
                 Text {
                     anchors.centerIn: parent
                     text: modelData.e
-                    font.family: emojiFont.name
-                    font.pixelSize: Math.round(grid.cellWidth * 0.56)
+                    font.family: Fonts.emojiFamily
+                    font.pixelSize: Math.round(grid.cellWidth * 0.44)
                 }
                 HoverHandler { id: cellHover; enabled: !Platform.isMobile }
                 MouseArea {
@@ -203,8 +205,8 @@ Popup {
                     Text {
                         anchors.centerIn: parent
                         text: modelData.icon
-                        font.family: emojiFont.name
-                        font.pixelSize: Platform.isMobile ? 18 : 15
+                        font.family: Fonts.emojiFamily
+                        font.pixelSize: Platform.isMobile ? 14 : 12
                         opacity: parent.active ? 1.0 : 0.72
                     }
                     HoverHandler { id: tabHover; enabled: !Platform.isMobile }

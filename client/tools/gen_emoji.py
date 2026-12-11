@@ -2,20 +2,20 @@
 """Regenerate client/EmojiData.js — the emoji-picker dataset.
 
 Source of truth: Unicode's emoji-test.txt (CLDR-ordered, 9 groups, current
-names), intersected with the glyphs NotoColorEmoji actually ships so the picker
+names), intersected with the glyphs the bundled font actually ships so the picker
 never shows a tofu box.
 
 Usage:
     curl -sO https://unicode.org/Public/emoji/latest/emoji-test.txt
     python3 tools/gen_emoji.py emoji-test.txt
 
-v1 keeps only single-scalar emoji (drops the emoji-presentation selector FE0F).
+v1 keeps single base characters, preserving FE0F for emoji presentation.
 ZWJ sequences, skin-tone variants and 2-regional-indicator country flags are
 intentionally excluded — add them here when the picker learns to render them.
 """
 import subprocess, re, io, os, sys
 
-FONT = os.environ.get("EMOJI_FONT", "/usr/share/fonts/noto/NotoColorEmoji.ttf")
+FONT = os.environ.get("EMOJI_FONT", os.path.join(os.path.dirname(__file__), "../resources/fonts/Emoji.ttf"))
 SRC = sys.argv[1] if len(sys.argv) > 1 else "emoji-test.txt"
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "EmojiData.js")
 
@@ -66,7 +66,7 @@ with io.open(SRC, encoding="utf-8") as f:
         if cp in seen or cp not in cps:
             continue
         seen.add(cp)
-        buckets[group].append((chr(cp), name.strip()))
+        buckets[group].append((glyph, name.strip()))
 
 
 def esc(s):
@@ -74,7 +74,7 @@ def esc(s):
 
 
 lines = [
-    "// AUTO-GENERATED from Unicode emoji-test.txt, intersected with NotoColorEmoji",
+    "// AUTO-GENERATED from Unicode emoji-test.txt, intersected with bundled emoji font",
     "// glyph coverage. Do not edit by hand — run client/tools/gen_emoji.py.",
     ".pragma library",
     "",

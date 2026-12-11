@@ -63,15 +63,6 @@ Window {
         source: "resources/fonts/geologica.ttf"
     }
 
-    // Bundled color-emoji font so emoji render identically on every platform
-    // (Windows/macOS/Linux/Android) instead of each OS's own set. Registered
-    // here so the picker can name it directly (emojiFont.name); message/caption
-    // text reaches it through Fonts.emoji(...) — QML's `font` value type has no
-    // `families`, so the fallback chain is built in C++ (see src/fonthelper.h).
-    FontLoader {
-        id: emojiFont
-        source: "resources/fonts/NotoColorEmoji.ttf"
-    }
     // Force Qt to load/rasterize the color-emoji font's glyph cache once, up
     // front, off-screen — so the very first emoji a user ever sees (e.g. the
     // first one inserted into an otherwise-empty composer) doesn't hit a
@@ -80,7 +71,7 @@ Window {
         visible: false
         width: 1
         height: 1
-        font.family: emojiFont.name
+        font.family: Fonts.emojiFamily
         font.pixelSize: 16
         text: "😀"
     }
@@ -6068,7 +6059,7 @@ Window {
                                                 Math.max(replyAuthorMetrics.boundingRect.width, replyPreviewMetrics.boundingRect.width) + 34)
                                             : 0
                                         // Fonts.richTextWidth (not a plain TextMetrics) — the body
-                                        // renders via Fonts.richText() with emoji runs at 1.3x size
+                                        // renders via Fonts.richText() with the bundled emoji font
                                         // through a different font entirely; measuring the raw
                                         // string through a single plain font underestimates it
                                         // badly (Roboto has no emoji glyphs at all), leaving the

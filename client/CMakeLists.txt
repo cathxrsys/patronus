@@ -507,7 +507,8 @@ qt_add_qml_module(patronus
         resources/add_contact.svg
         resources/add_chat.svg
         resources/fonts/geologica.ttf
-        resources/fonts/NotoColorEmoji.ttf
+        resources/fonts/Emoji.ttf
+        resources/fonts/Emoji-LICENSE.md
         resources/smile.svg
         resources/keyboard.svg
         resources/avatars/anonymous.svg

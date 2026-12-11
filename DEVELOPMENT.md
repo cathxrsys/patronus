@@ -14,3 +14,9 @@ open -n --env "APPIMAGE=$profile_dir/preview" client/build/patronus.app --args -
 The desktop client uses the directory containing the `APPIMAGE` path as its portable data location. This command stores the preview account in `$profile_dir/PatronusData`. Reuse the same directory to continue with that account, or run both commands again to revisit onboarding.
 
 Quit the preview with **⌘Q**. Launch the app normally to return to the desktop layout. Release builds ignore the preview flag.
+
+## Bundled emoji artwork
+
+The client loads its emoji family from `client/resources/fonts/Emoji.ttf`. To switch artwork, replace that file with a compatible color OpenType font and update `Emoji-LICENSE.md` alongside it. The picker, message layout and composer use the family name embedded in the font. Regenerate the picker catalog with `python3 client/tools/gen_emoji.py /path/to/emoji-test.txt` using the Unicode emoji data version supported by the font.
+
+To reproduce the Twemoji metrics, install Python fontTools and run `python3 client/tools/prepare_twemoji.py upstream/TwemojiMozilla.ttf client/resources/fonts/Emoji.ttf` using the upstream release linked in the license. Its 512-unit artwork uses a 400-unit em with 32 units of additional space per side. The artwork and line metrics are lowered by 48 units to align emoji with surrounding text.

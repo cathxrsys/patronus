@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QFont>
+#include <QFontDatabase>
 #include <QFontInfo>
 #include <QFontMetrics>
 #include <QObject>
@@ -9,8 +10,7 @@
 #include <QtQml>
 
 // Builds fonts/rich text whose glyph-fallback chain ends in the bundled
-// color-emoji font ("Noto Color Emoji", registered by the FontLoader in
-// Main.qml), so emoji render identically on every platform instead of via
+// color-emoji font, so emoji render identically on every platform instead of via
 // each OS's own set. Exposed to QML as `Fonts`.
 //
 // QML's `font` value type only exposes `family` (a single string), not the
@@ -19,7 +19,22 @@
 class FontHelper : public QObject {
   Q_OBJECT
  public:
-  explicit FontHelper(QObject* parent = nullptr) : QObject(parent) {}
+  Q_PROPERTY(QString emojiFamily READ emojiFamily CONSTANT)
+  explicit FontHelper(QObject* parent = nullptr) : QObject(parent) {
+    const int id = QFontDatabase::addApplicationFont(
+        QStringLiteral(":/qt/qml/client/resources/fonts/Emoji.ttf"));
+    const auto families = QFontDatabase::applicationFontFamilies(id);
+    if (families.isEmpty()) {
+      qWarning("Could not load the bundled emoji font");
+      return;
+    }
+    emojiFamily_ = families.first();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    QFontDatabase::addApplicationEmojiFontFamily(emojiFamily_);
+#endif
+  }
+
+  QString emojiFamily() const { return emojiFamily_; }
 
   // A font whose fallback chain ends in the bundled emoji font. Use like:
   // `font: Fonts.emoji("Roboto", 14, Font.Light)`.
@@ -36,7 +51,7 @@ class FontHelper : public QObject {
   Q_INVOKABLE QFont emoji(const QString& family, int pixelSize,
                           int weight = -1) const {
     QFont f;
-    f.setFamilies({resolvedFamily(family), QStringLiteral("Noto Color Emoji")});
+    f.setFamilies({resolvedFamily(family), emojiFamily_});
     if (pixelSize > 0) {
       f.setPixelSize(pixelSize);
     }
@@ -47,18 +62,16 @@ class FontHelper : public QObject {
   }
 
   // Rich-text markup for a plain-text message: emoji grapheme clusters are
-  // wrapped in a <span> that switches to the bundled emoji font at a larger
-  // size (color emoji fonts read visually smaller than Latin text at the same
-  // nominal pixel size), everything else stays untouched at the base font/
-  // size/color the QML Text item already has. Use with `textFormat:
-  // Text.RichText`; NOT supported together with `elide` (Qt Rich Text doesn't
+  // wrapped in a <span> selecting the bundled font. Its own metrics provide
+  // the extra size and side bearings used in the composer. Use with
+  // Text.RichText; NOT supported together with elide (Qt Rich Text doesn't
   // support eliding) — for elided text, use `emoji()` above instead.
   //
   // All plain-text runs are HTML-escaped, so arbitrary contact-supplied text
   // can never inject markup; the only tag ever emitted is the fixed <span>
   // wrapper below, never built from caller-controlled attribute values.
   Q_INVOKABLE QString richText(const QString& plain, int baseSizePx,
-                               double emojiScale = 1.3) const {
+                               double emojiScale = 1.0) const {
     QString html;
     html.reserve(plain.size() * 2);
 
@@ -75,8 +88,9 @@ class FontHelper : public QObject {
       esc.replace(QLatin1String("\n"), QLatin1String("<br/>"));
       if (prevWasEmoji) {
         html += QStringLiteral(
-                    "<span style=\"font-family:'Noto Color Emoji'; "
-                    "font-size:%1px;\">%2</span>")
+                    "<span style=\"font-family:'%1'; "
+                    "font-size:%2px;\">%3</span>")
+                    .arg(emojiFamily_)
                     .arg(emojiSize)
                     .arg(esc);
       } else {
@@ -101,24 +115,14 @@ class FontHelper : public QObject {
     return html;
   }
 
-  // The width of the widest line `richText()` would render for this string,
-  // at the same segmentation/sizing (plain runs at `baseSizePx` via
-  // "Roboto", emoji runs at `baseSizePx * emojiScale` via the bundled emoji
-  // font). Message bubbles size themselves to fit their text via a
-  // `TextMetrics`-style measurement of the RAW string in a single plain
-  // font/size — that measurement is wildly wrong once emoji are involved
-  // (Roboto has no emoji glyphs, so measuring "🎉🎉🎉" through it produces a
-  // width nowhere near what richText() actually renders at 1.3x size via a
-  // completely different font), so the bubble ends up too narrow and the
-  // richText content wraps at seemingly-arbitrary points clustered around
-  // the emoji. Use this in place of that measurement.
+  // Measure bubbles using the same families and sizes as richText().
   Q_INVOKABLE qreal richTextWidth(const QString& plain, int baseSizePx,
-                                  double emojiScale = 1.3) const {
+                                  double emojiScale = 1.0) const {
     QFont plainFont(resolvedFamily(QStringLiteral("Roboto")));
     plainFont.setPixelSize(baseSizePx);
     const QFontMetricsF plainMetrics(plainFont);
 
-    QFont emojiFontLocal(QStringLiteral("Noto Color Emoji"));
+    QFont emojiFontLocal(emojiFamily_);
     emojiFontLocal.setPixelSize(qRound(baseSizePx * emojiScale));
     const QFontMetricsF emojiMetrics(emojiFontLocal);
 
@@ -164,6 +168,8 @@ class FontHelper : public QObject {
   }
 
  private:
+  QString emojiFamily_;
+
   static QString resolvedFamily(const QString& family) {
     return QFontInfo(QFont(family)).family();
   }
