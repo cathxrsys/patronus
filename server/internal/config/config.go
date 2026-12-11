@@ -33,6 +33,10 @@ type Config struct {
 	ID                       string `json:"id"`
 	IP                       string `json:"ip"`
 	Port                     int    `json:"port"`
+	Domain                   string `json:"domain"`
+	HTTPEnabled              bool   `json:"http_enable"`
+	ProxyTarget              string `json:"proxy_target"`
+	RedirectTarget           string `json:"redirect_target"`
 	SSLCertFile              string `json:"ssl_cert_file"`
 	SSLKeyFile               string `json:"ssl_key_file"`
 	DBConnectionString       string `json:"db_connection_string"`
@@ -86,8 +90,7 @@ func Default() Config {
 		ID:                       "default",
 		IP:                       "0.0.0.0",
 		Port:                     443,
-		SSLCertFile:              "./server.crt",
-		SSLKeyFile:               "./server.key",
+		HTTPEnabled:              true,
 		DBConnectionString:       "host=127.0.0.1 port=5432 dbname=coreserver user=coreuser password=corepass",
 		DBSchema:                 "coreserver_{id}",
 		DBConnectionPoolSize:     16,
@@ -151,6 +154,10 @@ func ParseArgs(args []string, stdout io.Writer, stderr io.Writer) (string, Confi
 	flags.StringVar(&cfg.ID, "id", cfg.ID, "instance id used to isolate database and storage")
 	flags.StringVar(&cfg.IP, "ip", cfg.IP, "TLS listen IP address")
 	flags.IntVar(&cfg.Port, "port", cfg.Port, "TLS listen port")
+	flags.StringVar(&cfg.Domain, "domain", cfg.Domain, "domain for automatic Let's Encrypt certificates")
+	flags.BoolVar(&cfg.HTTPEnabled, "http-enable", cfg.HTTPEnabled, "enable HTTP to HTTPS redirects on port 80")
+	flags.StringVar(&cfg.RedirectTarget, "redirect-target", cfg.RedirectTarget, "HTTP or HTTPS redirect destination for /")
+	flags.StringVar(&cfg.ProxyTarget, "proxy-target", cfg.ProxyTarget, "fallback HTTP or HTTPS origin")
 	flags.StringVar(&cfg.SSLCertFile, "ssl-cert-file", cfg.SSLCertFile, "path to TLS certificate file")
 	flags.StringVar(&cfg.SSLKeyFile, "ssl-key-file", cfg.SSLKeyFile, "path to TLS private key file")
 	flags.StringVar(&cfg.DBConnectionString, "db-connection-string", cfg.DBConnectionString, "PostgreSQL connection string")
@@ -251,6 +258,17 @@ func Load(path string, fallback Config, logger *slog.Logger) (Config, error) {
 }
 
 func resolveDerived(cfg Config) (Config, error) {
+	cfg.Domain = strings.ToLower(strings.TrimSpace(cfg.Domain))
+	if cfg.Domain == "" {
+		if cfg.SSLCertFile == "" {
+			cfg.SSLCertFile = "./server.crt"
+		}
+		if cfg.SSLKeyFile == "" {
+			cfg.SSLKeyFile = "./server.key"
+		}
+	} else if (cfg.SSLCertFile == "") != (cfg.SSLKeyFile == "") {
+		return Config{}, fmt.Errorf("set both ssl_cert_file and ssl_key_file or omit both for automatic TLS")
+	}
 	if strings.TrimSpace(cfg.IP) == "" {
 		cfg.IP = Default().IP
 	}

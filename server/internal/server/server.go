@@ -8,10 +8,14 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
+	"os"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
+	"golang.org/x/crypto/acme/autocert"
 
 	"patronus/server/internal/config"
 	filesvc "patronus/server/internal/files"
@@ -27,6 +31,7 @@ type Server struct {
 	sessionLifetimes sync.RWMutex // Wait for WebSocket disconnect writes before closing the repository.
 	files            *filesvc.Service
 	notifier         *push.Service
+	proxy            http.Handler
 	mws              []Middleware
 	baseCtx          context.Context
 	upgrader         websocket.Upgrader
@@ -40,6 +45,21 @@ type Server struct {
 }
 
 func New(cfg config.Config, repo *storage.Repository, logger *slog.Logger) (*Server, error) {
+	if cfg.HTTPEnabled && cfg.Port == 80 {
+		return nil, fmt.Errorf("TLS port 80 conflicts with the HTTP redirect listener when http_enable is true")
+	}
+	cfg.RedirectTarget = strings.TrimSpace(cfg.RedirectTarget)
+	if cfg.RedirectTarget != "" {
+		dest, err := url.Parse(cfg.RedirectTarget)
+		if err != nil || (dest.Scheme != "https" && dest.Scheme != "http") || dest.Hostname() == "" || dest.User != nil {
+			return nil, fmt.Errorf("redirect_target must be an absolute HTTP or HTTPS URL without user info")
+		}
+		cfg.RedirectTarget = dest.String()
+	}
+	proxy, err := newFallbackProxy(cfg.ProxyTarget)
+	if err != nil {
+		return nil, err
+	}
 	notifier, err := push.New(push.Config{
 		ProjectID:          cfg.FCMProjectID,
 		APIKey:             cfg.FCMAPIKey,
@@ -56,6 +76,7 @@ func New(cfg config.Config, repo *storage.Repository, logger *slog.Logger) (*Ser
 	return &Server{
 		cfg:                      cfg,
 		repo:                     repo,
+		proxy:                    proxy,
 		logger:                   logger,
 		sessions:                 NewRegistry(),
 		files:                    filesvc.New(cfg, repo, logger),
@@ -88,7 +109,9 @@ func (s *Server) isWhitelisted(ctx context.Context, identityHex string) (bool, e
 }
 
 func (s *Server) Run(ctx context.Context) error {
-	s.baseCtx = ctx
+	runCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	s.baseCtx = runCtx
 	if err := s.files.Prepare(); err != nil {
 		return fmt.Errorf("prepare file storage: %w", err)
 	}
@@ -102,26 +125,70 @@ func (s *Server) Run(ctx context.Context) error {
 		},
 	}
 
-	errCh := make(chan error, 1)
+	var redirectHandler http.Handler = http.HandlerFunc(s.redirectHTTPS)
+	var manager *autocert.Manager
+	if s.cfg.Domain != "" && s.cfg.SSLCertFile == "" && s.cfg.SSLKeyFile == "" {
+		cacheDir := "acme-cache"
+		if err := os.MkdirAll(cacheDir, 0700); err != nil {
+			return fmt.Errorf("prepare certificate cache: %w", err)
+		}
+		manager = &autocert.Manager{
+			Prompt:     autocert.AcceptTOS,
+			Cache:      autocert.DirCache(cacheDir),
+			HostPolicy: autocert.HostWhitelist(s.cfg.Domain),
+		}
+		httpServer.TLSConfig = manager.TLSConfig()
+		httpServer.TLSConfig.MinVersion = tls.VersionTLS12
+		httpServer.TLSConfig.GetCertificate = func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+			if hello.ServerName == "" {
+				withDomain := *hello
+				withDomain.ServerName = s.cfg.Domain
+				return manager.GetCertificate(&withDomain)
+			}
+			return manager.GetCertificate(hello)
+		}
+		if s.cfg.HTTPEnabled {
+			redirectHandler = manager.HTTPHandler(redirectHandler)
+		}
+	}
+
+	errCh := make(chan error, 2)
 	go func() {
 		s.logger.Info("server starting", slog.String("ip", s.cfg.IP), slog.Int("port", s.cfg.Port))
 		errCh <- httpServer.ListenAndServeTLS(s.cfg.SSLCertFile, s.cfg.SSLKeyFile)
 	}()
 
+	var redirectServer *http.Server
+	if s.cfg.HTTPEnabled {
+		redirectServer = &http.Server{
+			Addr:              net.JoinHostPort(s.cfg.IP, "80"),
+			Handler:           redirectHandler,
+			ReadHeaderTimeout: 10 * time.Second,
+		}
+		go func() {
+			errCh <- redirectServer.ListenAndServe()
+		}()
+	}
+
+	if manager != nil {
+		go s.obtainCertificate(runCtx, manager)
+	}
+
+	var serveErr error
 	select {
 	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		err := httpServer.Shutdown(shutdownCtx)
-		s.sessionLifetimes.Lock()
-		s.sessionLifetimes.Unlock()
-		return err
-	case err := <-errCh:
-		if err == http.ErrServerClosed {
-			return nil
-		}
-		return err
+	case serveErr = <-errCh:
 	}
+	stop()
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if redirectServer != nil {
+		serveErr = errors.Join(serveErr, redirectServer.Shutdown(shutdownCtx))
+	}
+	serveErr = errors.Join(serveErr, httpServer.Shutdown(shutdownCtx))
+	s.sessionLifetimes.Lock()
+	s.sessionLifetimes.Unlock()
+	return serveErr
 }
 
 func (s *Server) notifyNewMessage(identityHex string) {
@@ -210,4 +277,25 @@ func (s *Server) dispatchPush(identityHex, kind string, send func(context.Contex
 
 		s.logger.Info("finished fcm notification flow", slog.String("identity", identityHex), slog.String("kind", kind))
 	}()
+}
+
+// Start issuance even before the first client connects. A fresh DNS change can
+// delay validation; subsequent handshakes also use the same manager and cache.
+func (s *Server) obtainCertificate(ctx context.Context, manager *autocert.Manager) {
+	hello := &tls.ClientHelloInfo{
+		ServerName:   s.cfg.Domain,
+		CipherSuites: []uint16{tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256},
+	}
+	for delay := 10 * time.Minute; ctx.Err() == nil; delay = min(2*delay, 6*time.Hour) {
+		if _, err := manager.GetCertificate(hello); err != nil {
+			s.logger.Warn("automatic certificate unavailable", "domain", s.cfg.Domain, "error", err, "retry_after", delay)
+		} else {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(delay):
+		}
+	}
 }

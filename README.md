@@ -169,7 +169,7 @@ The shortest realistic deployment flow is:
 4. Fill in `server/config.json` with your own values.
 5. Run the server and point clients to `host:port`.
 
-The server terminates TLS itself and accepts WebSocket upgrades on `/`. A plain HTTPS request to `/` returns a decoy HTML page, while messenger traffic uses the WebSocket path on the same endpoint.
+The server terminates TLS itself and accepts WebSocket upgrades on `/`.
 
 ### PostgreSQL Example
 
@@ -229,6 +229,9 @@ This is a practical minimal example for a single self-hosted instance without Fi
 	"id": "home-server",
 	"ip": "0.0.0.0",
 	"port": 443,
+	"http_enable": true,
+	"proxy_target": "",
+	"redirect_target": "",
 	"ssl_cert_file": "/etc/patronus/server.crt",
 	"ssl_key_file": "/etc/patronus/server.key",
 	"db_connection_string": "host=127.0.0.1 port=5432 dbname=patronus user=patronus password=change-me sslmode=disable",
@@ -249,6 +252,12 @@ What matters here:
 2. `db_schema` must end up as a valid PostgreSQL schema name, so hyphens from `id` are normalized when `{id}` is expanded.
 3. `file_storage_path` should point to a writable directory.
 4. `fcm_client_config_file` and `fcm_service_account_file` are optional. If they are both empty, push notifications are disabled.
+
+Set `domain` to your public hostname and omit both `ssl_cert_file` and `ssl_key_file` to enable automatic Let's Encrypt issuance and renewal. The service account needs write access to `acme-cache/` in its persistent working directory. Allow public TCP port 80 for HTTP validation, or public TLS port 443 for TLS-ALPN validation. Explicit certificate and key paths select manual TLS.
+
+By default, the server redirects HTTP requests on port 80 to HTTPS on `port`, preserving the path and query. Set `http_enable` to `false` if another service uses port 80.
+
+Set `proxy_target` to the panel origin, for example `http://127.0.0.1:8080` or `https://panel.example.org:8080`. Set `redirect_target` to an HTTP or HTTPS URL to return a 302 redirect for the exact path `/`, even when a proxy is configured. Other unmatched requests go to the proxy or receive an empty 403 response if it is disabled. WebSocket connections and authenticated file and FCM requests stay with Patronus. The proxy also handles file and FCM requests with missing or invalid tokens. It forwards the original `Authorization` header to the panel.
 
 ### Firebase Push Notifications For Android
 
@@ -1190,7 +1199,7 @@ Go-сервер находится в `server/`, использует PostgreSQL
 4. Заполнить `server/config.json` своими значениями.
 5. Запустить сервер и указать клиентам адрес `host:port`.
 
-Сервер сам завершает TLS и принимает WebSocket upgrade на `/`. Обычный HTTPS-запрос к `/` отдаёт decoy HTML page, а трафик мессенджера идёт через WebSocket на том же endpoint.
+Сервер сам завершает TLS и принимает WebSocket upgrade на `/`.
 
 ### Пример с PostgreSQL
 
@@ -1250,6 +1259,9 @@ openssl req -x509 -newkey rsa:4096 -sha256 -nodes -days 365 \
 	"id": "home-server",
 	"ip": "0.0.0.0",
 	"port": 443,
+	"http_enable": true,
+	"proxy_target": "",
+	"redirect_target": "",
 	"ssl_cert_file": "/etc/patronus/server.crt",
 	"ssl_key_file": "/etc/patronus/server.key",
 	"db_connection_string": "host=127.0.0.1 port=5432 dbname=patronus user=patronus password=change-me sslmode=disable",
@@ -1270,6 +1282,12 @@ openssl req -x509 -newkey rsa:4096 -sha256 -nodes -days 365 \
 2. `db_schema` после подстановки должен стать валидным PostgreSQL schema name, поэтому при раскрытии `{id}` дефисы в id нормализуются.
 3. `file_storage_path` должен указывать на директорию, доступную серверу на запись.
 4. `fcm_client_config_file` и `fcm_service_account_file` являются опциональными. Если оба поля пустые, push-уведомления отключены.
+
+Для автоматического получения и продления сертификата Let’s Encrypt укажите имя сервера в `domain` и уберите оба поля `ssl_cert_file` и `ssl_key_file`. Сервер хранит сертификаты и ключи в каталоге `acme-cache/` своей рабочей директории. Каталог должен сохраняться между запусками и быть доступен сервису для записи. Для проверки домена нужен доступ извне на HTTP-порт 80 или на TLS-порт 443. При указании обоих файлов сервер использует их.
+
+По умолчанию сервер принимает HTTP на порту 80 и перенаправляет на HTTPS-порт `port`, сохраняя путь и параметры запроса. Если порт 80 занят другим сервисом, укажите `"http_enable": false`.
+
+В `proxy_target` укажите адрес панели, например `http://127.0.0.1:8080` или `https://panel.example.org:8080`. Если указан HTTP- или HTTPS-адрес `redirect_target`, обычный запрос к точному пути `/` получает редирект 302 даже при включённом прокси. Остальные запросы без собственного маршрута идут в прокси, а при пустом `proxy_target` получают 403 без тела ответа. Patronus обслуживает WebSocket и запросы к файлам и FCM с действующей сессией. Запросы к этим API без токена или с недействительным токеном попадают на панель. Панель получает исходный заголовок `Authorization`.
 
 ### Firebase push-уведомления для Android
 

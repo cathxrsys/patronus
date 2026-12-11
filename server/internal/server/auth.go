@@ -15,24 +15,17 @@ type sessionPrincipalContextKey struct{}
 func (s *Server) requireSessionToken(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token := extractBearerToken(r.Header.Get("Authorization"))
-		if token == "" {
-			http.NotFound(w, r)
-			return
-		}
-
 		session := s.sessions.FindByToken(token)
-		if session == nil || session.identityHex == "" {
-			http.NotFound(w, r)
+		if token == "" || session == nil || session.identityHex == "" {
+			if s.proxy != nil {
+				s.proxy.ServeHTTP(w, r)
+			} else {
+				http.NotFound(w, r)
+			}
 			return
 		}
 
-		// File and FCM-config endpoints are member-only. A provisional
-		// (non-whitelisted) identity may hold a valid session token but must not
-		// reach these, so it cannot use the server as file storage. Unlike the
-		// missing/invalid-token cases above, the caller here already holds a
-		// valid session, so returning 403 (rather than 404) does not leak the
-		// endpoint's existence to an unauthenticated prober - it just tells an
-		// already-known identity why the request was refused.
+		// File and FCM-config endpoints are member-only.
 		if session.provisional.Load() {
 			w.WriteHeader(http.StatusForbidden)
 			return

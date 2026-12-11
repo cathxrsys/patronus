@@ -17,14 +17,16 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.handleDecoy(w)
-}
-
-func (s *Server) handleDecoy(w http.ResponseWriter) {
-	w.Header().Set("Server", "nginx")
-	w.Header().Set("Content-Type", "text/html")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(protocol.DecoyHTML))
+	if r.URL.EscapedPath() == "/" && s.cfg.RedirectTarget != "" {
+		w.Header().Set("Location", s.cfg.RedirectTarget)
+		w.WriteHeader(http.StatusFound)
+		return
+	}
+	if s.proxy != nil {
+		s.proxy.ServeHTTP(w, r)
+		return
+	}
+	w.WriteHeader(http.StatusForbidden)
 }
 
 func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
