@@ -36,15 +36,6 @@ int VoiceMessageManager::recordingDurationMs() const {
   return m_recordingDurationMs;
 }
 
-QVariantList VoiceMessageManager::recordingLevelBars() const {
-  QVariantList bars;
-  bars.reserve(m_recordingLevelBars.size());
-  for (int value : m_recordingLevelBars) {
-    bars.append(value);
-  }
-  return bars;
-}
-
 bool VoiceMessageManager::isPlaying() const {
   return m_playingMessageId != 0 && !m_playbackPaused;
 }
@@ -76,14 +67,7 @@ void VoiceMessageManager::startRecording() {
   }
 
   stopPlayback();
-  m_recordedFrames.clear();
-  m_recordedFrameLevels.clear();
-  m_recentRecordingLevels.clear();
-  m_recordingLevelBars.clear();
-  m_recordingDurationMs = 0;
-  m_recordingUiFrameCounter = 0;
-  emit recordingDurationChanged();
-  emit recordingLevelBarsChanged();
+  resetRecordingState();
   m_recorder.startRecording();
   emit recordingChanged();
 }
@@ -262,8 +246,6 @@ void VoiceMessageManager::onFrameLevelCaptured(qreal level) {
   }
 
   constexpr qreal kNoiseGate = 0.02;
-  constexpr qreal kReferenceFloor = 0.12;
-  constexpr qreal kReferenceDecay = 0.985;
 
   const qreal gatedLevel = level >= kNoiseGate ? level : 0.0;
 
@@ -275,23 +257,14 @@ void VoiceMessageManager::onFrameLevelCaptured(qreal level) {
     emit recordingDurationChanged();
   }
 
-  m_recentRecordingLevels.append(gatedLevel);
-  constexpr int kLiveBarCount = 48;
-  while (m_recentRecordingLevels.size() > kLiveBarCount) {
-    m_recentRecordingLevels.removeFirst();
-  }
-
-  if (gatedLevel > m_recordingLevelReference) {
-    m_recordingLevelReference = gatedLevel;
-  } else {
-    m_recordingLevelReference =
-        qMax(kReferenceFloor, m_recordingLevelReference * kReferenceDecay);
-  }
-
-  m_recordingUiFrameCounter += 1;
-  if (m_recordingUiFrameCounter >= 2) {
-    m_recordingUiFrameCounter = 0;
-    updateRecordingLevelBars();
+  // Publish one peak per pair of 20 ms frames, including short syllables.
+  const auto count = m_recordedFrameLevels.size();
+  if (count % 2 == 0) {
+    const qreal peak = qMax(gatedLevel, m_recordedFrameLevels.at(count - 2));
+    if (m_recordingLevel != peak) {
+      m_recordingLevel = peak;
+      emit recordingLevelChanged();
+    }
   }
 }
 
@@ -344,13 +317,10 @@ void VoiceMessageManager::finishPlayback() {
 void VoiceMessageManager::resetRecordingState() {
   m_recordedFrames.clear();
   m_recordedFrameLevels.clear();
-  m_recentRecordingLevels.clear();
-  m_recordingLevelBars.clear();
-  m_recordingLevelReference = 0.12;
+  m_recordingLevel = 0.0;
   m_recordingDurationMs = 0;
-  m_recordingUiFrameCounter = 0;
   emit recordingDurationChanged();
-  emit recordingLevelBarsChanged();
+  emit recordingLevelChanged();
 }
 
 QList<int> VoiceMessageManager::buildWaveform() const {
@@ -407,34 +377,4 @@ QList<int> VoiceMessageManager::buildWaveform() const {
   }
 
   return waveform;
-}
-
-void VoiceMessageManager::updateRecordingLevelBars() {
-  constexpr int kLiveBarCount = 48;
-  constexpr qreal kReferenceFloor = 0.12;
-
-  QList<int> bars;
-  bars.reserve(kLiveBarCount);
-
-  const qreal safeReferenceLevel =
-      qMax(kReferenceFloor, m_recordingLevelReference);
-  const int leadingEmptyBars =
-      qMax(0, kLiveBarCount - m_recentRecordingLevels.size());
-  for (int index = 0; index < leadingEmptyBars; ++index) {
-    bars.append(6);
-  }
-
-  for (qreal level : m_recentRecordingLevels) {
-    const qreal normalizedLevel =
-        qBound<qreal>(0.0, level / safeReferenceLevel, 1.0);
-    bars.append(
-        qBound(6, static_cast<int>(qRound(8.0 + normalizedLevel * 92.0)), 100));
-  }
-
-  if (m_recordingLevelBars == bars) {
-    return;
-  }
-
-  m_recordingLevelBars = bars;
-  emit recordingLevelBarsChanged();
 }

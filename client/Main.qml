@@ -7454,10 +7454,23 @@ Window {
                                     edgeColor: mainWindow.chatPanelBorderColor
                                 }
 
+                                ToolButton {
+                                    id: sendAttachmentsButton
+                                    visible: stagingStrip.visible && !chatInputBar.hasText && !voiceMessageManager.recording
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 6
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    icon.source: "resources/send.svg"
+                                    icon.color: theme.accent
+                                    Accessible.name: qsTr("Send")
+                                    onClicked: chatInputBar.sendCurrentMessage()
+                                }
+
                                 ListView {
                                     id: stagingList
                                     anchors.fill: parent
                                     anchors.margins: 6
+                                    anchors.rightMargin: sendAttachmentsButton.visible ? sendAttachmentsButton.width + 12 : 6
                                     orientation: ListView.Horizontal
                                     spacing: 8
                                     clip: true
@@ -7681,6 +7694,7 @@ Window {
                         }
                         RowLayout {
                             id: chatInputBar
+                            readonly property bool hasText: view.visibleEditorText.trim().length > 0
                             readonly property int singleLineHeight: mainPagePage.isMobileLayout ? 38 : 48
                             spacing: 2
                             // Android IME reset logic удалена
@@ -7822,20 +7836,16 @@ Window {
                                 Layout.maximumHeight: chatInputBar.singleLineHeight
                                 Layout.alignment: Qt.AlignBottom // bottom button
                                 Layout.leftMargin: Platform.isMobile ? 2 : 0
-                                icon.source: voiceMessageManager.recording ? "resources/cancel.svg" : "resources/attach.svg"
-                                icon.color: voiceMessageManager.recording ? theme.redAccent : (view.visibleEditorText.trim().length === 0 || attachmentStaging.count > 0) ? theme.accent : theme.lowAccent
+                                visible: !voiceMessageManager.recording
+                                icon.source: "resources/attach.svg"
+                                icon.color: (view.visibleEditorText.trim().length === 0 || attachmentStaging.count > 0) ? theme.accent : theme.lowAccent
                                 icon.width: Platform.isMobile ? 32 : 30
                                 icon.height: Platform.isMobile ? 32 : 30
-                                enabled: voiceMessageManager.recording || attachmentStaging.count > 0 || view.visibleEditorText.trim().length === 0
+                                enabled: attachmentStaging.count > 0 || view.visibleEditorText.trim().length === 0
 
                                 onClicked: {
                                     if (chats.currentIndex === -1)
                                         return
-
-                                    if (voiceMessageManager.recording) {
-                                        voiceMessageManager.cancelRecording()
-                                        return
-                                    }
 
                                     if (attachOptionsPopup.visible)
                                         attachOptionsPopup.close()
@@ -8130,8 +8140,79 @@ Window {
                                 }
                             }
 
+                            Item {
+                                id: recordingPanel
+                                visible: voiceMessageManager.recording
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: view._cachedH
+
+                                Row {
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 8
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 8
+
+                                    Rectangle {
+                                        id: recordingDot
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 9
+                                        height: width
+                                        radius: width / 2
+                                        color: theme.redAccent
+
+                                        Timer {
+                                            interval: 520
+                                            repeat: true
+                                            running: recordingPanel.visible
+                                            onRunningChanged: recordingDot.opacity = 1
+                                            onTriggered: recordingDot.opacity = 1 - recordingDot.opacity
+                                        }
+                                    }
+
+                                    Text {
+                                        readonly property int tenths: Math.floor(voiceMessageManager.recordingDurationMs / 100)
+                                        text: String(Math.floor(tenths / 600)).padStart(2, "0") + ":"
+                                              + String(Math.floor(tenths / 10) % 60).padStart(2, "0")
+                                              + Qt.locale().decimalPoint + (tenths % 10)
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        color: theme.accent
+                                        font.pixelSize: 14
+                                        font.family: "Roboto"
+                                    }
+                                }
+
+                                T.Button {
+                                    id: cancelRecordingButton
+                                    anchors.centerIn: parent
+                                    anchors.horizontalCenterOffset: (chatInputBar.width - parent.width) / 2 - parent.x
+                                    height: parent.height
+                                    implicitWidth: implicitContentWidth + 24
+                                    hoverEnabled: false
+                                    text: qsTr("Cancel")
+                                    contentItem: Text {
+                                        text: cancelRecordingButton.text
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                        font.family: "Roboto"
+                                        font.pixelSize: 14
+                                        font.weight: Font.Normal
+                                        color: theme.accent
+                                        opacity: 0.62
+                                    }
+                                    background: Rectangle {
+                                        color: "transparent"
+                                        border.width: cancelRecordingButton.visualFocus ? 1 : 0
+                                        border.color: theme.lowAccent
+                                        radius: 4
+                                    }
+                                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                    onClicked: voiceMessageManager.cancelRecording()
+                                }
+                            }
+
                             Item { // message input container
                                 id: view
+                                visible: !voiceMessageManager.recording
                                 // The committed text with the in-progress IME pre-edit spliced
                                 // in AT THE CURSOR, not appended. When the caret is moved back
                                 // into the middle of the field (e.g. "Г| Б В" while "Г" is still
@@ -8162,6 +8243,9 @@ Window {
                                 // changes when lines actually change, not on every cursor X-movement.
                                 property real _cachedH: chatInputBar.singleLineHeight
                                 function _updateH() {
+                                    // Keep the measured editor height while its recording replacement is visible.
+                                    if (voiceMessageManager.recording)
+                                        return
                                     var cr = messageInput.cursorRectangle
                                     var cursorBottom = cr.y + cr.height + messageInput.bottomPadding
                                     var h = Math.max(messageInput.implicitHeight, cursorBottom)
@@ -8625,7 +8709,7 @@ Window {
                                     Item {
                                         id: messageInputPlaceholder
                                         width: parent.width - messageInput.leftPadding - messageInput.rightPadding
-                                        height: placeholderColumn.height
+                                        height: placeholderLabel.implicitHeight
                                         anchors.left: parent.left
                                         anchors.leftMargin: messageInput.leftPadding
                                         anchors.verticalCenter: parent.verticalCenter
@@ -8634,97 +8718,14 @@ Window {
                                         // invisible character still shows the placeholder.
                                         visible: messageInput.text.replace(/\u200B/g, "").length === 0 && messageInput.preeditText.length === 0
 
-                                        Column {
-                                            id: placeholderColumn
+                                        Text {
+                                            id: placeholderLabel
                                             width: parent.width
-                                            spacing: voiceMessageManager.recording ? 0 : 0
-
-                                            Text {
-                                                text: voiceMessageManager.recording
-                                                    ? qsTr("Recording voice message %1").arg(mainWindow.formatDuration(voiceMessageManager.recordingDurationMs))
-                                                    : qsTr("Type a message...")
-                                                width: parent.width
-                                                color: theme.lowAccent
-                                                font.pixelSize: Platform.isMobile ? 14 : 13
-                                                font.family: "Roboto"
-                                                font.weight: Font.Normal
-                                                elide: Text.ElideRight
-                                            }
-
-                                            Item {
-                                                id: recordingIndicator
-                                                visible: voiceMessageManager.recording
-                                                width: parent.width
-                                                height: Platform.isMobile ? 14 : 20
-                                                property bool mobileBlinkVisible: true
-                                                readonly property var recordingBars: voiceMessageManager.recordingLevelBars
-                                                readonly property real mobileRecordingLevel: {
-                                                    const bars = recordingBars
-                                                    if (!bars || bars.length === 0)
-                                                        return 0.08
-
-                                                    let peak = 0
-                                                    const startIndex = Math.max(0, bars.length - 6)
-                                                    for (let i = startIndex; i < bars.length; ++i)
-                                                        peak = Math.max(peak, Number(bars[i]) || 0)
-
-                                                    return Math.max(0.08, Math.min(1.0, peak / 100.0))
-                                                }
-
-                                                Rectangle {
-                                                    visible: Platform.isMobile
-                                                    anchors.left: parent.left
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                    width: 14
-                                                    height: 14
-                                                    color: "transparent"
-
-                                                    Rectangle {
-                                                        anchors.centerIn: parent
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                        width: 10
-                                                        height: 10
-                                                        radius: 5
-                                                        color: theme.redAccent
-                                                        visible: recordingIndicator.mobileBlinkVisible
-                                                    }
-
-                                                    Timer {
-                                                        interval: 520
-                                                        repeat: true
-                                                        running: voiceMessageManager.recording && Platform.isMobile
-                                                        onRunningChanged: {
-                                                            if (!running)
-                                                                recordingIndicator.mobileBlinkVisible = true
-                                                        }
-                                                        onTriggered: recordingIndicator.mobileBlinkVisible = !recordingIndicator.mobileBlinkVisible
-                                                    }
-                                                }
-
-                                                Row {
-                                                    visible: !Platform.isMobile
-                                                    anchors.fill: parent
-                                                    spacing: 0
-
-                                                    Repeater {
-                                                        model: voiceMessageManager.recordingLevelBars
-
-                                                        Rectangle {
-                                                            required property int index
-                                                            required property var modelData
-
-                                                            readonly property real fadeRatio: 48 > 1 ? (index / 47) : 1
-                                                            readonly property real barOpacity: 0.00 + fadeRatio * 0.32
-
-                                                            width: Math.max(1, parent.width / 48)
-                                                            height: 5 + (Math.max(0, Math.min(100, modelData)) / 100) * 10
-                                                            radius: 0
-                                                            anchors.bottom: parent.bottom
-                                                            color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, barOpacity)
-                                                        }
-                                                    }
-                                                }
-                                            }
+                                            text: qsTr("Type a message...")
+                                            color: theme.lowAccent
+                                            font.pixelSize: Platform.isMobile ? 14 : 13
+                                            font.family: "Roboto"
+                                            elide: Text.ElideRight
                                         }
 
                                         MouseArea {
@@ -8801,67 +8802,164 @@ Window {
                                     }
                                 }
                             }
-                            BottomButton {
-                                id: voiceButton
-                                Layout.preferredWidth: Platform.isMobile ? 46 : 40
-                                Layout.minimumWidth: Platform.isMobile ? 46 : 40
-                                Layout.maximumWidth: Platform.isMobile ? 46 : 40
+                            Item {
+                                // The waves overflow this fixed composer slot.
+                                readonly property int buttonWidth: Platform.isMobile ? 46 : 40
+                                Layout.preferredWidth: buttonWidth
+                                Layout.minimumWidth: buttonWidth
+                                Layout.maximumWidth: buttonWidth
                                 Layout.preferredHeight: chatInputBar.singleLineHeight
                                 Layout.minimumHeight: chatInputBar.singleLineHeight
-                                Layout.maximumHeight: chatInputBar.singleLineHeight
+                                Layout.maximumHeight: Layout.preferredHeight
                                 Layout.alignment: Qt.AlignBottom
-                                // Mobile: the mic yields to the accent send circle once
-                                // there's something to send (desktop keeps both visible).
-                                visible: !Platform.isMobile || (view.visibleEditorText.trim().length === 0 && attachmentStaging.count === 0)
-                                icon.source: voiceMessageManager.recording ? "resources/send.svg" : "resources/mic.svg"
-                                // Mobile: dark glyph on the accent circle (same as send).
-                                icon.color: Platform.isMobile ? theme.background : ((view.visibleEditorText.trim().length === 0 && attachmentStaging.count === 0) ? theme.accent : theme.lowAccent)
-                                icon.width: Platform.isMobile ? 24 : 24
-                                icon.height: Platform.isMobile ? 24 : 24
-                                enabled: view.visibleEditorText.trim().length === 0 && attachmentStaging.count === 0
+                                visible: voiceMessageManager.recording || !chatInputBar.hasText
 
-                                // Accent circle (mobile): same as the send button, so the mic
-                                // and send share one persistent accent circle at the pill's
-                                // right cap — 40 = single-line pill height (46) minus a 3px
-                                // inset on top/right/bottom; pinned to the bottom-anchored
-                                // button, never grows with the input.
-                                Rectangle {
-                                    z: -1
-                                    visible: Platform.isMobile
-                                    width: 40
-                                    height: 40
-                                    radius: height / 2
-                                    color: theme.accent
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    anchors.verticalCenter: parent.verticalCenter
-                                }
+                                BottomButton {
+                                    id: voiceButton
+                                    anchors.centerIn: parent
+                                    width: voiceMessageManager.recording ? 86 : parent.width
+                                    height: voiceMessageManager.recording ? Math.max(parent.height, 86) : parent.height
+                                    icon.source: voiceMessageManager.recording ? "resources/send.svg" : "resources/mic.svg"
+                                    icon.color: (Platform.isMobile || voiceMessageManager.recording) ? theme.background : (enabled ? theme.accent : theme.lowAccent)
+                                    icon.width: voiceMessageManager.recording ? 34 : 24
+                                    icon.height: voiceMessageManager.recording ? 34 : 24
 
-                                onClicked: {
-                                    if (chats.currentIndex === -1)
-                                        return
+                                    background: Item {
+                                        id: voiceButtonBackground
+                                        property real level: Math.sqrt(voiceMessageManager.recordingLevel)
+                                        Behavior on level {
+                                            NumberAnimation { duration: 155; easing.type: Easing.OutQuad }
+                                        }
 
-                                    if (voiceMessageManager.recording) {
-                                        // Attach + consume the active reply, so the voice message
-                                        // is sent as a reply and the quote clears from the input.
-                                        var rTo = replyDraft.active ? replyDraft.replyToId : 0
-                                        var rPreview = replyDraft.active ? replyDraft.preview : ""
-                                        var rKind = replyDraft.active ? replyDraft.kind : ""
-                                        var rIsOwn = replyDraft.active ? replyDraft.isOwn : false
-                                        replyDraft.clear()
-                                        voiceMessageManager.stopRecordingAndSend(
-                                            contactsModel.getServer(chats.currentIndex),
-                                            contactsModel.getPubKeyFingerprint(chats.currentIndex),
-                                            rTo, rPreview, rKind, rIsOwn
-                                        )
-                                    } else {
-                                        // Close the emoji panel before recording. The smile button
-                                        // hides while recording, but the picker Popup is a separate
-                                        // surface (docked at the bottom on mobile) that would stay
-                                        // open — its taps kept inserting emoji into the field mid-
-                                        // recording. Closing it also collapses the reserved panel
-                                        // space via emojiPicker.onClosed.
-                                        emojiPicker.close()
-                                        voiceMessageManager.startRecording()
+                                        component RecordingWave: Shape {
+                                            id: wave
+                                            required property real deformation
+                                            // Blend each Bézier coordinate from a circle toward the moving contour.
+                                            function contour(circle, irregular) {
+                                                return circle + deformation * (irregular - circle)
+                                            }
+                                            required property int travelDirection
+                                            Behavior on rotation {
+                                                NumberAnimation { duration: driftTimer.interval }
+                                            }
+                                            property point drift: Qt.point(0, 0)
+                                            Behavior on drift {
+                                                PropertyAnimation { duration: driftTimer.interval; easing.type: Easing.InOutSine }
+                                            }
+                                            Timer {
+                                                id: driftTimer
+                                                running: wave.visible
+                                                triggeredOnStart: true
+                                                repeat: true
+                                                interval: 600
+                                                onTriggered: {
+                                                    const level = voiceButtonBackground.level
+                                                    interval = Math.round((650 + Math.random() * 250) * (1 - (0.25 + 0.39 * wave.deformation) * level))
+                                                    const speed = (42 + 115 * level) * (0.5 + 0.5 * wave.deformation)
+                                                    wave.rotation += wave.travelDirection * speed * interval / 1000
+                                                    const reach = 2.4 + 2.6 * level
+                                                    wave.drift = Qt.point((2 * Math.random() - 1) * reach,
+                                                                          (2 * Math.random() - 1) * reach)
+                                                }
+                                            }
+                                            anchors.centerIn: parent
+                                            visible: voiceMessageManager.recording
+                                            width: 48
+                                            height: 48
+                                            preferredRendererType: Shape.CurveRenderer
+                                            antialiasing: true
+
+                                            ShapePath {
+                                                strokeWidth: -1
+                                                fillColor: theme.accent
+                                                startX: wave.contour(24, 21 + wave.drift.x)
+                                                startY: 3
+                                                PathCubic {
+                                                    control1X: wave.contour(29.57, 29 + wave.drift.x); control1Y: 3
+                                                    control2X: wave.contour(34.91, 31); control2Y: wave.contour(5.21, 9 + wave.drift.y * 0.4)
+                                                    x: wave.contour(38.85, 36); y: wave.contour(9.15, 10 + wave.drift.y * 0.4)
+                                                }
+                                                PathCubic {
+                                                    control1X: wave.contour(42.79, 41); control1Y: wave.contour(13.09, 11 + wave.drift.y * 0.4)
+                                                    control2X: wave.contour(45, 46); control2Y: wave.contour(18.43, 15)
+                                                    x: wave.contour(45, 46); y: wave.contour(24, 23 + wave.drift.y)
+                                                }
+                                                PathCubic {
+                                                    control1X: wave.contour(45, 46); control1Y: wave.contour(35.6, 36 + wave.drift.y)
+                                                    control2X: wave.contour(35.6, 36); control2Y: 45
+                                                    x: wave.contour(24, 25 - wave.drift.x); y: 45
+                                                }
+                                                PathCubic {
+                                                    control1X: wave.contour(12.4, 14 - wave.drift.x); control1Y: 45
+                                                    control2X: 3; control2Y: wave.contour(35.6, 40)
+                                                    x: 3; y: wave.contour(24, 27 - wave.drift.y)
+                                                }
+                                                PathCubic {
+                                                    control1X: 3; control1Y: wave.contour(12.4, 14 - wave.drift.y)
+                                                    control2X: wave.contour(12.4, 8 + wave.drift.x); control2Y: 3
+                                                    x: wave.contour(24, 21 + wave.drift.x); y: 3
+                                                }
+                                            }
+                                        }
+
+                                        RecordingWave {
+                                            deformation: 0.80
+                                            travelDirection: 1
+                                            opacity: 0.26
+                                            scale: 1.71 + 1.59 * voiceButtonBackground.level
+                                        }
+                                        RecordingWave {
+                                            deformation: 0.43
+                                            travelDirection: -1
+                                            rotation: 38
+                                            opacity: 0.38
+                                            scale: 1.56 + 1.12 * voiceButtonBackground.level
+                                        }
+
+                                        RecordingWave {
+                                            deformation: 0.08
+                                            travelDirection: 1
+                                            rotation: -22
+                                            scale: 1.47 + 0.36 * voiceButtonBackground.level
+                                        }
+
+                                        Rectangle {
+                                            visible: Platform.isMobile && !voiceMessageManager.recording
+                                            anchors.centerIn: parent
+                                            width: 40
+                                            height: width
+                                            radius: width / 2
+                                            color: theme.accent
+                                        }
+                                    }
+
+                                    onClicked: {
+                                        if (chats.currentIndex === -1)
+                                            return
+
+                                        if (voiceMessageManager.recording) {
+                                            // Attach + consume the active reply, so the voice message
+                                            // is sent as a reply and the quote clears from the input.
+                                            var rTo = replyDraft.active ? replyDraft.replyToId : 0
+                                            var rPreview = replyDraft.active ? replyDraft.preview : ""
+                                            var rKind = replyDraft.active ? replyDraft.kind : ""
+                                            var rIsOwn = replyDraft.active ? replyDraft.isOwn : false
+                                            replyDraft.clear()
+                                            voiceMessageManager.stopRecordingAndSend(
+                                                contactsModel.getServer(chats.currentIndex),
+                                                contactsModel.getPubKeyFingerprint(chats.currentIndex),
+                                                rTo, rPreview, rKind, rIsOwn
+                                            )
+                                        } else {
+                                            // Close the emoji panel before recording. The smile button
+                                            // hides while recording, but the picker Popup is a separate
+                                            // surface (docked at the bottom on mobile) that would stay
+                                            // open — its taps kept inserting emoji into the field mid-
+                                            // recording. Closing it also collapses the reserved panel
+                                            // space via emojiPicker.onClosed.
+                                            emojiPicker.close()
+                                            voiceMessageManager.startRecording()
+                                        }
                                     }
                                 }
                             }
@@ -8876,15 +8974,10 @@ Window {
                                 Layout.alignment: Qt.AlignBottom // bottom button
                                 Layout.rightMargin: 0
                                 icon.source: "resources/send.svg"
-                                // Mobile: dark glyph on the accent circle. Desktop: accent glyph, no circle.
-                                icon.color: Platform.isMobile
-                                    ? (sendButton.enabled ? theme.background : theme.lowAccent)
-                                    : ((!voiceMessageManager.recording && (view.visibleEditorText.trim().length > 0 || attachmentStaging.count > 0)) ? theme.accent : theme.lowAccent)
-                                icon.width: Platform.isMobile ? 24 : 24
-                                icon.height: Platform.isMobile ? 24 : 24
-                                enabled: !voiceMessageManager.recording && (view.visibleEditorText.trim().length > 0 || attachmentStaging.count > 0)
-                                // Mobile: only when there's something to send (mic shows otherwise).
-                                visible: !voiceMessageManager.recording && (!Platform.isMobile || view.visibleEditorText.trim().length > 0 || attachmentStaging.count > 0)
+                                icon.color: Platform.isMobile ? theme.background : theme.accent
+                                icon.width: 24
+                                icon.height: 24
+                                visible: chatInputBar.hasText && !voiceMessageManager.recording
 
                                 // Accent send circle (mobile): 40 = single-line pill height
                                 // (38 row + 2×4 overhang = 46) minus a 3px inset on top/right/
