@@ -517,11 +517,20 @@ Q_INVOKABLE void ContactsModel::setContactOnline(
   Contact& contact = m_contacts[contactIndex];
   contact.isOnline = isOnline;
 
-  contact.lastOnline = lastSeen > 0
-      ? QDateTime::fromSecsSinceEpoch(lastSeen, QTimeZone::UTC).toString(Qt::ISODate)
-      : QString();
-  contact.lastSeenAge = qMax<qint64>(0, serverNow - lastSeen);
+  contact.lastSeenAge = isOnline ? 0 : qMax<qint64>(0, serverNow - lastSeen);
   contact.presenceReceived.start();
+
+  // Anchor the server-reported age to the local clock for the next launch.
+  const QString lastOnline = isOnline || lastSeen > 0
+      ? QDateTime::currentDateTimeUtc().addSecs(-contact.lastSeenAge).toString(Qt::ISODate)
+      : QString();
+  if (contact.lastOnline != lastOnline) {
+    if (m_db) {
+      m_db->execute("UPDATE contacts SET lastOnline = ? WHERE serverAddress = ? AND pubKey = ?",
+                    {lastOnline, serverId, pubkeyFingerprint});
+    }
+    contact.lastOnline = lastOnline;
+  }
 
   const QModelIndex idx = index(contactIndex);
 

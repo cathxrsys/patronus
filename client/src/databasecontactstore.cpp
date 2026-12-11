@@ -1,5 +1,6 @@
 #include "databasecontactstore.h"
 
+#include <QDateTime>
 #include <QDebug>
 #include <QSet>
 #include <QSqlError>
@@ -67,6 +68,14 @@ QList<Contact> DatabaseContactStore::loadContactsBase() const {
     contact.avatar =
         contact.firstName.isEmpty() ? QString() : contact.firstName[0];
     contact.avatarBlob = query.value("avatar").toByteArray();
+    const QDateTime lastOnline = QDateTime::fromString(
+        query.value("lastOnline").toString(), Qt::ISODate);
+    if (lastOnline.isValid()) {
+      contact.lastOnline = lastOnline.toString(Qt::ISODate);
+      contact.lastSeenAge = qMax<qint64>(
+          0, QDateTime::currentSecsSinceEpoch() - lastOnline.toSecsSinceEpoch());
+      contact.presenceReceived.start();
+    }
     contact.revoked = query.value("revoked").toBool();
 
     const std::string doubleRatchetJsonString =

@@ -360,6 +360,24 @@ int main(int argc, char* argv[]) {
                // window — the watchdog now only fires on a genuinely silent link,
                // never mid-download, however slow the peer's connection is.
 
+  QObject::connect(&connectionManager, &ConnectionManager::authChanged, &contactsModel,
+                   [&](const QString& serverId, bool success) {
+    if (!success) return;
+    for (int i = 0; i < contactsModel.rowCount(); ++i) {
+      if (contactsModel.getServer(i) == serverId) {
+        connectionManager.isOnline(serverId, contactsModel.getPubKeyFingerprint(i));
+      }
+    }
+  });
+  // Contacts can finish loading after a server is already authenticated.
+  QObject::connect(&contactsModel, &ContactsModel::modelReset, &connectionManager, [&]() {
+    for (int i = 0; i < contactsModel.rowCount(); ++i) {
+      const QString serverId = contactsModel.getServer(i);
+      if (connectionManager.isAuthenticated(serverId)) {
+        connectionManager.isOnline(serverId, contactsModel.getPubKeyFingerprint(i));
+      }
+    }
+  });
   QObject::connect(&db, &DatabaseManager::databaseOpened, &connectionManager,
                    &ConnectionManager::addServers);
   QObject::connect(&db, &DatabaseManager::databaseOpened, &contactsModel,
