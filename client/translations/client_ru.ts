@@ -496,6 +496,14 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Mute notifications</source>
+        <translation>Выключить уведомления</translation>
+    </message>
+    <message>
+        <source>Enable notifications</source>
+        <translation>Включить уведомления</translation>
+    </message>
+    <message>
         <source>Pin chat</source>
         <translation>Закрепить чат</translation>
     </message>

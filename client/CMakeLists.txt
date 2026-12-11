@@ -497,6 +497,7 @@ qt_add_qml_module(patronus
         resources/restore.svg
         resources/settings.svg
         resources/profile.svg
+        resources/bell-off.svg
         resources/bell.svg
         resources/sliders.svg
         resources/arrow_left.svg

@@ -19,6 +19,7 @@ struct Contact {
   QString avatar = "";
   QString avatarSource = "";
   QByteArray avatarBlob;
+  bool notificationsMuted = false;
   qint64 pinRank = 0;
   quint64 lastActivity = 0;
   int unread = 0;
@@ -75,7 +76,8 @@ class ContactsModel : public QAbstractListModel {
     AboutMeRole,
     NameStyleRole,
     RevokedRole,
-    PinnedRole
+    PinnedRole,
+    NotificationsMutedRole
   };
 
   Q_ENUM(ContactRoles)
@@ -101,6 +103,8 @@ class ContactsModel : public QAbstractListModel {
                               const QString& pubkey) const;
 
   Q_INVOKABLE void togglePinned(const QString& server, const QString& pubKey);
+  Q_INVOKABLE bool notificationsMuted(const QString& server, const QString& pubKey) const;
+  Q_INVOKABLE void setNotificationsMuted(const QString& server, const QString& pubKey, bool muted);
   Q_INVOKABLE int pinnedCount() const;
   Q_INVOKABLE void movePinned(const QString& server, const QString& pubKey, int to);
   Q_INVOKABLE void addContact(const QVariantMap& contactData);

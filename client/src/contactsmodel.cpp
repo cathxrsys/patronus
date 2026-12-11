@@ -113,6 +113,8 @@ QVariant ContactsModel::data(const QModelIndex& index, int role) const {
       return contact.aboutMe;
     case NameStyleRole:
       return contact.nameStyle;
+    case NotificationsMutedRole:
+      return contact.notificationsMuted;
     case PinnedRole:
       return contact.pinRank > 0;
     case RevokedRole:
@@ -143,6 +145,7 @@ QHash<int, QByteArray> ContactsModel::roleNames() const {
   roles[AboutMeRole] = "aboutMe";
   roles[NameStyleRole] = "nameStyle";
   roles[RevokedRole] = "revoked";
+  roles[NotificationsMutedRole] = "notificationsMuted";
   roles[PinnedRole] = "pinned";
   return roles;
 }
@@ -584,6 +587,22 @@ void ContactsModel::setLastMessageNow(const QString& serverId,
                                       const QString& message) {
   setLastMessageAt(serverId, pubkeyFingerprint, message,
                    QDateTime::currentSecsSinceEpoch());
+}
+
+bool ContactsModel::notificationsMuted(const QString& server, const QString& pubKey) const {
+  const int row = findContactIndex(server, pubKey);
+  return row >= 0 && m_contacts.at(row).notificationsMuted;
+}
+
+void ContactsModel::setNotificationsMuted(const QString& server, const QString& pubKey,
+                                         bool muted) {
+  const int row = findContactIndex(server, pubKey);
+  if (row < 0 || m_contacts.at(row).notificationsMuted == muted) return;
+  if (m_db && !m_db->execute("UPDATE contacts SET notificationsMuted = ? WHERE serverAddress = ? AND pubKey = ?",
+                             {muted, server, pubKey})) return;
+
+  m_contacts[row].notificationsMuted = muted;
+  emit dataChanged(index(row), index(row), {NotificationsMutedRole});
 }
 
 int ContactsModel::pinnedCount() const {

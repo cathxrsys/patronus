@@ -132,6 +132,12 @@ bool DatabaseSchemaService::ensureSchema(QSqlDatabase* database,
     }
   }
 
+  if (!database->record("contacts").contains("notificationsMuted") &&
+      !query.exec("ALTER TABLE contacts ADD COLUMN notificationsMuted INTEGER NOT NULL DEFAULT 0")) {
+    if (lastError) *lastError = query.lastError().text();
+    return false;
+  }
+
   if (!database->record("contacts").contains("pinRank") &&
       !query.exec("ALTER TABLE contacts ADD COLUMN pinRank INTEGER NOT NULL DEFAULT 0")) {
     if (lastError) *lastError = query.lastError().text();

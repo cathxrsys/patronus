@@ -4490,8 +4490,13 @@ Window {
                                     // shifting indices out from under it.
                                     property string contactServer: ""
                                     property string contactPubKey: ""
-                                    background: GlassMenuBackground { menu: optionsMenu3 }
+                                    background: GlassMenuBackground {
+                                        menu: optionsMenu3
+                                        implicitWidth: Math.max(pinChatAction.implicitWidth, notificationAction.implicitWidth,
+                                                                removeContactAction.implicitWidth)
+                                    }
                                     ChatMenuAction {
+                                        id: pinChatAction
                                         text: model.pinned ? qsTr("Unpin chat") : qsTr("Pin chat")
                                         iconSource: "resources/pin.svg"
                                         onTriggered: {
@@ -4501,7 +4506,15 @@ Window {
                                                 Qt.callLater(chats.positionViewAtBeginning)
                                         }
                                     }
-                                    ChatMenuAction { // removeContactMenuItem
+                                    ChatMenuAction {
+                                        id: notificationAction
+                                        text: model.notificationsMuted ? qsTr("Enable notifications") : qsTr("Mute notifications")
+                                        iconSource: model.notificationsMuted ? "resources/bell.svg" : "resources/bell-off.svg"
+                                        onTriggered: contactsModel.setNotificationsMuted(optionsMenu3.contactServer,
+                                            optionsMenu3.contactPubKey, !model.notificationsMuted)
+                                    }
+                                    ChatMenuAction {
+                                        id: removeContactAction
                                         text: qsTr("Remove")
                                         onTriggered: {
                                             if (optionsMenu3.contactPubKey.length === 0)
@@ -4523,13 +4536,27 @@ Window {
                                     anchors.fill: parent
                                     property real grabY: 0
                                     property real pointerY: 0
+                                    property bool held: false
                                     property bool reordering: false
                                     cursorShape: chatDelegate.dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
                                     acceptedButtons: Qt.RightButton | Qt.LeftButton
-                                    preventStealing: model.pinned && !mainPagePage.isMobileLayout
+                                    preventStealing: model.pinned && (!mainPagePage.isMobileLayout || held)
                                     onPressed: (mouse) => {
+                                        held = false
                                         grabY = mouse.y
                                         reordering = false
+                                    }
+                                    onPressAndHold: (mouse) => {
+                                        if (mainPagePage.isMobileLayout && mouse.button === Qt.LeftButton)
+                                            held = true
+                                        else
+                                            mouse.accepted = false
+                                    }
+                                    function openChatMenu(mouse) {
+                                        optionsMenu3.contactServer = server
+                                        optionsMenu3.contactPubKey = pubkeyFingerprint
+                                        const point = mapToItem(chatColumns, mouse.x, mouse.y)
+                                        optionsMenu3.popup(point.x, point.y)
                                     }
                                     function placeDraggedChat() {
                                         const pitch = chatDelegate.height + chats.spacing
@@ -4543,7 +4570,7 @@ Window {
                                             contactsModel.movePinned(server, pubkeyFingerprint, to)
                                     }
                                     function trackPointer(mouse) {
-                                        if (!model.pinned) return
+                                        if (!model.pinned || (mainPagePage.isMobileLayout && !held)) return
                                         pointerY = mapToItem(chats, mouse.x, mouse.y).y
                                         if (!reordering) {
                                             if (Math.abs(mouse.y - grabY) < Qt.styleHints.startDragDistance) return
@@ -4576,15 +4603,16 @@ Window {
                                     onReleased: (mouse) => {
                                         if (mouse.button === Qt.LeftButton) trackPointer(mouse)
                                         if (chatDelegate.dragging) chats.draggedChat = null
+                                        if (held && !reordering) openChatMenu(mouse)
                                     }
-                                    onCanceled: if (chatDelegate.dragging) chats.draggedChat = null
+                                    onCanceled: {
+                                        held = false
+                                        if (chatDelegate.dragging) chats.draggedChat = null
+                                    }
                                     onClicked: (mouse) => {
-                                        if (reordering) return
+                                        if (held || reordering) return
                                         if (mouse.button === Qt.RightButton) {
-                                            optionsMenu3.contactServer = server
-                                            optionsMenu3.contactPubKey = pubkeyFingerprint
-                                            const point = chatMouseArea.mapToItem(chatColumns, mouse.x, mouse.y)
-                                            optionsMenu3.popup(point.x, point.y)
+                                            openChatMenu(mouse)
                                             return;
                                         } else if (mouse.button == Qt.LeftButton) {
                                             mainPagePage.openChat(index, server, pubkeyFingerprint, unread)
@@ -8621,9 +8649,11 @@ Window {
                             Connections { // !!!!!! onTextMessageReceived
                                 target: connections
                                 function onTextMessageReceived(serverId, fromPubKey, message, mid) {
-                                    //messageModel.receiveMessage(mid, fromPubKey, message);
+                                    const notify = Settings.getBoolSetting("notificationsEnabled")
+                                                && !contactsModel.notificationsMuted(serverId, fromPubKey)
+                                    const playSound = notify && Settings.getBoolSetting("soundsEnabled")
                                     if (serverId === contactsModel.getServer(chats.currentIndex) && fromPubKey === contactsModel.getPubKeyFingerprint(chats.currentIndex)) {
-                                        if (Settings.getBoolSetting("soundsEnabled") && (Settings.getBoolSetting("soundFromActiveChatEnabled"))) {
+                                        if (playSound && Settings.getBoolSetting("soundFromActiveChatEnabled")) {
                                             console.log("Playing notification sound for active chat")
                                             notificationCurrentChatSound.play()
                                         }
@@ -8631,7 +8661,7 @@ Window {
                                         messagesList.positionViewAtEnd()
                                         MainSignals.emitMessageReaded(serverId, fromPubKey, mid);
                                     } else {
-                                        if (!Platform.isMobile && Settings.getBoolSetting("soundsEnabled")) {
+                                        if (!Platform.isMobile && playSound) {
                                             console.log("Playing notification sound for inactive chat")
                                             notificationSound.play()
                                         }
@@ -8640,8 +8670,7 @@ Window {
                                         // are old messages the user is opening the app to
                                         // read, not fresh arrivals. The unread count below
                                         // still updates.
-                                        if (Settings.getBoolSetting("notificationsEnabled")
-                                                && !mainWindow.isSyncingBacklog()) {
+                                        if (notify && !mainWindow.isSyncingBacklog()) {
                                             AppNotifier.showNotification(
                                                 qsTr("New message"),
                                                 qsTr("You have received a new message")
