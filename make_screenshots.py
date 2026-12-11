@@ -1,0 +1,404 @@
+#!/usr/bin/env python3
+"""Capture Patronus on Linux. Run ./make_screenshots.py from any directory.
+
+Requires the client/build-debug CMake build (see BUILD.md), its Qt development
+kit, pkg-config, a C++ compiler, dbus-run-session, kwin_wayland, curl, ffmpeg, ffprobe and espeak-ng.
+The small Qt testability driver is built in
+a temporary directory and loaded only by the screenshot client.
+"""
+
+from contextlib import contextmanager
+import datetime as dt
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import signal
+import sqlite3
+import struct
+import subprocess
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parent
+BUILD = ROOT / "client/build-debug"
+# Demo contacts use the numbered images in avatars-test/ in list order.
+CONTACTS = [
+    ("antfu", "Angel", ""),
+    ("sindresorhus", "Fire Smooth", "The library has a copy of the banned book."),
+    ("yyx990803", "Shadow", "Can we get captions for the panel?"),
+    ("mitsuhiko", "Ancient", "I'll bring the guide to digital privacy."),
+    ("tj", "Nebula", "Found a photo from the first Pride march here."),
+    ("kentcdodds", "Chill", "The wheelchair ramp is by the main door."),
+    ("gaearon", "Dead", "The press freedom exhibit opens Friday."),
+    ("addyosmani", "Aurora", "I've got the flyers in three languages."),
+    ("ThePrimeagen", "Glitch", "I can help set up the projector."),
+]
+PIN_RANKS = {"antfu": 2, "gaearon": 1}
+DIALOG = [
+    (0, "Coming to the human rights talk tonight?"),
+    (1, "Yeah! Are they taking questions?"),
+    (0, "They are. You can leave one on a card."),
+    (1, "Do I have to put my name on it?"),
+    (0, "Nope. Some people can't speak freely at work."),
+    (1, "Glad I asked. I'll bring a pen."),
+]
+
+# Qt loads this driver via its -testability command line option. Drive the
+# real QML page and grab its rendered window, independent of focus or occlusion.
+DRIVER = r"""
+#include <cstdlib>
+#include <QGuiApplication>
+#include <QQuickWindow>
+#include <QQuickItem>
+#include <QQmlComponent>
+#include <QQmlContext>
+#include <QQmlExpression>
+#include <QQmlEngine>
+#include <QPainter>
+#include <QTimer>
+
+constexpr int statusBarHeight = 26;
+constexpr int gestureBarHeight = 20;
+
+static void capture(QQuickWindow *window, const QString &name, bool mobile) {
+    QImage image = window->grabWindow();
+    if (image.isNull()) qFatal("Cannot capture window");
+    if (mobile) {
+        const qreal scale = image.width() / qreal(window->width());
+        const int top = qRound(statusBarHeight * scale), bottom = qRound(gestureBarHeight * scale);
+        QImage framed(image.width(), top + image.height() + bottom, QImage::Format_RGB32);
+        const QColor barColor("#0a0f14");
+        framed.fill(barColor);
+        QPainter p(&framed);
+        image.setDevicePixelRatio(1);
+        p.drawImage(0, top, image);
+        p.scale(scale, scale);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(Qt::white);
+        QFont font("sans-serif");
+        font.setPixelSize(13);
+        font.setWeight(QFont::DemiBold);
+        p.setFont(font);
+        p.drawText(14, 18, "09:41");
+        int w = window->width();
+        p.setBrush(Qt::white);
+        p.setPen(Qt::NoPen);
+        for (int i = 0; i < 4; ++i)
+            p.drawRoundedRect(w-61+i*4, 17-(3+i*2), 3, 3+i*2, 1, 1);
+        p.drawPie(QRectF(w-48, 8, 18, 18), 48*16, 84*16);
+        p.setPen(QPen(Qt::white, 1));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(w-29, 9, 15, 8, 2, 2);
+        p.fillRect(w-27, 11, 10, 4, Qt::white);
+        p.fillRect(w-13, 11, 1, 4, Qt::white);
+        p.setPen(Qt::NoPen);
+        p.setBrush(Qt::white);
+        p.drawRoundedRect(QRectF((w-92)/2., window->height()+statusBarHeight+(gestureBarHeight-4)/2., 92, 4), 2, 2);
+        p.end();
+        image = framed;
+    }
+    if (!image.save(qEnvironmentVariable("CAPTURE_DIR") + "/" + name + ".png"))
+        qFatal("Could not save screenshot");
+}
+
+extern "C" Q_DECL_EXPORT void qt_testability_init() {
+    auto timer = new QTimer(qApp);
+    timer->setInterval(800);
+    QObject::connect(timer, &QTimer::timeout, [timer, stage = 0,
+            call = static_cast<QObject *>(nullptr)]() mutable {
+        QQuickWindow *main = nullptr;
+        for (auto window : QGuiApplication::allWindows()) {
+            auto quick = qobject_cast<QQuickWindow *>(window);
+            if (quick && quick->isVisible() && quick->metaObject()->indexOfMethod("currentMainPage()") >= 0)
+                main = quick;
+        }
+        if (!main) return;
+        const bool mobile = QCoreApplication::arguments().contains("--mobile_preview");
+        auto ctx = qmlContext(main);
+        auto eval = [&](const QString &code) {
+            QQmlExpression expr(ctx, main, code);
+            auto value = expr.evaluate();
+            if (expr.hasError()) qFatal("%s", qPrintable(expr.error().toString()));
+            return value;
+        };
+        if (qEnvironmentVariableIsSet("CAPTURE_INIT")) {
+            if (!eval("Account.create(CoreCrypto.generate_mnemonicphrase())").toBool())
+                qFatal("Failed to create temporary screenshot identity");
+            std::_Exit(EXIT_SUCCESS);
+        }
+        if (mobile != eval("mobilePreviewEnabled").toBool())
+            qFatal("Mobile preview requires a Debug build");
+        if (mobile && stage == 0) {
+            // Reserve the simulated system bars inside the phone's nominal screen.
+            const int appHeight = main->property("mobilePreviewSize").toSize().height()
+                                  - statusBarHeight - gestureBarHeight;
+            if (main->height() != appHeight) {
+                main->setMinimumHeight(appHeight);
+                main->setMaximumHeight(appHeight);
+                main->setHeight(appHeight);
+                return; // let the list, its glass backdrop and the compositor resize
+            }
+        }
+        if (stage == 0) {
+            if (!eval("!!currentMainPage() && contactsModel.getFirstName(0).length > 0").toBool()) return;
+            if (qEnvironmentVariableIsSet("CAPTURE_REQUIRE_CONNECTION") &&
+                !eval("connections.isAuthenticated(contactsModel.getServer(0))").toBool()) return;
+            if (mobile) capture(main, "mobile-chats", true);
+            eval("currentMainPage().openChat(0, contactsModel.getServer(0), contactsModel.getPubKeyFingerprint(0), 0)");
+        } else if (stage == 1) {
+            if (!eval("messageModel.rowCount() > 0").toBool()) return;
+            capture(main, mobile ? "mobile-chat" : "desktop-chat", mobile);
+        }
+        if (stage == 1 || stage == 2) {
+            auto page = eval("currentMainPage()").value<QObject *>();
+            // Capture the earlier video and album together at their natural size.
+            QQmlExpression scroll(qmlContext(page), page,
+                "mainChatContainer.stopFollowingBottom(); messagesList.forceLayout(); "
+                "var idx = messageModel.indexOfMessageId(" + qEnvironmentVariable("CAPTURE_VIDEO_ID") +
+                "); messagesList.positionViewAtIndex(idx, ListView.Beginning); "
+                "var item = messagesList.itemAtIndex(idx); if (item) messagesList.contentY = item.y - 4");
+            scroll.evaluate();
+            if (scroll.hasError()) qFatal("%s", qPrintable(scroll.error().toString()));
+        } else if (stage == 3) {
+            capture(main, mobile ? "mobile-chat-media" : "desktop-chat-media", mobile);
+            // The desktop binary's CallManager always opens a desktop window,
+            // including in mobile preview. Mount the Android component exactly
+            // where CallManager mounts it on a phone.
+            const QString file = mobile ? "MobileCallView.qml" : "CallWindow.qml";
+            QQmlComponent component(ctx->engine(), QUrl("qrc:/qt/qml/client/" + file));
+            QVariantMap props{
+                {"type", "incoming"}, {"status", "request"},
+                {"mainTitleText", QCoreApplication::translate("CallManager", "Incoming Call")},
+                {"mainCallInfo", QCoreApplication::translate("CallManager", "Incoming Call")},
+                {"descriptionCallVisible", false},
+                {"firstName", eval("contactsModel.getFirstName(0)")},
+                {"contactServer", eval("contactsModel.getServer(0)")},
+                {"contactPubKey", eval("contactsModel.getPubKeyFingerprint(0)")},
+                {"avatarSource", eval("contactsModel.getAvatarSource(0)")}
+            };
+            call = component.createWithInitialProperties(props, ctx);
+            if (!call) qFatal("%s", qPrintable(component.errorString()));
+            if (mobile) {
+                auto item = qobject_cast<QQuickItem *>(call);
+                item->setParent(main->contentItem());
+                item->setParentItem(main->contentItem());
+            } else {
+                qobject_cast<QQuickWindow *>(call)->show();
+            }
+        } else if (stage == 4) {
+            capture(mobile ? main : qobject_cast<QQuickWindow *>(call),
+                    mobile ? "mobile-call" : "desktop-call", mobile);
+            timer->stop();
+            std::_Exit(EXIT_SUCCESS);
+        }
+        ++stage;
+    });
+    timer->start();
+}
+"""
+
+
+def cached_image(cache, name, url):
+    cache.mkdir(exist_ok=True)
+    path = cache / name
+    if path.is_file():
+        return path
+    try:
+        data = subprocess.check_output(["curl", "-fsSL", "--retry", "2", "--max-time", "20", url])
+        if not data.startswith((b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")):
+            raise ValueError("expected a JPEG or PNG")
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        raise SystemExit(f"Не удалось загрузить изображение {url}: {exc}") from exc
+    with tempfile.NamedTemporaryFile(dir=cache, delete=False) as tmp:
+        tmp.write(data)
+    Path(tmp.name).replace(path)
+    return path
+
+
+def attachment(path, media_type, mime_type, duration=0):
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    return {"file_id": digest, "file_name": path.name, "local_path": str(path),
+            "file_size": path.stat().st_size, "file_sha256": digest,
+            "media_type": media_type, "mime_type": mime_type, "duration_ms": duration}
+
+
+def make_voice(folder):
+    wav = folder / "note.wav"
+    opus = folder / "note.opus"
+    subprocess.run(["espeak-ng", "-v", "en", "-s", "155", "-w", wav,
+                    "I'll bring the photographs. See you at the library tonight."], check=True)
+    ffmpeg = ["ffmpeg", "-loglevel", "error", "-nostdin"]
+    subprocess.run([*ffmpeg, "-i", wav, "-ac", "1", "-ar", "48000", "-c:a", "libopus",
+                    "-application", "voip", "-frame_duration", "20", opus], check=True)
+    # Patronus stores a length before each 20 ms Opus packet (voicecliputils.cpp).
+    sizes = subprocess.check_output(["ffprobe", "-v", "error", "-show_packets",
+                                     "-show_entries", "packet=size", "-of", "json", opus])
+    packets = json.loads(sizes)["packets"]
+    payload = subprocess.check_output([*ffmpeg, "-i", opus, "-map", "0:a", "-c", "copy",
+                                       "-f", "data", "-"])
+    duration = 20 * len(packets)
+    voice = folder / "library-note.corevoice"
+    with voice.open("wb") as out:
+        out.write(struct.pack(">8sBII", b"ARCVOIC1", 1, duration, len(packets)))
+        offset = 0
+        for packet in packets:
+            size = int(packet["size"])
+            out.write(struct.pack(">I", size))
+            out.write(payload[offset:offset + size])
+            offset += size
+        if offset != len(payload):
+            raise ValueError("Incomplete voice clip")
+    return attachment(voice, "audio", "application/x-core-voice-opus", duration)
+
+
+def media_messages(folder):
+    # Library of Congress, March on Washington, August 1963. The catalog URLs
+    # are https://www.loc.gov/resource/ppmsca.<number>/ for these originals.
+    photos = []
+    for number, name in [("37229", "marchers"), ("37245", "placards"), ("03130", "reflecting-pool")]:
+        url = f"https://tile.loc.gov/storage-services/service/pnp/ppmsca/{number[:3]}00/{number}r.jpg"
+        photos.append(cached_image(BUILD / "screenshot-media", name + ".jpg", url))
+    # Make an actual six-second MP4 slideshow from the archive photographs.
+    for index, photo in enumerate(photos):
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-nostdin", "-i", photo, "-vf",
+                        "scale=640:360:force_original_aspect_ratio=increase,crop=640:360,setsar=1",
+                        "-frames:v", "1", folder / f"frame-{index}.png"], check=True)
+    video = folder / "march-on-washington.mp4"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-nostdin", "-framerate", "1/2",
+                    "-i", folder / "frame-%d.png", "-vf", "fps=24",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", video], check=True)
+    album_caption = "Placards and the Reflecting Pool, August 1963."
+    album = {"caption": album_caption,
+             "items": [attachment(p, "image", "image/jpeg") for p in photos[1:]]}
+    # MessageModel::MESSAGE_TYPE: FILE=3, AUDIO=4, ALBUM=5.
+    return [(1, "I made a slideshow for the human rights talk.", 0, None),
+            (1, "Video", 3, attachment(video, "video", "video/mp4", 6000)),
+            (0, album_caption, 5, album),
+            (0, "Here's the voting rights photo for tonight.", 0, None),
+            (0, "Photo", 3, attachment(photos[0], "image", "image/jpeg")),
+            (1, "Voice message", 4, make_voice(folder))]
+
+
+def seed(profile):
+    now = dt.datetime.now().astimezone()
+    morning = now.replace(hour=9, minute=40, second=0, microsecond=0)
+    if morning > now:
+        morning -= dt.timedelta(days=1)
+    end = int(morning.timestamp())
+    media = media_messages(profile)
+    catalog = (ROOT / "client/NameStylePresets.js").read_text()
+    presets = dict(re.findall(r'name:\s*"([^"]+)"\s*,\s*css:\s*"([^"]+)"', catalog))
+    with sqlite3.connect(profile / "main.db") as db:
+        server, = db.execute("SELECT value FROM textsettings WHERE name='serverAddress'").fetchone()
+        for index, (nick, preset, preview) in enumerate(CONTACTS):
+            key = hashlib.sha256(f"demo-{index}".encode()).hexdigest()
+            stamp = end - index * 1800
+            seen = dt.datetime.fromtimestamp(stamp, dt.timezone.utc).isoformat()
+            picture = ROOT / "avatars-test" / f"{index + 1}.jpg"
+            db.execute("INSERT INTO contacts(serverAddress,pubKey,firstName,nameStyle,avatar,lastOnline,pinRank) "
+                       "VALUES(?,?,?,?,?,?,?)",
+                       (server, key, nick, presets[preset], picture.read_bytes(), seen, PIN_RANKS.get(nick, 0)))
+            messages = [(0, preview, 0, None)] if index else [
+                (own, body, 0, None) for own, body in DIALOG] + media
+            for i, (own, body, kind, content) in enumerate(messages):
+                sent = stamp - (len(messages) - 1 - i) * 60
+                db.execute("INSERT INTO messages(id,serverAddress,fromPubKey,type,text,t,content,"
+                           "isOwn,isSended,isReceived,isReaded) VALUES(?,?,?,?,?,?,?,?,1,1,?)",
+                           (sent, server, key, kind, body, sent,
+                            json.dumps(content).encode() if content else None, own, index not in (2, 4)))
+                if content and content.get("media_type") == "video":
+                    video_id = sent
+    return video_id
+
+
+@contextmanager
+def hidden_display(work, env):
+    runtime = work / "runtime"
+    runtime.mkdir(mode=0o700)
+    env.update(XDG_RUNTIME_DIR=str(runtime), WAYLAND_DISPLAY="patronus-capture",
+               QT_QPA_PLATFORM="wayland")
+    env.pop("DISPLAY", None)
+    env.pop("WAYLAND_SOCKET", None)
+    env.pop("SESSION_MANAGER", None)
+    with (work / "display.log").open("w+") as log:
+        command = ["dbus-run-session", "--", "kwin_wayland", "--virtual", "--no-lockscreen",
+                   "--no-global-shortcuts", "--no-kactivities", "--width", "2560",
+                   "--height", "1800", "--socket", env["WAYLAND_DISPLAY"]]
+        proc = subprocess.Popen(command, env=env, stdout=log, stderr=log, start_new_session=True)
+        try:
+            deadline = time.monotonic() + 15
+            while not (runtime / env["WAYLAND_DISPLAY"]).is_socket():
+                if proc.poll() is not None or time.monotonic() >= deadline:
+                    log.seek(0)
+                    raise SystemExit("Не запустился виртуальный дисплей.\n" + log.read()[-2500:])
+                time.sleep(0.1)
+            yield
+        finally:
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGTERM)
+                proc.wait(timeout=10)
+
+
+def main():
+    if not (BUILD / "CMakeCache.txt").exists():
+        raise SystemExit("Сначала соберите debug-клиент по инструкции в BUILD.md.")
+    subprocess.run(["cmake", "--build", BUILD, "--target", "patronus", "--parallel", "4"],
+                   check=True)
+    cache = {}
+    for line in (BUILD / "CMakeCache.txt").read_text().splitlines():
+        if "=" in line and not line.startswith(("#", "//")):
+            key, value = line.split("=", 1)
+            cache[key.split(":")[0]] = value
+    with tempfile.TemporaryDirectory(prefix="patronus-screens-") as tmp:
+        work = Path(tmp)
+        qtlib = Path(cache["Qt6_DIR"]).parents[1]
+        env = dict(os.environ, PKG_CONFIG_PATH=str(qtlib / "pkgconfig"))
+        flags = subprocess.check_output(["pkg-config", "--cflags", "--libs", "Qt6Quick"],
+                                        env=env, text=True)
+        source = work / "driver.cpp"
+        source.write_text(DRIVER)
+        subprocess.run([cache["CMAKE_CXX_COMPILER"], "-std=c++17", "-shared", "-fPIC",
+                        source, "-o", work / "libqttestability.so", *shlex.split(flags)], check=True)
+        profile = work / "PatronusData"
+        profile.mkdir()
+        env.update(APPIMAGE=str(work / "patronus"), HOME=tmp, CAPTURE_DIR=tmp,
+                   XDG_CONFIG_HOME=str(work / "config"), XDG_DATA_HOME=str(work / "data"),
+                   XDG_CACHE_HOME=str(work / "cache"),
+                   QT_SCALE_FACTOR="2", PULSE_SERVER="unix:/dev/null",
+                   LD_LIBRARY_PATH=os.pathsep.join([tmp, str(qtlib), env.get("LD_LIBRARY_PATH", "")]))
+        env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + str(work / "unused-bus")
+        env.pop("CAPTURE_INIT", None)
+
+        def run(*args, init=False):
+            with (work / "client.log").open("w+") as log:
+                try:
+                    subprocess.run([BUILD / "patronus", "-testability", *args], cwd=work,
+                                   env={**env, **({"CAPTURE_INIT": "1"} if init else {})},
+                                   stdout=log, stderr=log, timeout=45, check=True)
+                except (subprocess.SubprocessError, OSError) as exc:
+                    log.seek(0)
+                    raise SystemExit(f"Клиент не завершил съёмку: {exc}\n{log.read()[-5000:]}")
+
+        with hidden_display(work, env):
+            run("--mobile_preview", init=True)
+            env["CAPTURE_VIDEO_ID"] = str(seed(profile))
+            run()
+            run("--mobile_preview")
+        output = ROOT / "screenshots"
+        names = ("desktop-chat", "desktop-chat-media", "desktop-call", "mobile-chats",
+                 "mobile-chat", "mobile-chat-media", "mobile-call")
+        for name in names:
+            if not (work / f"{name}.png").is_file():
+                raise SystemExit(f"Отсутствует снимок {name}")
+        output.mkdir(exist_ok=True)
+        for name in names:
+            shutil.copyfile(work / f"{name}.png", output / f"{name}.png")
+            print(output / f"{name}.png")
+
+
+if __name__ == "__main__":
+    main()

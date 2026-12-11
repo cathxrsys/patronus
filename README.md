@@ -14,7 +14,7 @@ English: [Overview](#overview) | [Quick Start](#quick-start) | [Screenshots](#sc
 
 Русский: [Обзор](#обзор) | [Быстрый старт](#быстрый-старт) | [Скриншоты](#screenshots) | [Сравнение](#сравнение) | [Структура репозитория](#структура-репозитория) | [Сборка из исходников](#сборка-из-исходников) | [Собственный сервер](#собственный-сервер) | [Модель безопасности](#модель-безопасности) | [Обновления](UPDATES.md) | [Бета-статус](#бета-статус) | [Дисклеймер](#дисклеймер) | [Дорожная карта](#дорожная-карта) | [Донаты](DONATE.md)
 
-![Desktop main window](images/main_form.png)
+<a href="screenshots/desktop-chat.png"><img src="screenshots/desktop-chat.png" width="640" alt="Desktop chat with pinned conversations, a photo and a voice message"></a>
 
 ## Overview
 
@@ -54,13 +54,20 @@ If you already know why this project exists and just want the right entry point:
 
 ## Screenshots
 
-![Desktop main window](images/main.png)
+### Desktop · Десктоп
 
-![Mobile UI main screen](images/main_form_mobile.png)
+<a href="screenshots/desktop-chat-media.png"><img src="screenshots/desktop-chat-media.png" width="640" alt="Video and photo album in a desktop conversation"></a>
 
-![Mobile call window](images/call_mobile.png)
+<a href="screenshots/desktop-call.png"><img src="screenshots/desktop-call.png" width="240" alt="Incoming call on desktop"></a>
 
-![Desktop call window](images/call.png)
+### Mobile · Мобильная версия
+
+<p>
+<a href="screenshots/mobile-chats.png"><img src="screenshots/mobile-chats.png" width="162" title="Chats · Чаты" alt="Chat list with two pinned conversations"></a>
+<a href="screenshots/mobile-chat.png"><img src="screenshots/mobile-chat.png" width="162" title="Conversation · Переписка" alt="Open chat with a photo and a voice message"></a>
+<a href="screenshots/mobile-chat-media.png"><img src="screenshots/mobile-chat-media.png" width="162" title="Media · Медиа" alt="Video preview and a two-photo album"></a>
+<a href="screenshots/mobile-call.png"><img src="screenshots/mobile-call.png" width="162" title="Call · Звонок" alt="Incoming call on mobile"></a>
+</p>
 
 ## Comparison
 
@@ -120,7 +127,7 @@ The repository currently contains these major parts:
 4. `doubleratchet/` — the protocol and ratchet implementation used by the client.
 5. `coreutils/` — shared support code.
 6. `certgen/` — a small utility that generates a mnemonic, derives keys, and writes a certificate JSON file.
-7. `images/` — screenshots used in this documentation.
+7. `screenshots/` — screenshots used in this documentation.
 
 ## Security Model
 
@@ -1141,7 +1148,7 @@ Patronus — это мессенджер с приоритетом на безо
 4. `doubleratchet/` — реализация протокола и ratchet-логики.
 5. `coreutils/` — вспомогательный общий код.
 6. `certgen/` — утилита, которая генерирует мнемонику, выводит fingerprint и сохраняет certificate JSON.
-7. `images/` — изображения и скриншоты для документации.
+7. `screenshots/` — изображения и скриншоты для документации.
 
 ## Модель безопасности
 
