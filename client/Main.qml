@@ -5883,9 +5883,15 @@ Window {
                                     messagesList.highlightMid = mid
                                     replyHighlightTimer.restart()
                                 }
-                                // IME and composer animations can resize the viewport after the
-                                // native keyboard signal. Follow once the anchors have settled.
-                                onHeightChanged: mainChatContainer.followBottomIfNeeded()
+                                onHeightChanged: {
+                                    // When the IME pan hands off to the resized viewport,
+                                    // anchor the last row before this geometry is painted.
+                                    if (Platform.isAndroid && mainChatContainer.visible && mainChatContainer.autoFollowBottom
+                                            && count > 0 && height > 0 && !dragging && !flicking)
+                                        positionViewAtEnd()
+                                    else
+                                        mainChatContainer.followBottomIfNeeded()
+                                }
                                 onContentHeightChanged: mainChatContainer.followBottomIfNeeded()
                                 onContentYChanged: {
                                     if ((dragging || flicking) && !atYEnd)
@@ -7834,8 +7840,8 @@ Window {
                             }
                             visible: !mainChatContainer.currentContactRevoked
                             anchors.bottom: parent.bottom
-                            readonly property bool keyboardVisible: (AndroidSystemUi.available && AndroidSystemUi.keyboardHeight > 0) || Qt.inputMethod.visible
-                            readonly property real bottomClearance: mainPagePage.isMobileLayout ? (keyboardVisible ? 30 : 22)
+                            // Android keeps the same clearance through every IME frame.
+                            readonly property real bottomClearance: mainPagePage.isMobileLayout ? ((Platform.isAndroid || Qt.inputMethod.visible) ? 30 : 22)
                                 : (mainChatContainer.floatingPanels ? 12 : 0)
                             anchors.bottomMargin: parent.height - mainChatContainer.visibleChatHeight + bottomClearance
                             anchors.left: parent.left
