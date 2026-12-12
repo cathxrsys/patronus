@@ -8794,15 +8794,23 @@ Window {
                                         }
                                     }
 
-                                    // Same treatment as the other floating panels (composer
-                                    // pill, emoji picker): tinted surface + tapered PanelBorder
-                                    // rim instead of a flat uniform border.
                                     background: Rectangle {
+                                        id: attachMenuBackground
                                         radius: 12
-                                        color: mainWindow.chatPanelSurface
+                                        color: glassPreferences.active ? "transparent" : mainWindow.chatPanelSurface
 
+                                        Loader {
+                                            anchors.fill: parent
+                                            active: attachOptionsPopup.visible && glassPreferences.active
+                                            sourceComponent: WallpaperGlass {
+                                                preferences: glassPreferences
+                                                backdropItem: messagesContainer
+                                                cornerRadius: attachMenuBackground.radius
+                                                backdrop: theme.background
+                                            }
+                                        }
                                         PanelBorder {
-                                            edgeColor: mainWindow.chatPanelBorderColor
+                                            edgeColor: glassPreferences.active ? mainWindow.glassBorderColor : mainWindow.chatPanelBorderColor
                                         }
                                     }
 
