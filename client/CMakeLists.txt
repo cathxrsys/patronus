@@ -310,6 +310,8 @@ qt_add_executable(patronus
     src/emotecatalog.cpp
     src/emotetext.h
     src/emotetext.cpp
+    src/pickeremote.h
+    src/pickeremote.cpp
     src/fonthelper.h
     src/wheelscroller.h
     src/apppaths.cpp

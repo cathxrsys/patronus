@@ -2717,6 +2717,48 @@ Window {
         }
     }
 
+    component ChatPreviewPlayer: MediaPlayer {
+        required property bool livePreview
+        required property bool keyboardInMotion
+        property bool staticFrameReady: false
+        property bool initialized: false
+        loops: MediaPlayer.Infinite
+
+        function syncPlayback() {
+            if (!initialized)
+                return
+            if (keyboardInMotion || (!livePreview && staticFrameReady)) {
+                if (playbackState === MediaPlayer.PlayingState)
+                    pause()
+            } else if (playbackState !== MediaPlayer.PlayingState) {
+                play()
+            }
+        }
+
+        Component.onCompleted: {
+            initialized = true
+            syncPlayback()
+        }
+        Component.onDestruction: stop()
+        onKeyboardInMotionChanged: syncPlayback()
+        onLivePreviewChanged: {
+            staticFrameReady = false
+            if (!livePreview)
+                position = 0
+            syncPlayback()
+        }
+        onMediaStatusChanged: {
+            if (mediaStatus === MediaPlayer.LoadedMedia || mediaStatus === MediaPlayer.BufferedMedia)
+                syncPlayback()
+        }
+        onPositionChanged: function(position) {
+            if (!livePreview && !staticFrameReady && playbackState === MediaPlayer.PlayingState && position >= 1) {
+                staticFrameReady = true
+                pause()
+            }
+        }
+    }
+
     component ContactInviteQr: QrImageItem {
         id: inviteQr
         required property bool active
@@ -3877,6 +3919,7 @@ Window {
         Page {
             objectName: "mainPage"
             id: mainPagePage
+            readonly property bool keyboardInMotion: AndroidSystemUi.keyboardAnimating || legacyPan.running
             property int sideBarWidth: 300
             property int rightBarWidth: 350
             readonly property bool isMobileLayout: Platform.isMobile
@@ -4757,7 +4800,7 @@ Window {
                                                         singleLine: true
                                                         color: theme.halfAccent
                                                         opacity: chatDelegate.selectedChat ? 1 : 0.6
-                                                        playing: visible && Application.state === Qt.ApplicationActive
+                                                        playing: visible && Application.state === Qt.ApplicationActive && !mainPagePage.keyboardInMotion
                                                                  && chatDelegate.y + chatDelegate.height > chats.contentY
                                                                  && chatDelegate.y < chats.contentY + chats.height
                                                         Accessible.role: Accessible.StaticText
@@ -6455,59 +6498,12 @@ Window {
                                                                             muted: true
                                                                         }
 
-                                                                        MediaPlayer {
-                                                                            id: albumPreviewMediaPlayer
+                                                                        ChatPreviewPlayer {
+                                                                            livePreview: mainWindow.liveMediaPreviewEnabled
+                                                                            keyboardInMotion: mainPagePage.keyboardInMotion
                                                                             source: mainWindow.toLocalFileUrl(modelData.localPath)
                                                                             audioOutput: albumPreviewAudioOutput
                                                                             videoOutput: albumPreviewVideoOutput
-                                                                            loops: MediaPlayer.Infinite
-                                                                            readonly property int staticPreviewPausePositionMs: 1
-                                                                            property bool staticPreviewPauseApplied: false
-
-                                                                            function refreshPreviewPlayback() {
-                                                                                staticPreviewPauseApplied = false
-
-                                                                                if (mainWindow.liveMediaPreviewEnabled) {
-                                                                                    if (playbackState !== MediaPlayer.PlayingState)
-                                                                                        play()
-                                                                                    return
-                                                                                }
-
-                                                                                position = 0
-                                                                                if (playbackState !== MediaPlayer.PlayingState)
-                                                                                    play()
-                                                                            }
-
-                                                                            Component.onCompleted: refreshPreviewPlayback()
-                                                                            Component.onDestruction: stop()
-
-                                                                            onPositionChanged: {
-                                                                                if (!mainWindow.liveMediaPreviewEnabled
-                                                                                        && !staticPreviewPauseApplied
-                                                                                        && playbackState === MediaPlayer.PlayingState
-                                                                                        && position >= staticPreviewPausePositionMs) {
-                                                                                    staticPreviewPauseApplied = true
-                                                                                    pause()
-                                                                                }
-                                                                            }
-
-                                                                            onMediaStatusChanged: {
-                                                                                if (mediaStatus === MediaPlayer.LoadedMedia || mediaStatus === MediaPlayer.BufferedMedia) {
-                                                                                    if (mainWindow.liveMediaPreviewEnabled) {
-                                                                                        if (playbackState !== MediaPlayer.PlayingState)
-                                                                                            play()
-                                                                                    } else if (!staticPreviewPauseApplied && playbackState === MediaPlayer.StoppedState) {
-                                                                                        play()
-                                                                                    }
-                                                                                }
-                                                                            }
-                                                                        }
-
-                                                                        Connections {
-                                                                            target: mainWindow
-                                                                            function onLiveMediaPreviewEnabledChanged() {
-                                                                                albumPreviewMediaPlayer.refreshPreviewPlayback()
-                                                                            }
                                                                         }
 
                                                                         VideoOutput {
@@ -6655,7 +6651,7 @@ Window {
                                                         content: bubble.emoteLayout
                                                         pixelSize: 13
                                                         color: bubble.foreground
-                                                        playing: visible && delegateItem.isInViewport && Application.state === Qt.ApplicationActive
+                                                        playing: visible && delegateItem.isInViewport && Application.state === Qt.ApplicationActive && !mainPagePage.keyboardInMotion
                                                     }
                                                     Text {
                                                         width: parent.width
@@ -6884,7 +6880,6 @@ Window {
                                                                 property real sourceRectWidth: previewVideoOutput.sourceRect.width
                                                                 property real sourceRectHeight: previewVideoOutput.sourceRect.height
                                                                 property real cachedAspectRatio: 0
-                                                                property bool staticPreviewPauseApplied: false
 
                                                                 AudioOutput {
                                                                     id: previewAudioOutput
@@ -6892,59 +6887,12 @@ Window {
                                                                     muted: true
                                                                 }
 
-                                                                MediaPlayer {
-                                                                    id: previewMediaPlayer
+                                                                ChatPreviewPlayer {
+                                                                    livePreview: mainWindow.liveMediaPreviewEnabled
+                                                                    keyboardInMotion: mainPagePage.keyboardInMotion
                                                                     source: mediaPreview.mediaUrl
                                                                     audioOutput: previewAudioOutput
                                                                     videoOutput: previewVideoOutput
-                                                                    loops: MediaPlayer.Infinite
-                                                                    readonly property int staticPreviewPausePositionMs: 1
-
-                                                                    function refreshPreviewPlayback() {
-                                                                        videoPreviewItem.staticPreviewPauseApplied = false
-
-                                                                        if (mainWindow.liveMediaPreviewEnabled) {
-                                                                            if (playbackState !== MediaPlayer.PlayingState)
-                                                                                play()
-                                                                            return
-                                                                        }
-
-                                                                        position = 0
-                                                                        if (playbackState !== MediaPlayer.PlayingState)
-                                                                            play()
-                                                                    }
-
-                                                                    Component.onCompleted: refreshPreviewPlayback()
-                                                                    Component.onDestruction: stop()
-
-                                                                    onPositionChanged: {
-                                                                        if (!mainWindow.liveMediaPreviewEnabled
-                                                                                && !videoPreviewItem.staticPreviewPauseApplied
-                                                                                && playbackState === MediaPlayer.PlayingState
-                                                                                && position >= staticPreviewPausePositionMs) {
-                                                                            videoPreviewItem.staticPreviewPauseApplied = true
-                                                                            pause()
-                                                                        }
-                                                                    }
-
-                                                                    onMediaStatusChanged: {
-                                                                        if (mediaStatus === MediaPlayer.LoadedMedia || mediaStatus === MediaPlayer.BufferedMedia) {
-                                                                            if (mainWindow.liveMediaPreviewEnabled) {
-                                                                                if (playbackState !== MediaPlayer.PlayingState)
-                                                                                    play()
-                                                                            } else if (!videoPreviewItem.staticPreviewPauseApplied
-                                                                                    && playbackState === MediaPlayer.StoppedState) {
-                                                                                play()
-                                                                            }
-                                                                        }
-                                                                    }
-                                                                }
-
-                                                                Connections {
-                                                                    target: mainWindow
-                                                                    function onLiveMediaPreviewEnabledChanged() {
-                                                                        previewMediaPlayer.refreshPreviewPlayback()
-                                                                    }
                                                                 }
 
                                                                 VideoOutput {
@@ -7309,6 +7257,7 @@ Window {
                                                         cache: false
                                                         asynchronous: true
                                                         playing: delegateItem.isInViewport && Application.state === Qt.ApplicationActive
+                                                        paused: mainPagePage.keyboardInMotion
                                                     }
                                                 }
                                             }
@@ -7317,7 +7266,7 @@ Window {
                                                 EmoteText {
                                                     content: bubble.emoteLayout
                                                     color: bubble.foreground
-                                                    playing: visible && delegateItem.isInViewport && Application.state === Qt.ApplicationActive
+                                                    playing: visible && delegateItem.isInViewport && Application.state === Qt.ApplicationActive && !mainPagePage.keyboardInMotion
                                                     Accessible.role: Accessible.StaticText
                                                     Accessible.name: model.text
                                                 }
@@ -8017,6 +7966,7 @@ Window {
 
                                 EmojiPicker {
                                     id: emojiPicker
+                                    keyboardInMotion: mainPagePage.keyboardInMotion
                                     // Desktop: a small bubble floating above the smile button.
                                     // Mobile: docks full-width at the bottom of the window,
                                     // replacing the keyboard's screen space (mainWindow.
@@ -8187,7 +8137,7 @@ Window {
                                         id: emoteEditor
                                         editor: messageInput
                                         pixelSize: messageInput.font.pixelSize
-                                        playing: messageInput.visible && Application.state === Qt.ApplicationActive
+                                        playing: messageInput.visible && Application.state === Qt.ApplicationActive && !mainPagePage.keyboardInMotion
                                     }
                                     onInputMethodComposingChanged: if (!inputMethodComposing) Qt.callLater(emoteEditor.refresh)
                                     width: messageInputScrollView.width
@@ -8269,6 +8219,7 @@ Window {
                                     }
                                     EmojiPicker {
                                         id: emoteHints
+                                        keyboardInMotion: mainPagePage.keyboardInMotion
                                         width: emojiPicker.width
                                         filteredItems: messageInput.emotePrefix
                                             ? Emotes.items.filter(item => item.code.startsWith(messageInput.emotePrefix))

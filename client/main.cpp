@@ -45,6 +45,7 @@
 #include "src/emotecatalog.h"
 #include "src/emoteeditor.h"
 #include "src/emotetext.h"
+#include "src/pickeremote.h"
 #include "src/fonthelper.h"
 #include "src/imageprovider.h"
 #include "src/languagechanger.h"
@@ -286,6 +287,7 @@ int main(int argc, char* argv[]) {
 
   qmlRegisterType<EmoteEditor>("App.Ui", 1, 0, "EmoteEditor");
   qmlRegisterType<EmoteText>("App.Ui", 1, 0, "EmoteText");
+  qmlRegisterType<PickerEmote>("App.Ui", 1, 0, "PickerEmote");
   qmlRegisterType<WallpaperSurface>("App.Ui", 1, 0, "WallpaperSurface");
   qmlRegisterType<WheelScroller>("App.Ui", 1, 0, "WheelScroller");
 

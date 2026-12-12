@@ -1,4 +1,5 @@
 import QtQuick
+import App.Ui 1.0
 import QtQuick.Layouts
 import QtQuick.Controls.Material
 import "EmojiData.js" as EmojiData
@@ -15,6 +16,7 @@ import "EmojiData.js" as EmojiData
 // dynamic-scoping pattern BoolSetting/TextSetting already use.
 Popup {
     id: root
+    required property bool keyboardInMotion
 
     signal picked(string emoji)
     property var filteredItems: null
@@ -131,6 +133,19 @@ Popup {
             clip: true
             model: root.currentList
 
+            // Show stills first, then start one visible row at a time.
+            readonly property bool canAnimate: root.opened && !root.keyboardInMotion
+                                               && !moving && Application.state === Qt.ApplicationActive
+            property int activeRows: 0
+            onCanAnimateChanged: activeRows = 0
+            onModelChanged: activeRows = 0
+            Timer {
+                interval: grid.activeRows === 0 ? 90 : 40
+                repeat: true
+                running: grid.canAnimate && grid.activeRows < Math.ceil(grid.height / grid.cellHeight)
+                onTriggered: ++grid.activeRows
+            }
+
             readonly property int columns: Math.max(6, Math.floor(width / root.minCell))
             cellWidth: Math.floor(width / columns)
             cellHeight: cellWidth
@@ -161,16 +176,16 @@ Popup {
                     color: cellHover.hovered ? mainWindow.mixColors(theme.background, theme.accent, 0.14)
                                              : "transparent"
                 }
-                AnimatedImage {
+                readonly property bool inView: y + height > grid.contentY
+                                               && y < grid.contentY + grid.height
+                PickerEmote {
                     anchors.centerIn: parent
                     width: parent.width - 8
                     height: parent.height - 8
-                    fillMode: Image.PreserveAspectFit
-                    cache: false
-                    asynchronous: true
-                    source: root.visible && modelData.source ? modelData.source : ""
-                    playing: root.visible && Application.state === Qt.ApplicationActive
-                             && parent.y + parent.height > grid.contentY && parent.y < grid.contentY + grid.height
+                    source: root.visible && parent.inView && modelData.source
+                            ? modelData.source : ""
+                    playing: parent.inView && grid.canAnimate && grid.activeRows > 0
+                             && parent.y < grid.contentY + grid.activeRows * grid.cellHeight
                 }
                 Text {
                     anchors.centerIn: parent
@@ -225,14 +240,12 @@ Popup {
                         color: parent.active ? mainWindow.mixColors(theme.background, theme.accent, 0.18)
                                              : mainWindow.mixColors(theme.background, Qt.rgba(1, 1, 1, 1), 0.05)
                     }
-                    AnimatedImage {
+                    PickerEmote {
                         anchors.centerIn: parent
                         width: parent.height - 8
                         height: width
-                        fillMode: Image.PreserveAspectFit
-                        cache: false
                         source: root.visible && modelData.key === "custom" ? Emotes.tabIcon : ""
-                        playing: root.visible && Application.state === Qt.ApplicationActive
+                        playing: grid.canAnimate && grid.activeRows > 0
                     }
                     Text {
                         anchors.centerIn: parent

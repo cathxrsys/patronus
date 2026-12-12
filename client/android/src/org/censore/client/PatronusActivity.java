@@ -479,6 +479,7 @@ public class PatronusActivity extends QtActivity {
                     public void onPrepare(WindowInsetsAnimation animation) {
                         if ((animation.getTypeMask() & WindowInsets.Type.ime()) != 0) {
                             imeAnimations.add(animation);
+                            reportKeyboardHeight(Math.max(0, lastReportedKeyboardHeight), true);
                         }
                     }
 
