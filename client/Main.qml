@@ -37,9 +37,6 @@ Window {
     // so the panel can match the keyboard's own height even if opened before
     // the keyboard has ever been shown (first tap of a fresh session).
     property int lastKnownKeyboardHeight: 0
-    // Set around the emoji panel's opening jump so `stack`'s bottomMargin
-    // Behavior is skipped for that one instant change (see emojiButton).
-    property bool suppressBottomMarginAnimation: false
 
     // Servers currently replaying their offline backlog (between MainSignals'
     // syncStarted and syncEnded). While any is syncing we suppress "new message"
@@ -1706,13 +1703,6 @@ Window {
         anchors.bottomMargin: mainWindow.safeBottomInset + Math.max(
             (Platform.isAndroid && AndroidSystemUi.available && AndroidSystemUi.edgeToEdge) ? AndroidSystemUi.keyboardHeight : 0,
             mainWindow.emojiPanelHeight)
-        Behavior on anchors.bottomMargin {
-            enabled: Platform.isAndroid && AndroidSystemUi.available && !mainWindow.suppressBottomMarginAnimation
-            // onProgress fires at 60fps but QueuedConnection can batch updates,
-            // causing discrete jumps. SmoothedAnimation at high velocity
-            // interpolates between batched steps without lagging behind keyboard.
-            SmoothedAnimation { velocity: 8000; easing.type: Easing.OutCubic }
-        }
         anchors.left: parent.left
         anchors.right: parent.right
         width: parent.width
@@ -5017,8 +5007,15 @@ Window {
                             scrollToBottomTimer.stop()
                         }
                         function followBottomIfNeeded() {
-                            if (autoFollowBottom || pendingScrollToBottom)
-                                scheduleScrollToBottom()
+                            Qt.callLater(mainChatContainer.alignAfterResize)
+                        }
+                        function alignAfterResize() {
+                            if (!visible || !autoFollowBottom || messagesList.height <= 0 || !messagesList.count)
+                                return
+                            if (pendingScrollToBottom)
+                                tryScrollToBottom()
+                            else if (!messagesList.atYEnd)
+                                messagesList.positionViewAtEnd()
                         }
                         function tryScrollToBottom() {
                             if (!pendingScrollToBottom || !visible || messagesList.height <= 0 || messagesList.count <= 0)
@@ -5852,7 +5849,7 @@ Window {
                                 }
                                 // IME and composer animations can resize the viewport after the
                                 // native keyboard signal. Follow once the anchors have settled.
-                                onHeightChanged: Qt.callLater(mainChatContainer.followBottomIfNeeded)
+                                onHeightChanged: mainChatContainer.followBottomIfNeeded()
                                 onContentHeightChanged: mainChatContainer.followBottomIfNeeded()
                                 onContentYChanged: {
                                     if ((dragging || flicking) && !atYEnd)
@@ -8047,24 +8044,8 @@ Window {
                                         } else {
                                             // Capture the keyboard's current (or last-known) height
                                             // so the panel replaces it at the same size with no
-                                            // layout jump. When the keyboard was NEVER shown this
-                                            // session, `stack`'s bottomMargin starts at 0 and would
-                                            // otherwise animate up to match — but the panel itself
-                                            // appears instantly, so for one tick that animation lag
-                                            // left the panel overlapping the (not-yet-repositioned)
-                                            // composer. Suppress it for this one jump so both move
-                                            // together; real keyboard-height changes (e.g. the
-                                            // crossfade on close, below) still animate normally.
-                                            // Floored at 220 HERE (matching the panel's own minimum
-                                            // height below) rather than only where the panel reads
-                                            // it — if the keyboard was dismissed by the OS/user just
-                                            // before this tap (not via this button), keyboardHeight
-                                            // can still be caught mid-hide-animation at some small
-                                            // in-between value; without the floor here, `stack`
-                                            // would reserve that smaller amount while the panel
-                                            // still renders at its 220 floor, leaving the composer
-                                            // partly hidden behind it.
-                                            mainWindow.suppressBottomMarginAnimation = true
+                                            // layout jump. Keep the reservation at least as tall
+                                            // as the panel when the keyboard is mid-animation.
                                             mainWindow.emojiPanelHeight = Math.max(220, AndroidSystemUi.keyboardHeight > 0
                                                     ? AndroidSystemUi.keyboardHeight
                                                     : (mainWindow.lastKnownKeyboardHeight > 0 ? mainWindow.lastKnownKeyboardHeight : 280))
@@ -8074,7 +8055,6 @@ Window {
                                             messageInput.focus = false
                                             messageInput.cursorVisible = true
                                             emojiPicker.open()
-                                            mainWindow.suppressBottomMarginAnimation = false
                                         }
                                         return
                                     }
