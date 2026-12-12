@@ -2349,15 +2349,46 @@ void FileTransferManager::downloadToDownloads(const QString& serverId,
   downloadFile(serverId, contactPubKey, messageId);
 }
 
+QUrl FileTransferManager::suggestedSaveUrl(const QString& displayName) const {
+  const QDir folder(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+  return QUrl::fromLocalFile(folder.filePath(sanitizeFileName(displayName)));
+}
+
+bool FileTransferManager::saveAs(const QString& localPath, const QUrl& destination) {
+  if (!destination.isLocalFile()) return false;
+  QFile source(localPath);
+  QSaveFile output(destination.toLocalFile());
+  if (!source.open(QIODevice::ReadOnly) || !output.open(QIODevice::WriteOnly))
+    return false;
+  QByteArray buffer(256 * 1024, Qt::Uninitialized);
+  while (true) {
+    const qint64 count = source.read(buffer.data(), buffer.size());
+    if (count < 0) return false;
+    if (count == 0) return output.commit();
+    if (output.write(buffer.constData(), count) != count) return false;
+  }
+}
+
+bool FileTransferManager::copyToGallery(const QString& localPath,
+                                        const QString& displayName, bool video) {
+  return copyToFolder(localPath, displayName, video ? QStandardPaths::MoviesLocation
+                                                   : QStandardPaths::PicturesLocation);
+}
+
 bool FileTransferManager::copyToDownloads(const QString& localPath,
                                           const QString& displayName) {
+  return copyToFolder(localPath, displayName, QStandardPaths::DownloadLocation);
+}
+
+bool FileTransferManager::copyToFolder(const QString& localPath,
+                                       const QString& displayName,
+                                       QStandardPaths::StandardLocation location) {
   const QFileInfo src(localPath);
   if (!src.exists() || !src.isFile()) {
     return false;
   }
 
-  QString dir =
-      QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+  QString dir = QStandardPaths::writableLocation(location);
   if (dir.isEmpty()) {
     dir = QStandardPaths::writableLocation(QStandardPaths::HomeLocation);
   }

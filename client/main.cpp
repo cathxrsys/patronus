@@ -45,6 +45,7 @@
 #include "src/emotecatalog.h"
 #include "src/emoteeditor.h"
 #include "src/emotetext.h"
+#include "src/pickeremote.h"
 #include "src/fonthelper.h"
 #include "src/imageprovider.h"
 #include "src/languagechanger.h"
@@ -231,6 +232,13 @@ int main(int argc, char* argv[]) {
 #ifdef Q_OS_ANDROID
   QGuiApplication app(argc, argv);
 #else
+#ifdef Q_OS_LINUX
+  // Bundled Qt lacks KDE's platform theme. Ask the desktop portal for
+  // native file dialogs unless the user already selected a platform theme.
+  if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORMTHEME")) {
+    qputenv("QT_QPA_PLATFORMTHEME", "xdgdesktopportal");
+  }
+#endif
   QApplication app(argc, argv);
 #endif
 
@@ -286,6 +294,7 @@ int main(int argc, char* argv[]) {
 
   qmlRegisterType<EmoteEditor>("App.Ui", 1, 0, "EmoteEditor");
   qmlRegisterType<EmoteText>("App.Ui", 1, 0, "EmoteText");
+  qmlRegisterType<PickerEmote>("App.Ui", 1, 0, "PickerEmote");
   qmlRegisterType<WallpaperSurface>("App.Ui", 1, 0, "WallpaperSurface");
   qmlRegisterType<WheelScroller>("App.Ui", 1, 0, "WheelScroller");
 

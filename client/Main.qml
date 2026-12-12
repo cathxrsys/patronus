@@ -265,8 +265,8 @@ Window {
         for (var i = 0; i < items.length; ++i) {
             var it = items[i]
             list.push({
-                path: it.path,
-                url: (it.path && it.path.length > 0) ? toLocalFileUrl(it.path) : "",
+                path: it.path || "",
+                url: it.url || (it.path ? toLocalFileUrl(it.path) : ""),
                 isVideo: it.isVideo === true,
                 title: it.title ? it.title : ""
             })
@@ -296,7 +296,7 @@ Window {
 
         const safeName = displayName && displayName.length > 0 ? displayName : qsTr("File")
         if (Platform.isAndroid && AndroidSystemUi.available) {
-            const savedPath = AndroidSystemUi.saveFileToDownloads(localPath, safeName)
+            const savedPath = AndroidSystemUi.savePublicFile(localPath, safeName, false, false)
             if (savedPath && savedPath.length > 0) {
                 AppNotifier.showNotification(
                     qsTr("Saved to Downloads"),
@@ -456,6 +456,10 @@ Window {
     function navigateBack() {
         if (avatarCrop.visible) {
             avatarCrop.close()
+            return true
+        }
+        if (mediaMenu.visible) {
+            mediaMenu.close()
             return true
         }
         if (mediaViewerPopup.opened) {
@@ -777,7 +781,7 @@ Window {
         padding: 0
 
         // Playlist shown in the viewer. Each entry:
-        //   { path: <local path>, url: <file url>, isVideo: bool, title: string }
+        //   { path: <local path>, url: <file or avatar URL>, isVideo: bool, title: string }
         // A single media message opens a one-item list; an album opens with all
         // of its downloaded photos/videos so they can be swiped between.
         property var mediaItems: []
@@ -785,6 +789,53 @@ Window {
 
         readonly property var currentPage: mediaViewerSwipe.currentItem
         readonly property string currentTitle: (currentPage && currentPage.mediaTitle) ? currentPage.mediaTitle : ""
+
+        function saveFailed() {
+            AppNotifier.showNotification(qsTr("Save failed"), qsTr("Failed to save file"))
+        }
+
+        function saveCurrent(gallery) {
+            const item = mediaItems[mediaViewerSwipe.currentIndex]
+            if (!item)
+                return
+            const path = item.path || Account.prepareAvatarExport(item.url)
+            const name = item.path ? item.title : "avatar.png"
+            if (!path) {
+                saveFailed()
+                return
+            }
+            if (Platform.isDesktop) {
+                mediaSaveDialog.sourcePath = path
+                mediaSaveDialog.selectedFile = fileTransferManager.suggestedSaveUrl(name)
+                mediaSaveDialog.open()
+                return
+            }
+            if (gallery) {
+                const ok = Platform.isAndroid
+                    ? AndroidSystemUi.savePublicFile(path, name, true, item.isVideo).length > 0
+                    : fileTransferManager.copyToGallery(path, name, item.isVideo)
+                if (ok)
+                    AppNotifier.showNotification(qsTr("Saved to Gallery"), name)
+                else
+                    saveFailed()
+            } else {
+                mainWindow.saveToDownloads(path, name)
+            }
+            Account.clearAvatarExport()
+        }
+
+        FileDialog {
+            id: mediaSaveDialog
+            property string sourcePath
+            title: qsTr("Save as…")
+            fileMode: FileDialog.SaveFile
+            onAccepted: {
+                if (!fileTransferManager.saveAs(sourcePath, selectedFile))
+                    mediaViewerPopup.saveFailed()
+                Account.clearAvatarExport()
+            }
+            onRejected: Account.clearAvatarExport()
+        }
 
         onOpened: mediaViewerSwipe.setCurrentIndex(startIndex)
 
@@ -800,7 +851,54 @@ Window {
         background: Item {}
 
         Item {
+            id: viewerContent
             anchors.fill: parent
+
+            Menu {
+                id: mediaMenu
+                parent: viewerContent
+                popupType: Popup.Item
+                modal: false
+                dim: false
+                topInset: 0
+                bottomInset: 0
+                padding: 0
+                margins: 8
+                width: Math.max(saveMediaAction.implicitWidth,
+                                downloadMediaAction.visible ? downloadMediaAction.implicitWidth : 0)
+                background: GlassMenuBackground { menu: mediaMenu }
+
+                MyMenuItem {
+                    id: saveMediaAction
+                    text: Platform.isMobile ? qsTr("Save to Gallery") : qsTr("Save as…")
+                    iconSource: Platform.isMobile ? "resources/photo.svg" : "resources/save.svg"
+                    leftAlign: true
+                    colorAccent: theme.accent
+                    colorBackground: theme.background
+                    colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
+                    onTriggered: mediaViewerPopup.saveCurrent(Platform.isMobile)
+                }
+                MyMenuItem {
+                    id: downloadMediaAction
+                    visible: Platform.isMobile
+                    height: visible ? implicitHeight : 0
+                    text: qsTr("Save to Downloads")
+                    iconSource: "resources/download.svg"
+                    leftAlign: true
+                    colorAccent: theme.accent
+                    colorBackground: theme.background
+                    colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
+                    onTriggered: mediaViewerPopup.saveCurrent(false)
+                }
+            }
+
+            TapHandler {
+                enabled: Platform.isDesktop
+                acceptedButtons: Qt.RightButton
+                onTapped: function(point) {
+                    mediaMenu.popup(point.position.x, point.position.y)
+                }
+            }
 
             SwipeView {
                 id: mediaViewerSwipe
@@ -831,6 +929,7 @@ Window {
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.margins: 20
+                anchors.topMargin: Platform.isMobile ? Math.max(44, mainWindow.safeTopInset + 20) : 20
                 height: 44
                 radius: 16
                 color: "transparent"
@@ -852,12 +951,35 @@ Window {
                     }
 
                     Text {
+                        readonly property var pageItem: mediaViewerPopup.currentPage
+                        visible: Platform.isMobile && !!pageItem && pageItem.pinchPercent > 0
+                        text: visible ? pageItem.pinchPercent + "%" : ""
+                        color: mainWindow.theme.accent
+                        font.pixelSize: 12
+                        font.family: geologicaFont.name
+                    }
+
+                    Text {
                         visible: mediaViewerSwipe.count > 1
                         text: (mediaViewerSwipe.currentIndex + 1) + " / " + mediaViewerSwipe.count
                         color: mainWindow.theme.halfAccent
                         font.pixelSize: 10
                         font.family: geologicaFont.name
                         font.weight: Font.DemiBold
+                    }
+
+                    BottomButton {
+                        visible: Platform.isMobile
+                        Layout.preferredWidth: 32
+                        Layout.preferredHeight: 32
+                        icon.source: "resources/menu.svg"
+                        icon.color: mainWindow.theme.accent
+                        icon.width: 18
+                        icon.height: 18
+                        onClicked: {
+                            const pos = mapToItem(viewerContent, width, height)
+                            mediaMenu.popup(pos.x - mediaMenu.width, pos.y + 6)
+                        }
                     }
 
                     BottomButton {
@@ -884,6 +1006,7 @@ Window {
                 readonly property string mediaTitle: modelData.title ? modelData.title : ""
                 readonly property bool isCurrentPage: SwipeView.isCurrentItem
                 // Read by SwipeView.interactive to block paging while zoomed in.
+                readonly property int pinchPercent: imageLoader.item ? imageLoader.item.pinchPercent : 0
                 property bool zoomed: imageLoader.item ? imageLoader.item.zoomed : false
 
                 onIsCurrentPageChanged: {
@@ -902,11 +1025,20 @@ Window {
                         anchors.fill: parent
                         clip: true
 
-                        readonly property real minScale: 1.0
                         readonly property real maxScale: 5.0
-                        property bool zoomed: photo.scale > 1.01
+                        property bool zoomed: pinch.active || Math.abs(photo.scale - 1) > 0.001
+                        readonly property int pinchPercent: pinch.active ? Math.max(1, Math.round(photo.scale * 100)) : 0
+                        property real wheelScale: 1
+
+                        Timer {
+                            id: wheelReturn
+                            interval: 500
+                            onTriggered: if (!pinch.active && zoomer.wheelScale < 1)
+                                zoomer.resetZoom()
+                        }
 
                         function resetZoom() {
+                            wheelReturn.stop()
                             photo.scale = 1.0
                             photo.x = 0
                             photo.y = 0
@@ -915,8 +1047,8 @@ Window {
                         // Zoom to targetScale, keeping the point (cx, cy) stationary
                         // (center-origin scaling => translate by (p - center)(1 - s)).
                         function zoomTo(targetScale, cx, cy) {
-                            targetScale = Math.max(minScale, Math.min(maxScale, targetScale))
-                            if (targetScale <= 1.001) {
+                            targetScale = Math.min(maxScale, targetScale)
+                            if (Math.abs(targetScale - 1) < 0.001) {
                                 resetZoom()
                                 return
                             }
@@ -951,36 +1083,72 @@ Window {
                             }
                         }
 
-                        PinchHandler {
+                        PinchArea {
                             id: pinch
-                            target: photo
-                            minimumScale: zoomer.minScale
-                            maximumScale: zoomer.maxScale
-                            // Lock rotation — the photo must never tilt while pinching.
-                            minimumRotation: 0
-                            maximumRotation: 0
-                            onActiveChanged: if (!active && photo.scale <= 1.001)
-                                zoomer.resetZoom()
+                            anchors.fill: parent
+                            property bool active: false
+                            property real startDistance
+                            property real startScale
+                            property point anchor
+
+                            function distance(event) {
+                                return Math.hypot(event.point1.x - event.point2.x,
+                                                  event.point1.y - event.point2.y)
+                            }
+
+                            onPinchStarted: function(event) {
+                                startDistance = distance(event)
+                                if (startDistance <= 0) {
+                                    event.accepted = false
+                                    return
+                                }
+                                wheelReturn.stop()
+                                active = true
+                                startScale = photo.scale
+                                anchor = Qt.point(event.center.x - photo.x - photo.width / 2,
+                                                  event.center.y - photo.y - photo.height / 2)
+                            }
+                            onPinchUpdated: function(event) {
+                                if (event.pointCount !== 2)
+                                    return
+                                const ratio = Math.min(zoomer.maxScale / startScale,
+                                                       distance(event) / startDistance)
+                                photo.scale = startScale * ratio
+                                photo.x = event.center.x - photo.width / 2 - anchor.x * ratio
+                                photo.y = event.center.y - photo.height / 2 - anchor.y * ratio
+                            }
+                            onPinchFinished: {
+                                active = false
+                                if (photo.scale <= 1.001)
+                                    zoomer.resetZoom()
+                            }
                         }
 
                         DragHandler {
                             id: drag
                             target: photo
                             // Pan freely, including past the image edges — no snap-back.
-                            enabled: zoomer.zoomed
+                            enabled: !pinch.active && photo.scale > 1.01
                         }
 
                         WheelHandler {
                             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                             onWheel: function(event) {
-                                var factor = event.angleDelta.y > 0 ? 1.2 : (1 / 1.2)
-                                zoomer.zoomTo(photo.scale * factor, event.x, event.y)
+                                if (!event.angleDelta.y || pinch.active)
+                                    return
+                                // Accumulate against the target while the previous step is animating.
+                                const base = wheelReturn.running ? zoomer.wheelScale : photo.scale
+                                const factor = Math.pow(1.2, event.angleDelta.y / 120)
+                                zoomer.wheelScale = Math.min(zoomer.maxScale, base * factor)
+                                zoomer.zoomTo(zoomer.wheelScale, event.x, event.y)
+                                wheelReturn.restart()
                             }
                         }
 
                         TapHandler {
                             acceptedButtons: Qt.LeftButton
                             onDoubleTapped: function(eventPoint) {
+                                wheelReturn.stop()
                                 if (zoomer.zoomed)
                                     zoomer.zoomTo(1.0, zoomer.width / 2, zoomer.height / 2)
                                 else
@@ -2717,6 +2885,48 @@ Window {
         }
     }
 
+    component ChatPreviewPlayer: MediaPlayer {
+        required property bool livePreview
+        required property bool keyboardInMotion
+        property bool staticFrameReady: false
+        property bool initialized: false
+        loops: MediaPlayer.Infinite
+
+        function syncPlayback() {
+            if (!initialized)
+                return
+            if (keyboardInMotion || (!livePreview && staticFrameReady)) {
+                if (playbackState === MediaPlayer.PlayingState)
+                    pause()
+            } else if (playbackState !== MediaPlayer.PlayingState) {
+                play()
+            }
+        }
+
+        Component.onCompleted: {
+            initialized = true
+            syncPlayback()
+        }
+        Component.onDestruction: stop()
+        onKeyboardInMotionChanged: syncPlayback()
+        onLivePreviewChanged: {
+            staticFrameReady = false
+            if (!livePreview)
+                position = 0
+            syncPlayback()
+        }
+        onMediaStatusChanged: {
+            if (mediaStatus === MediaPlayer.LoadedMedia || mediaStatus === MediaPlayer.BufferedMedia)
+                syncPlayback()
+        }
+        onPositionChanged: function(position) {
+            if (!livePreview && !staticFrameReady && playbackState === MediaPlayer.PlayingState && position >= 1) {
+                staticFrameReady = true
+                pause()
+            }
+        }
+    }
+
     component ContactInviteQr: QrImageItem {
         id: inviteQr
         required property bool active
@@ -3877,6 +4087,7 @@ Window {
         Page {
             objectName: "mainPage"
             id: mainPagePage
+            readonly property bool keyboardInMotion: AndroidSystemUi.keyboardAnimating || legacyPan.running
             property int sideBarWidth: 300
             property int rightBarWidth: 350
             readonly property bool isMobileLayout: Platform.isMobile
@@ -4063,6 +4274,22 @@ Window {
             function showChatPane(rememberCurrent) {
                 if (chats.currentIndex !== -1)
                     setMobilePane(mobilePaneChat, rememberCurrent === undefined ? mobilePane !== mobilePaneChat : rememberCurrent)
+            }
+
+            function openContactAvatar() {
+                const index = chats.currentIndex
+                if (index < 0)
+                    return
+
+                const server = contactsModel.getServer(index)
+                const key = contactsModel.getPubKeyFingerprint(index)
+                if (!Account.hasContactAvatar(server, key))
+                    return
+
+                mainWindow.openMediaViewerList([{
+                    url: Account.getContactAvatarSource(server, key),
+                    title: contactsModel.getFirstName(index)
+                }], 0)
             }
 
             function showInfoPane(rememberCurrent) {
@@ -4757,7 +4984,7 @@ Window {
                                                         singleLine: true
                                                         color: theme.halfAccent
                                                         opacity: chatDelegate.selectedChat ? 1 : 0.6
-                                                        playing: visible && Application.state === Qt.ApplicationActive
+                                                        playing: visible && Application.state === Qt.ApplicationActive && !mainPagePage.keyboardInMotion
                                                                  && chatDelegate.y + chatDelegate.height > chats.contentY
                                                                  && chatDelegate.y < chats.contentY + chats.height
                                                         Accessible.role: Accessible.StaticText
@@ -5196,6 +5423,12 @@ Window {
                                     antialiasing: true
                                     maskSpreadAtMin: 1.0
                                     maskThresholdMin: 0.6
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    enabled: !mainPagePage.isMobileLayout && headerAvatarImg.status === Image.Ready
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: mainPagePage.openContactAvatar()
                                 }
                             } // header avatar
                             MouseArea {
@@ -6455,59 +6688,12 @@ Window {
                                                                             muted: true
                                                                         }
 
-                                                                        MediaPlayer {
-                                                                            id: albumPreviewMediaPlayer
+                                                                        ChatPreviewPlayer {
+                                                                            livePreview: mainWindow.liveMediaPreviewEnabled
+                                                                            keyboardInMotion: mainPagePage.keyboardInMotion
                                                                             source: mainWindow.toLocalFileUrl(modelData.localPath)
                                                                             audioOutput: albumPreviewAudioOutput
                                                                             videoOutput: albumPreviewVideoOutput
-                                                                            loops: MediaPlayer.Infinite
-                                                                            readonly property int staticPreviewPausePositionMs: 1
-                                                                            property bool staticPreviewPauseApplied: false
-
-                                                                            function refreshPreviewPlayback() {
-                                                                                staticPreviewPauseApplied = false
-
-                                                                                if (mainWindow.liveMediaPreviewEnabled) {
-                                                                                    if (playbackState !== MediaPlayer.PlayingState)
-                                                                                        play()
-                                                                                    return
-                                                                                }
-
-                                                                                position = 0
-                                                                                if (playbackState !== MediaPlayer.PlayingState)
-                                                                                    play()
-                                                                            }
-
-                                                                            Component.onCompleted: refreshPreviewPlayback()
-                                                                            Component.onDestruction: stop()
-
-                                                                            onPositionChanged: {
-                                                                                if (!mainWindow.liveMediaPreviewEnabled
-                                                                                        && !staticPreviewPauseApplied
-                                                                                        && playbackState === MediaPlayer.PlayingState
-                                                                                        && position >= staticPreviewPausePositionMs) {
-                                                                                    staticPreviewPauseApplied = true
-                                                                                    pause()
-                                                                                }
-                                                                            }
-
-                                                                            onMediaStatusChanged: {
-                                                                                if (mediaStatus === MediaPlayer.LoadedMedia || mediaStatus === MediaPlayer.BufferedMedia) {
-                                                                                    if (mainWindow.liveMediaPreviewEnabled) {
-                                                                                        if (playbackState !== MediaPlayer.PlayingState)
-                                                                                            play()
-                                                                                    } else if (!staticPreviewPauseApplied && playbackState === MediaPlayer.StoppedState) {
-                                                                                        play()
-                                                                                    }
-                                                                                }
-                                                                            }
-                                                                        }
-
-                                                                        Connections {
-                                                                            target: mainWindow
-                                                                            function onLiveMediaPreviewEnabledChanged() {
-                                                                                albumPreviewMediaPlayer.refreshPreviewPlayback()
-                                                                            }
                                                                         }
 
                                                                         VideoOutput {
@@ -6655,7 +6841,7 @@ Window {
                                                         content: bubble.emoteLayout
                                                         pixelSize: 13
                                                         color: bubble.foreground
-                                                        playing: visible && delegateItem.isInViewport && Application.state === Qt.ApplicationActive
+                                                        playing: visible && delegateItem.isInViewport && Application.state === Qt.ApplicationActive && !mainPagePage.keyboardInMotion
                                                     }
                                                     Text {
                                                         width: parent.width
@@ -6884,7 +7070,6 @@ Window {
                                                                 property real sourceRectWidth: previewVideoOutput.sourceRect.width
                                                                 property real sourceRectHeight: previewVideoOutput.sourceRect.height
                                                                 property real cachedAspectRatio: 0
-                                                                property bool staticPreviewPauseApplied: false
 
                                                                 AudioOutput {
                                                                     id: previewAudioOutput
@@ -6892,59 +7077,12 @@ Window {
                                                                     muted: true
                                                                 }
 
-                                                                MediaPlayer {
-                                                                    id: previewMediaPlayer
+                                                                ChatPreviewPlayer {
+                                                                    livePreview: mainWindow.liveMediaPreviewEnabled
+                                                                    keyboardInMotion: mainPagePage.keyboardInMotion
                                                                     source: mediaPreview.mediaUrl
                                                                     audioOutput: previewAudioOutput
                                                                     videoOutput: previewVideoOutput
-                                                                    loops: MediaPlayer.Infinite
-                                                                    readonly property int staticPreviewPausePositionMs: 1
-
-                                                                    function refreshPreviewPlayback() {
-                                                                        videoPreviewItem.staticPreviewPauseApplied = false
-
-                                                                        if (mainWindow.liveMediaPreviewEnabled) {
-                                                                            if (playbackState !== MediaPlayer.PlayingState)
-                                                                                play()
-                                                                            return
-                                                                        }
-
-                                                                        position = 0
-                                                                        if (playbackState !== MediaPlayer.PlayingState)
-                                                                            play()
-                                                                    }
-
-                                                                    Component.onCompleted: refreshPreviewPlayback()
-                                                                    Component.onDestruction: stop()
-
-                                                                    onPositionChanged: {
-                                                                        if (!mainWindow.liveMediaPreviewEnabled
-                                                                                && !videoPreviewItem.staticPreviewPauseApplied
-                                                                                && playbackState === MediaPlayer.PlayingState
-                                                                                && position >= staticPreviewPausePositionMs) {
-                                                                            videoPreviewItem.staticPreviewPauseApplied = true
-                                                                            pause()
-                                                                        }
-                                                                    }
-
-                                                                    onMediaStatusChanged: {
-                                                                        if (mediaStatus === MediaPlayer.LoadedMedia || mediaStatus === MediaPlayer.BufferedMedia) {
-                                                                            if (mainWindow.liveMediaPreviewEnabled) {
-                                                                                if (playbackState !== MediaPlayer.PlayingState)
-                                                                                    play()
-                                                                            } else if (!videoPreviewItem.staticPreviewPauseApplied
-                                                                                    && playbackState === MediaPlayer.StoppedState) {
-                                                                                play()
-                                                                            }
-                                                                        }
-                                                                    }
-                                                                }
-
-                                                                Connections {
-                                                                    target: mainWindow
-                                                                    function onLiveMediaPreviewEnabledChanged() {
-                                                                        previewMediaPlayer.refreshPreviewPlayback()
-                                                                    }
                                                                 }
 
                                                                 VideoOutput {
@@ -7309,6 +7447,7 @@ Window {
                                                         cache: false
                                                         asynchronous: true
                                                         playing: delegateItem.isInViewport && Application.state === Qt.ApplicationActive
+                                                        paused: mainPagePage.keyboardInMotion
                                                     }
                                                 }
                                             }
@@ -7317,7 +7456,7 @@ Window {
                                                 EmoteText {
                                                     content: bubble.emoteLayout
                                                     color: bubble.foreground
-                                                    playing: visible && delegateItem.isInViewport && Application.state === Qt.ApplicationActive
+                                                    playing: visible && delegateItem.isInViewport && Application.state === Qt.ApplicationActive && !mainPagePage.keyboardInMotion
                                                     Accessible.role: Accessible.StaticText
                                                     Accessible.name: model.text
                                                 }
@@ -8017,6 +8156,7 @@ Window {
 
                                 EmojiPicker {
                                     id: emojiPicker
+                                    keyboardInMotion: mainPagePage.keyboardInMotion
                                     // Desktop: a small bubble floating above the smile button.
                                     // Mobile: docks full-width at the bottom of the window,
                                     // replacing the keyboard's screen space (mainWindow.
@@ -8187,7 +8327,7 @@ Window {
                                         id: emoteEditor
                                         editor: messageInput
                                         pixelSize: messageInput.font.pixelSize
-                                        playing: messageInput.visible && Application.state === Qt.ApplicationActive
+                                        playing: messageInput.visible && Application.state === Qt.ApplicationActive && !mainPagePage.keyboardInMotion
                                     }
                                     onInputMethodComposingChanged: if (!inputMethodComposing) Qt.callLater(emoteEditor.refresh)
                                     width: messageInputScrollView.width
@@ -8269,6 +8409,7 @@ Window {
                                     }
                                     EmojiPicker {
                                         id: emoteHints
+                                        keyboardInMotion: mainPagePage.keyboardInMotion
                                         width: emojiPicker.width
                                         filteredItems: messageInput.emotePrefix
                                             ? Emotes.items.filter(item => item.code.startsWith(messageInput.emotePrefix))
@@ -9338,6 +9479,11 @@ Window {
                                                 avatarMaskEffect2.visible = contactsModel.getAvatarSource(chats.currentIndex).startsWith("image://avatars/")
                                             }
                                         }
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        enabled: mainPagePage.isMobileLayout && avatarImg2.status === Image.Ready
+                                        onClicked: mainPagePage.openContactAvatar()
                                     }
                                     Rectangle {
                                         id: onlineStatusIndicator

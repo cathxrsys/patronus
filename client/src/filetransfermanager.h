@@ -6,6 +6,8 @@
 #include <QNetworkAccessManager>
 #include <QObject>
 #include <QSet>
+#include <QUrl>
+#include <QStandardPaths>
 #include <QVariant>
 #include <QVariantList>
 #include <QVariantMap>
@@ -132,6 +134,10 @@ class FileTransferManager : public QObject {
   // success. (Android saves via MediaStore from QML instead.)
   Q_INVOKABLE bool copyToDownloads(const QString& localPath,
                                    const QString& displayName);
+  Q_INVOKABLE bool copyToGallery(const QString& localPath,
+                                 const QString& displayName, bool video);
+  Q_INVOKABLE QUrl suggestedSaveUrl(const QString& displayName) const;
+  Q_INVOKABLE bool saveAs(const QString& localPath, const QUrl& destination);
   Q_INVOKABLE void sendAudioMessage(const QString& serverId,
                                     const QString& contactPubKey,
                                     const QString& filePath, quint64 durationMs,
@@ -286,6 +292,8 @@ class FileTransferManager : public QObject {
 
   QString filesDirectory() const;
   QString makeUniqueTargetPath(const QString& preferredName) const;
+  bool copyToFolder(const QString& localPath, const QString& displayName,
+                    QStandardPaths::StandardLocation location);
   QString sanitizeFileName(const QString& fileName) const;
   QString buildFilesUrl(const QString& serverId,
                         const QString& fileId = QString()) const;
