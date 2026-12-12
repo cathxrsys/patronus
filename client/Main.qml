@@ -4264,14 +4264,17 @@ Window {
                             bottomMargin: updatePill.visible ? updatePill.height + updatePill.anchors.bottomMargin + 8 : (mainPagePage.isMobileLayout ? 76 + mainWindow.safeBottomInset : 0)
                             clip: true
                             contentWidth: width
-                            contentHeight: Math.max(height, emptyContent.implicitHeight + 32)
-                            interactive: contentHeight > height
+                            contentHeight: mainPagePage.isMobileLayout
+                                ? Math.max(height - bottomMargin, emptyContent.y + emptyContent.implicitHeight + 12)
+                                : Math.max(height, emptyContent.implicitHeight + 32)
+                            interactive: contentHeight + bottomMargin > height
                             boundsBehavior: Flickable.StopAtBounds
 
                             GridLayout {
                                 id: emptyContent
                                 readonly property bool wide: emptyChats.width >= 680 && !mainPagePage.isMobileLayout
-                                anchors.centerIn: parent
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                y: mainPagePage.isMobileLayout ? 24 : (parent.height - height) / 2
                                 width: Math.min(wide && qrChoice.visible ? 808 : 360, Math.max(0, emptyChats.width - 48))
                                 columns: wide && qrChoice.visible ? 3 : 1
                                 columnSpacing: wide ? 32 : 0
@@ -11847,9 +11850,11 @@ Window {
                     visible: qrRoot.homeServerConnected
                     anchors.fill: parent
                     anchors.topMargin: backButton.y + backButton.height + 8
-                    anchors.bottomMargin: Platform.isMobile ? 80 + mainWindow.safeBottomInset : 16
+                    // The StackView already reserves the system navigation inset.
+                    anchors.bottomMargin: Platform.isMobile ? bottomNavBar.height + bottomNavBar.anchors.bottomMargin + 4 : 16
                     contentWidth: width
                     contentHeight: Math.max(height, qrLayout.implicitHeight + 24)
+                    interactive: contentHeight > height
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
                     flickableDirection: Flickable.VerticalFlick
@@ -11867,12 +11872,15 @@ Window {
                             id: qrCodeCard
                             Layout.alignment: Qt.AlignCenter
                             Layout.preferredWidth: qrRoot.wide ? Math.min(448, (qrLayout.width - qrLayout.columnSpacing) / 2)
-                                                               : Math.min(296, qrLayout.width)
+                                                               : Math.min(296, qrLayout.width, Platform.isMobile
+                                                                   ? Math.max(180, qrViewport.height - qrDetails.implicitHeight - qrLayout.rowSpacing - 24)
+                                                                   : 296)
                             Layout.preferredHeight: Layout.preferredWidth
                             active: qrRoot.homeServerConnected
                         }
 
                         ColumnLayout {
+                            id: qrDetails
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             spacing: 8
@@ -11925,6 +11933,7 @@ Window {
                             }
                             Text {
                                 id: shareStatus
+                                visible: !Platform.isMobile || text.length > 0
                                 Layout.fillWidth: true
                                 Layout.minimumHeight: statusMetrics.lineSpacing * 2
                                 wrapMode: Text.WordWrap
