@@ -4,12 +4,15 @@
 
 #include <QBuffer>
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QImageReader>
 #include <cmath>
 #include <QImage>
 #include <QPainter>
 #include <QStandardPaths>
 
+#include "apppaths.h"
 #include "databasemanager.h"
 #include "filepicker.h"
 #include "inviteutils.h"
@@ -276,14 +279,28 @@ void AccountManager::selectAvatar() {
       this, tr("Choose avatar"),
       QStandardPaths::writableLocation(QStandardPaths::PicturesLocation),
       QStringLiteral("Images (*.png *.jpg *.jpeg)"),
-      [this](const QString& filePath) {
-        if (filePath.isEmpty()) {
-          return;
-        }
+      [this](const QString& filePath) { editAvatar(filePath); });
+}
 
-        selectedAvatarPath_ = filePath;
-        emit avatarSelected(QUrl::fromLocalFile(filePath));
-      });
+void AccountManager::editAvatar(const QString& filePath) {
+  if (filePath.isEmpty()) return;
+  selectedAvatarPath_ = filePath;
+  emit avatarSelected(QUrl::fromLocalFile(filePath));
+}
+
+void AccountManager::discardAvatarSelection() {
+#ifdef Q_OS_ANDROID
+  // Both pickers and the camera give the cropper a private working copy.
+  // Never remove an original or a file outside the app's temporary tree.
+  const QString temp = apppaths::tempDirectory();
+  const QString root = temp.isEmpty() ? QString() : QDir(temp).canonicalPath();
+  const QFileInfo source(selectedAvatarPath_);
+  const QString dir = source.canonicalPath();
+  if (!root.isEmpty() && source.canonicalFilePath().startsWith(root + '/') &&
+      QFile::remove(selectedAvatarPath_) && dir != root)
+    QDir().rmdir(dir);
+#endif
+  selectedAvatarPath_.clear();
 }
 
 bool AccountManager::saveAvatarCrop(double centerX, double centerY, double zoom,

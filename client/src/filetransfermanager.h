@@ -119,7 +119,8 @@ class FileTransferManager : public QObject {
                              const QStringList& filePaths,
                              const QString& caption, quint64 replyTo,
                              const QString& replyPreview,
-                             const QString& replyKind, bool replyIsOwn);
+                             const QString& replyKind, bool replyIsOwn,
+                             const QStringList& documentPaths);
   // Downloads a single item of a received album message.
   Q_INVOKABLE void downloadAlbumItem(const QString& serverId,
                                      const QString& contactPubKey,

@@ -191,11 +191,13 @@ inline bool suffixIsVideo(const QString& suffix) {
 }
 
 inline bool isAudioMessage(const FileMessageData& data) {
+  if (data.mediaType == QStringLiteral("file")) return false;
   return data.mediaType == QStringLiteral("audio") ||
          data.mimeType.startsWith(QStringLiteral("audio/"));
 }
 
 inline bool isImageMessage(const FileMessageData& data) {
+  if (data.mediaType == QStringLiteral("file")) return false;
   if (data.mediaType == QStringLiteral("image") ||
       data.mimeType.startsWith(QStringLiteral("image/"))) {
     return true;
@@ -209,6 +211,7 @@ inline bool isImageMessage(const FileMessageData& data) {
 }
 
 inline bool isVideoMessage(const FileMessageData& data) {
+  if (data.mediaType == QStringLiteral("file")) return false;
   if (data.mediaType == QStringLiteral("video") ||
       data.mimeType.startsWith(QStringLiteral("video/"))) {
     return true;

@@ -503,6 +503,12 @@ qt_add_qml_module(patronus
         NameStylePresets.js
         EmojiData.js
         EmojiPicker.qml
+        AttachmentSheet.qml
+        MobileTabBar.qml
+        AttachmentCamera.qml
+        AttachmentCaption.qml
+        MediaBubble.qml
+        EmojiCaret.qml
         PatronusScrollBar.qml
     RESOURCES
         ${WALLPAPER_ICONS}
@@ -557,6 +563,11 @@ qt_add_qml_module(patronus
         resources/timer.svg
         resources/attach.svg
         resources/photo.svg
+        resources/gallery-solid.svg
+        resources/camera.svg
+        resources/video-camera.svg
+        resources/video-camera.LICENSE
+        resources/flip-camera.svg
         resources/mic.svg
         resources/play.svg
         resources/pause.svg
@@ -651,6 +662,7 @@ set_target_properties(patronus PROPERTIES
 )
 
 if(ANDROID)
+    target_sources(patronus PRIVATE src/androidattachments.cpp src/androidattachments.h)
     if(NOT EXISTS ${ANDROID_OPENSSL_SSL_RUNTIME_LIBRARY})
         message(FATAL_ERROR "Android OpenSSL runtime library not found: ${ANDROID_OPENSSL_SSL_RUNTIME_LIBRARY}")
     endif()

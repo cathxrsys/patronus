@@ -23,4 +23,8 @@ void pickOpenFiles(QObject* context, const QString& title,
                    const QString& initialDirectory, const QString& filter,
                    MultiSelectionCallback callback);
 
+#ifdef Q_OS_ANDROID
+QString importAttachment(const QString& uri, const QString& name);
+#endif
+
 }  // namespace filepicker

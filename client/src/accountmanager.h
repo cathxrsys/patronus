@@ -86,8 +86,9 @@ class AccountManager : public QObject {
 
  public slots:
   void selectAvatar();
+  void editAvatar(const QString& filePath);
   bool saveAvatarCrop(double centerX, double centerY, double zoom, int turns);
-  void discardAvatarSelection() { selectedAvatarPath_.clear(); }
+  void discardAvatarSelection();
   void loadOwnAvatar();
   void reloadIdentityCache();
   void onAvatarDeleted() {

@@ -33,6 +33,8 @@ Window {
     // screen (0 when closed/desktop). Added into `stack`'s bottomMargin below
     // so it occupies the same space as the real IME — see emojiButton.
     property real emojiPanelHeight: 0
+    readonly property real emojiPanelBottom: safeBottomInset > 0 ? 12 : 8
+    readonly property real emojiPanelGap: 6
     // Most recent non-zero AndroidSystemUi.keyboardHeight seen this session,
     // so the panel can match the keyboard's own height even if opened before
     // the keyboard has ever been shown (first tap of a fresh session).
@@ -118,6 +120,66 @@ Window {
         case "Accepted Call": return qsTr("Accepted Call")
         case "Contact is busy": return qsTr("Contact is busy")
         default: return text
+        }
+    }
+
+    function fileTypeIcon(name) {
+        var ext = name.toLowerCase().split('.').pop()
+        switch (ext) {
+        case "mp3": case "flac": case "wav": case "ogg":
+        case "aac": case "m4a": case "wma": case "opus":
+            return "resources/music.svg"
+        case "jpg": case "jpeg": case "png": case "bmp":
+        case "gif": case "webp": case "tiff":
+            return "resources/image.svg"
+        case "mp4": case "avi": case "mkv": case "mov":
+        case "flv": case "webm": case "m4v": case "wmv":
+            return "resources/video.svg"
+        case "db": case "sqlite": case "sqlite3": case "sql":
+            return "resources/db.svg"
+        case "txt":
+            return "resources/txt.svg"
+        case "xlsx": case "xls":
+            return "resources/xlsx.svg"
+        case "docx": case "doc":
+            return "resources/docx.svg"
+        case "pdf":
+            return "resources/pdf.svg"
+        case "apk":
+            return "resources/apk.svg"
+        case "c": case "cpp": case "cc": case "cxx": case "h": case "hpp":
+        case "py": case "pyx": case "pyd":
+        case "go":
+        case "cs":
+        case "pas": case "pp":
+        case "bas": case "vb":
+        case "rs":
+        case "php":
+        case "js": case "jsx": case "mjs": case "cjs":
+        case "ts": case "tsx":
+        case "rb":
+        case "java": case "kt": case "kts":
+        case "swift":
+        case "lua":
+        case "r":
+        case "m": case "mm":
+        case "scala": case "sc":
+        case "sh": case "bash": case "zsh": case "fish":
+        case "pl": case "pm":
+        case "hs": case "lhs":
+        case "ex": case "exs":
+        case "dart":
+        case "zig":
+        case "nim":
+        case "d":
+        case "jl":
+        case "clj": case "cljs":
+        case "ml": case "mli":
+        case "f": case "f90": case "f95":
+        case "asm": case "s":
+            return "resources/code.svg"
+        default:
+            return "resources/file.svg"
         }
     }
 
@@ -284,6 +346,17 @@ Window {
         mediaViewerPopup.open()
     }
 
+    function openAttachmentViewer(source, index) {
+        mediaViewerPopup.startIndex = index
+        mediaViewerPopup.attachmentSource = source
+        mediaViewerPopup.open()
+    }
+
+    function closeAttachmentViewer(source) {
+        if (mediaViewerPopup.attachmentSource === source)
+            mediaViewerPopup.close()
+    }
+
     function openMediaViewer(path, videoMode, title) {
         if (!path || path.length === 0)
             return
@@ -429,7 +502,7 @@ Window {
     }
 
     function canNavigateBack() {
-        if (avatarCrop.visible || mediaViewerPopup.opened)
+        if (avatarCrop.visible || mediaViewerPopup.opened || attachmentSheet.item?.visible)
             return true
 
         const mainPageItem = currentMainPage()
@@ -464,7 +537,16 @@ Window {
         }
         if (mediaViewerPopup.opened) {
             clearPendingExitBack()
-            mediaViewerPopup.close()
+            if (viewerCaption.visible && (viewerCaption.emojiOpen || viewerCaption.inset > 0))
+                viewerCaption.hideInput()
+            else if (!mediaViewerPopup.attachmentSource?.busy)
+                mediaViewerPopup.close()
+            return true
+        }
+
+        if (attachmentSheet.item?.visible) {
+            clearPendingExitBack()
+            attachmentSheet.item.back()
             return true
         }
 
@@ -484,7 +566,7 @@ Window {
         }
 
         const mainPageItem = currentMainPage()
-        if (mainPageItem && mainPageItem.closeEmojiPickerIfOpen()) {
+        if (mainPageItem && mainPageItem.closeComposerPopupIfOpen()) {
             clearPendingExitBack()
             return true
         }
@@ -734,8 +816,35 @@ Window {
                 qsTr("A contact reported their key as hacked. Do not trust it until you re-verify in person."))
         }
     }
+    // Shared by chat, profile setup and settings. Only a chat can send files.
+    Loader {
+        id: attachmentSheet
+        visible: false
+        active: Platform.isAndroid
+        sourceComponent: AttachmentSheet {
+            host: mainWindow
+            bridge: androidAttachments
+            glass: glassPreferences
+            font.family: geologicaFont.name
+            font.pixelSize: 14
+        }
+    }
+
+    function chooseAvatar() {
+        if (!Platform.isAndroid) {
+            Account.selectAvatar()
+            return
+        }
+        Qt.inputMethod.hide()
+        attachmentSheet.item.openGallery(true)
+    }
+
     AvatarCropDialog {
         id: avatarCrop
+        onSaved: {
+            if (attachmentSheet.item?.visible && attachmentSheet.item.avatarMode)
+                attachmentSheet.item.close()
+        }
         rimColor: mainWindow.messageBubbleRim
         colors: theme
         font.family: geologicaFont.name
@@ -787,7 +896,11 @@ Window {
         property var mediaItems: []
         property int startIndex: 0
 
-        readonly property var currentPage: mediaViewerSwipe.currentItem
+        property var attachmentSource: null
+        readonly property var pages: attachmentSource ? galleryPages : mediaViewerSwipe
+        readonly property var currentPage: pages.currentItem
+        readonly property var currentAttachment: attachmentSource
+            ? attachmentSource.previewItem(galleryPages.currentIndex) : null
         readonly property string currentTitle: (currentPage && currentPage.mediaTitle) ? currentPage.mediaTitle : ""
 
         function saveFailed() {
@@ -795,7 +908,10 @@ Window {
         }
 
         function saveCurrent(gallery) {
-            const item = mediaItems[mediaViewerSwipe.currentIndex]
+            const item = attachmentSource ? { path: attachmentSource.previewPath,
+                                              title: currentTitle, isVideo: currentPage.isVideo }
+                                          : mediaItems[mediaViewerSwipe.currentIndex]
+            if (attachmentSource && !item.path) return
             if (!item)
                 return
             const path = item.path || Account.prepareAvatarExport(item.url)
@@ -837,15 +953,27 @@ Window {
             onRejected: Account.clearAvatarExport()
         }
 
-        onOpened: mediaViewerSwipe.setCurrentIndex(startIndex)
+        onOpened: {
+            if (attachmentSource) {
+                galleryPages.currentIndex = startIndex
+                galleryPages.positionViewAtIndex(startIndex, ListView.Beginning)
+                if (attachmentSource.previewIndex !== startIndex)
+                    attachmentSource.previewAt(startIndex)
+            } else mediaViewerSwipe.setCurrentIndex(startIndex)
+        }
 
         onClosed: {
+            if (attachmentSource) {
+                viewerCaption.clear()
+                attachmentSource.previewAt(-1)
+            }
+            attachmentSource = null
             mediaItems = []
             startIndex = 0
         }
 
         Overlay.modal: Rectangle {
-            color: Qt.rgba(0, 0, 0, 0.92)
+            color: mediaViewerPopup.attachmentSource ? "black" : Qt.rgba(0, 0, 0, 0.92)
         }
 
         background: Item {}
@@ -902,6 +1030,7 @@ Window {
 
             SwipeView {
                 id: mediaViewerSwipe
+                visible: !mediaViewerPopup.attachmentSource
                 anchors.fill: parent
                 clip: true
                 // While the current photo is zoomed in, a drag pans the image
@@ -923,59 +1052,152 @@ Window {
                 }
             }
 
-            // ---- Top bar: title + counter + close ----
-            Rectangle {
+            // The same photo gestures and video controls as a chat album, with
+            // virtual pages so opening a folder never instantiates its entire grid.
+            ListView {
+                id: galleryPages
+                anchors.fill: parent
+                anchors.bottomMargin: viewerCaption.visible ? viewerCaption.height + viewerCaption.anchors.bottomMargin + 4 : 0
+                visible: !!mediaViewerPopup.attachmentSource
+                orientation: ListView.Horizontal
+                snapMode: ListView.SnapOneItem
+                highlightRangeMode: ListView.StrictlyEnforceRange
+                highlightMoveDuration: 0
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+                interactive: !mediaViewerPopup.attachmentSource?.busy && !(currentItem && currentItem.zoomed)
+                model: mediaViewerPopup.attachmentSource ? mediaViewerPopup.attachmentSource.mediaCount : 0
+                delegate: mediaViewerPageComponent
+                onCurrentIndexChanged: {
+                    const source = mediaViewerPopup.attachmentSource
+                    if (source && mediaViewerPopup.opened && currentIndex >= 0
+                            && currentIndex !== source.previewIndex)
+                        source.previewAt(currentIndex)
+                }
+            }
+            BusyIndicator {
+                anchors.centerIn: parent
+                running: !!mediaViewerPopup.attachmentSource && !mediaViewerPopup.attachmentSource.previewPath
+                         && !mediaViewerPopup.attachmentSource.previewFailed
+                visible: running
+            }
+            Text {
+                anchors.centerIn: parent
+                visible: !!mediaViewerPopup.attachmentSource && mediaViewerPopup.attachmentSource.previewFailed
+                color: "white"
+                text: qsTr("Preview unavailable")
+            }
+            AttachmentCaption {
+                id: viewerCaption
+                visible: !!mediaViewerPopup.attachmentSource
+                enabled: !mediaViewerPopup.attachmentSource?.busy && !!mediaViewerPopup.currentAttachment && !galleryPages.moving
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.leftMargin: 8
+                anchors.rightMargin: 8
+                anchors.bottomMargin: mainWindow.safeBottomInset + mainWindow.bottomInsetTrim + inset
+                host: mainWindow
+                glass: glassPreferences
+                backdrop: galleryPages
+                immediate: true
+                count: 1
+                onSend: text => {
+                    const item = mediaViewerPopup.currentAttachment
+                    if (item && !galleryPages.moving)
+                        mediaViewerPopup.attachmentSource.attach(text, item)
+                }
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: viewerCaption.top
+                anchors.bottomMargin: 8
+                color: "white"
+                visible: viewerCaption.visible && !!text
+                text: mediaViewerPopup.attachmentSource?.warning || ""
+            }
+            BusyIndicator {
+                anchors.centerIn: parent
+                running: !!mediaViewerPopup.attachmentSource?.copying
+                visible: running
+            }
+            Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 20
-                anchors.topMargin: Platform.isMobile ? Math.max(44, mainWindow.safeTopInset + 20) : 20
+                anchors.margins: Platform.isMobile ? 10 : 20
+                anchors.topMargin: Platform.isMobile ? mainWindow.safeTopInset + 8 : 20
                 height: 44
-                radius: 16
-                color: "transparent"
+                enabled: !mediaViewerPopup.attachmentSource?.busy
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 14
-                    anchors.rightMargin: 6
-                    spacing: 12
+                    spacing: 8
 
-                    Text {
+                    MediaBubble {
+                        host: mainWindow
+                        glass: glassPreferences
+                        backdrop: mediaViewerPopup.pages
+                        Layout.preferredHeight: 44
+                        Layout.preferredWidth: Math.ceil(viewerTitle.implicitWidth) + 32
+                        Layout.minimumWidth: 0
+                        Layout.maximumWidth: Math.ceil(viewerTitle.implicitWidth) + 32
                         Layout.fillWidth: true
-                        text: mediaViewerPopup.currentTitle.length > 0 ? mediaViewerPopup.currentTitle : qsTr("Media")
-                        color: mainWindow.theme.accent
-                        font.pixelSize: 10
-                        font.family: geologicaFont.name
-                        font.weight: Font.DemiBold
-                        elide: Text.ElideMiddle
+                        Text {
+                            id: viewerTitle
+                            anchors.fill: parent
+                            anchors.leftMargin: 14
+                            anchors.rightMargin: 14
+                            verticalAlignment: Text.AlignVCenter
+                            text: mediaViewerPopup.currentTitle || qsTr("Media")
+                            textFormat: Text.PlainText
+                            color: mainWindow.theme.accent
+                            font.pixelSize: 14
+                            font.family: Platform.isAndroid ? "Roboto" : geologicaFont.name
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideMiddle
+                        }
                     }
+                    Item { Layout.fillWidth: true; Layout.preferredWidth: 0 }
 
-                    Text {
-                        readonly property var pageItem: mediaViewerPopup.currentPage
-                        visible: Platform.isMobile && !!pageItem && pageItem.pinchPercent > 0
-                        text: visible ? pageItem.pinchPercent + "%" : ""
-                        color: mainWindow.theme.accent
-                        font.pixelSize: 12
-                        font.family: geologicaFont.name
-                    }
-
-                    Text {
-                        visible: mediaViewerSwipe.count > 1
-                        text: (mediaViewerSwipe.currentIndex + 1) + " / " + mediaViewerSwipe.count
-                        color: mainWindow.theme.halfAccent
-                        font.pixelSize: 10
-                        font.family: geologicaFont.name
-                        font.weight: Font.DemiBold
+                    Rectangle {
+                        readonly property var picker: mediaViewerPopup.attachmentSource
+                        readonly property var entry: mediaViewerPopup.currentAttachment
+                        readonly property int number: entry ? picker.selected.indexOf(entry.uri) + 1 : 0
+                        visible: !!entry
+                        Layout.preferredWidth: 30
+                        Layout.preferredHeight: 30
+                        radius: 15
+                        color: number ? mainWindow.theme.accent : "#55000000"
+                        border.width: 2
+                        border.color: "white"
+                        Text {
+                            anchors.centerIn: parent
+                            text: parent.number || ""
+                            font.bold: true
+                            color: mainWindow.theme.background
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -5
+                            onClicked: parent.picker.toggle(parent.entry)
+                        }
                     }
 
                     BottomButton {
                         visible: Platform.isMobile
-                        Layout.preferredWidth: 32
-                        Layout.preferredHeight: 32
+                        Layout.preferredWidth: 44
+                        Layout.preferredHeight: 44
+                        background: MediaBubble {
+                            host: mainWindow
+                            glass: glassPreferences
+                            backdrop: mediaViewerPopup.pages
+                            roundButton: true
+                        }
                         icon.source: "resources/menu.svg"
                         icon.color: mainWindow.theme.accent
-                        icon.width: 18
-                        icon.height: 18
+                        icon.width: 22
+                        icon.height: 22
                         onClicked: {
                             const pos = mapToItem(viewerContent, width, height)
                             mediaMenu.popup(pos.x - mediaMenu.width, pos.y + 6)
@@ -983,12 +1205,18 @@ Window {
                     }
 
                     BottomButton {
-                        Layout.preferredWidth: 32
-                        Layout.preferredHeight: 32
+                        Layout.preferredWidth: 44
+                        Layout.preferredHeight: 44
+                        background: MediaBubble {
+                            host: mainWindow
+                            glass: glassPreferences
+                            backdrop: mediaViewerPopup.pages
+                            roundButton: true
+                        }
                         icon.source: "resources/close.svg"
                         icon.color: mainWindow.theme.accent
-                        icon.width: 14
-                        icon.height: 14
+                        icon.width: 16
+                        icon.height: 16
                         onClicked: mediaViewerPopup.close()
                     }
                 }
@@ -1002,11 +1230,17 @@ Window {
             Item {
                 id: page
 
-                readonly property bool isVideo: modelData.isVideo === true
-                readonly property string mediaTitle: modelData.title ? modelData.title : ""
-                readonly property bool isCurrentPage: SwipeView.isCurrentItem
+                readonly property var picker: mediaViewerPopup.attachmentSource
+                readonly property var entry: picker ? picker.previewItem(index) : null
+                readonly property bool isVideo: picker ? !!entry && entry.video : modelData.isVideo === true
+                readonly property string mediaTitle: picker ? (entry ? entry.name : "") : (modelData.title || "")
+                readonly property bool isCurrentPage: picker ? ListView.isCurrentItem : SwipeView.isCurrentItem
+                readonly property url mediaUrl: picker
+                    ? (isCurrentPage && picker.previewIndex === index ? picker.previewUrl : "")
+                    : (modelData.url || "")
+                Binding on width { when: !!page.picker; value: galleryPages.width }
+                Binding on height { when: !!page.picker; value: galleryPages.height }
                 // Read by SwipeView.interactive to block paging while zoomed in.
-                readonly property int pinchPercent: imageLoader.item ? imageLoader.item.pinchPercent : 0
                 property bool zoomed: imageLoader.item ? imageLoader.item.zoomed : false
 
                 onIsCurrentPageChanged: {
@@ -1018,7 +1252,7 @@ Window {
                 Loader {
                     id: imageLoader
                     anchors.fill: parent
-                    active: !page.isVideo
+                    active: !page.isVideo && (!page.picker || !!page.mediaUrl.toString())
                     visible: active
                     sourceComponent: Item {
                         id: zoomer
@@ -1027,7 +1261,6 @@ Window {
 
                         readonly property real maxScale: 5.0
                         property bool zoomed: pinch.active || Math.abs(photo.scale - 1) > 0.001
-                        readonly property int pinchPercent: pinch.active ? Math.max(1, Math.round(photo.scale * 100)) : 0
                         property real wheelScale: 1
 
                         Timer {
@@ -1066,19 +1299,21 @@ Window {
                             asynchronous: true
                             cache: false
                             smooth: true
-                            mipmap: true
-                            source: modelData.url ? modelData.url : ""
+                            mipmap: !Platform.isAndroid
+                            source: page.mediaUrl
+                            autoTransform: true
+                            sourceSize: page.picker ? Qt.size(3072, 3072) : Qt.size(-1, -1)
 
                             Behavior on scale {
                                 enabled: !pinch.active
                                 NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
                             }
                             Behavior on x {
-                                enabled: !pinch.active && !drag.active
+                                enabled: !pinch.active && !panArea.drag.active
                                 NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
                             }
                             Behavior on y {
-                                enabled: !pinch.active && !drag.active
+                                enabled: !pinch.active && !panArea.drag.active
                                 NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
                             }
                         }
@@ -1122,13 +1357,22 @@ Window {
                                 if (photo.scale <= 1.001)
                                     zoomer.resetZoom()
                             }
-                        }
 
-                        DragHandler {
-                            id: drag
-                            target: photo
-                            // Pan freely, including past the image edges — no snap-back.
-                            enabled: !pinch.active && photo.scale > 1.01
+                            // PinchArea filters events sent to its children. Keep
+                            // taps and one-finger pans inside it to allow a second
+                            // touch to take over without losing the first point.
+                            MouseArea {
+                                id: panArea
+                                anchors.fill: parent
+                                drag.target: !pinch.active && photo.scale > 1.01 ? photo : null
+                                onDoubleClicked: mouse => {
+                                    wheelReturn.stop()
+                                    if (zoomer.zoomed)
+                                        zoomer.resetZoom()
+                                    else
+                                        zoomer.zoomTo(2.5, mouse.x, mouse.y)
+                                }
+                            }
                         }
 
                         WheelHandler {
@@ -1144,17 +1388,6 @@ Window {
                                 wheelReturn.restart()
                             }
                         }
-
-                        TapHandler {
-                            acceptedButtons: Qt.LeftButton
-                            onDoubleTapped: function(eventPoint) {
-                                wheelReturn.stop()
-                                if (zoomer.zoomed)
-                                    zoomer.zoomTo(1.0, zoomer.width / 2, zoomer.height / 2)
-                                else
-                                    zoomer.zoomTo(2.5, eventPoint.position.x, eventPoint.position.y)
-                            }
-                        }
                     }
                 }
 
@@ -1162,7 +1395,7 @@ Window {
                 Loader {
                     id: videoLoader
                     anchors.fill: parent
-                    active: page.isVideo
+                    active: page.isVideo && (!page.picker || !!page.mediaUrl.toString())
                     visible: active
                     sourceComponent: Item {
                         anchors.fill: parent
@@ -1170,7 +1403,7 @@ Window {
                         AudioOutput { id: pageAudio; volume: 1.0 }
                         MediaPlayer {
                             id: pagePlayer
-                            source: modelData.url ? modelData.url : ""
+                            source: page.mediaUrl
                             audioOutput: pageAudio
                             videoOutput: pageVideo
                         }
@@ -1880,7 +2113,7 @@ Window {
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             width: 18
-            enabled: mainWindow.canNavigateBack()
+            enabled: mainWindow.canNavigateBack() && !attachmentSheet.item?.visible
             preventStealing: true
             property real startX: 0
 
@@ -1901,14 +2134,20 @@ Window {
         // so it stays put across Chats · Settings · Add contact · My QR instead of
         // being covered when those pages get pushed. The active tab tracks the
         // current stack page; taps route through mainWindow.openChatsTab().
-        NavGlass {
-            panel: bottomNavBar
-            backdropItem: stack
-        }
-        Rectangle {
+        MobileTabBar {
             id: bottomNavBar
-            readonly property color inactiveColor: Qt.alpha(theme.lowAccent, Math.min(1, theme.lowAccent.a + 0.08))
-            readonly property string activeKey: {
+            host: mainWindow
+            glass: glassPreferences
+            backdrop: stack
+            family: geologicaFont.name
+            tabs: [
+                { key: "chats", icon: "resources/chats.svg", title: qsTr("Chats") },
+                { key: "qr", icon: "resources/qr.svg", title: qsTr("My QR") },
+                { key: "add", icon: "resources/add_contact.svg", title: qsTr("Add contact") },
+                { key: "settings", icon: "resources/settings.svg", title: qsTr("Settings") }
+            ]
+            onChosen: key => mainWindow.openChatsTab(key)
+            activeKey: {
                 var it = stack.currentItem
                 if (!it)
                     return ""
@@ -1921,11 +2160,6 @@ Window {
                 return ""
             }
             visible: activeKey !== ""
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.leftMargin: 24
-            anchors.rightMargin: 24
             // 18, not 22, so this pill's visual bottom lines up with the input
             // bar's: the composer sits at 22 but its inputBarBg overhangs 4px
             // lower (-4), landing at 18 — match that here.
@@ -1935,69 +2169,6 @@ Window {
             // portion so the pill stays pinned in place (covered by the
             // keyboard) instead of floating over it.
             anchors.bottomMargin: 18 - (stack.anchors.bottomMargin - mainWindow.safeBottomInset)
-            height: 58
-            radius: height / 2
-            color: glassPreferences.active ? "transparent" : mainWindow.chatPanelSurface
-
-            PanelBorder {
-                edgeColor: mainWindow.glassBorderColor
-            }
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 6
-                anchors.rightMargin: 6
-                spacing: 0
-
-                Repeater {
-                    model: [
-                        { key: "chats",    icon: "resources/chats.svg" },
-                        { key: "qr",       icon: "resources/qr.svg" },
-                        { key: "add",      icon: "resources/add_contact.svg" },
-                        { key: "settings", icon: "resources/settings.svg" }
-                    ]
-                    delegate: Item {
-                        id: navTab
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        readonly property bool active: modelData.key === bottomNavBar.activeKey
-
-                        ColumnLayout {
-                            anchors.fill: parent
-                            anchors.topMargin: 9
-                            anchors.bottomMargin: 9
-                            spacing: 0
-
-                            ColorImage {
-                                Layout.alignment: Qt.AlignHCenter
-                                Layout.preferredWidth: 16
-                                Layout.preferredHeight: 16
-                                source: modelData.icon
-                                // Active state is conveyed purely by color, no background chip.
-                                accentColor: navTab.active ? theme.accent : bottomNavBar.inactiveColor
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                horizontalAlignment: Text.AlignHCenter
-                                elide: Text.ElideRight
-                                text: modelData.key === "chats" ? qsTr("Chats")
-                                    : modelData.key === "settings" ? qsTr("Settings")
-                                    : modelData.key === "add" ? qsTr("Add contact")
-                                    : qsTr("My QR")
-                                color: navTab.active ? theme.accent : bottomNavBar.inactiveColor
-                                font.family: geologicaFont.name
-                                font.pixelSize: 9
-                                font.weight: Font.Medium
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: mainWindow.openChatsTab(modelData.key)
-                        }
-                    }
-                }
-            }
         }
 
     }
@@ -3127,6 +3298,7 @@ Window {
         required property string initial
         property bool allowRemoval: false
         property bool hasPhoto: Account.hasAvatar("0")
+        property int photoRevision: 0
         signal removeRequested()
         Layout.alignment: Qt.AlignHCenter
         Layout.preferredWidth: Platform.isMobile ? 90 : 70
@@ -3137,7 +3309,6 @@ Window {
             anchors.fill: parent
             showGradient: !editor.hasPhoto
             color: theme.minimumAccent
-            layer.enabled: true
 
             Text {
                 id: profileSetupAvatarLetter
@@ -3152,14 +3323,19 @@ Window {
             Image {
                 id: profileSetupAvatarImg
                 anchors.fill: parent
-                visible: false
-                source: "image://avatars/0"
-                mipmap: true
+                visible: editor.hasPhoto
+                cache: false
+                source: editor.hasPhoto ? "image://avatars/0?t=" + editor.photoRevision : ""
+                mipmap: !Platform.isAndroid
                 fillMode: Image.PreserveAspectCrop
                 smooth: true
                 antialiasing: true
-                layer.enabled: true
+                layer.enabled: visible
                 layer.smooth: true
+                layer.effect: MultiEffect {
+                    maskEnabled: true
+                    maskSource: profileSetupAvatarMask
+                }
             }
 
             Rectangle {
@@ -3171,23 +3347,10 @@ Window {
                 layer.smooth: true
             }
 
-            MultiEffect {
-                id: profileSetupAvatarEffect
-                anchors.fill: parent
-                source: profileSetupAvatarImg
-                maskEnabled: true
-                maskSource: profileSetupAvatarMask
-                visible: editor.hasPhoto
-                smooth: true
-                antialiasing: true
-                maskSpreadAtMin: 1.0
-                maskThresholdMin: 0.6
-            }
-
             Connections {
                 target: Account
                 function onAvatarChanged() {
-                    profileSetupAvatarImg.source = "image://avatars/0?t=" + Date.now()
+                    ++editor.photoRevision
                     editor.hasPhoto = Account.hasAvatar("0")
                 }
             }
@@ -3220,7 +3383,7 @@ Window {
                 if (mouse.button === Qt.RightButton)
                     editor.removeRequested()
                 else if (!mouse.wasHeld)
-                    Account.selectAvatar()
+                    mainWindow.chooseAvatar()
             }
             onPressAndHold: function(mouse) {
                 if (editor.allowRemoval && editor.hasPhoto && mouse.button === Qt.LeftButton)
@@ -3242,7 +3405,7 @@ Window {
         MouseArea {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
-            onClicked: Account.selectAvatar()
+            onClicked: mainWindow.chooseAvatar()
         }
     }
 
@@ -4087,6 +4250,7 @@ Window {
         Page {
             objectName: "mainPage"
             id: mainPagePage
+            readonly property bool attachmentsVisible: !!attachmentSheet.item && attachmentSheet.item.visible
             readonly property bool keyboardInMotion: AndroidSystemUi.keyboardAnimating || legacyPan.running
             property int sideBarWidth: 300
             property int rightBarWidth: 350
@@ -4218,12 +4382,8 @@ Window {
                 return mobileNavigationHistory.length > 0 || mobilePane !== mobilePaneChats
             }
 
-            // Back/Escape first dismisses the docked emoji panel (if open) before
-            // it navigates panes. The panel is a Popup parented to the window's
-            // contentItem (not this chat pane), so without this a back press would
-            // navigate the chat away and leave the panel floating over the pane
-            // behind it. Returns true when it consumed the press.
-            function closeEmojiPickerIfOpen() {
+            // Dismiss the emoji panel before navigating away from the chat.
+            function closeComposerPopupIfOpen() {
                 if (emojiPicker.visible) {
                     emojiPicker.close()
                     return true
@@ -6048,6 +6208,12 @@ Window {
                             ListView { // messagesList
                                 parent: messageViewport
                                 id: messagesList
+                                // The attachment popup lives in the window overlay. Stop existing
+                                // momentum and prevent passive handlers below it taking the grab.
+                                readonly property bool covered: mainPagePage.attachmentsVisible
+                                enabled: !covered
+                                interactive: !covered
+                                onCoveredChanged: if (covered) cancelFlick()
                                 anchors.fill: parent
                                 // Keep the resting endpoints clear of controls, but draw the
                                 // neighboring rows through the glass as the conversation scrolls.
@@ -6158,7 +6324,7 @@ Window {
                                         mainChatContainer.autoFollowBottom = atYEnd
                                 }
                                 WheelScroller {
-                                    flickable: messagesList
+                                    flickable: messagesList.covered ? null : messagesList
                                     smooth: mainWindow.smoothChatScrolling
                                     multiplier: chatScrollPreferences.multiplier
                                     // Wheel moves contentY directly, so the drag/flick
@@ -6184,65 +6350,6 @@ Window {
                                         && y <= (messagesList.contentY + messagesList.height + 96)
                                     readonly property bool isMissedCall: isCall
                                         && (model.text === "Missed Call" || model.text === "Contact is busy")
-                                    function fileTypeIcon(name) {
-                                        var ext = name.toLowerCase().split('.').pop()
-                                        switch (ext) {
-                                        case "mp3": case "flac": case "wav": case "ogg":
-                                        case "aac": case "m4a": case "wma": case "opus":
-                                            return "resources/music.svg"
-                                        case "jpg": case "jpeg": case "png": case "bmp":
-                                        case "gif": case "webp": case "tiff":
-                                            return "resources/image.svg"
-                                        case "mp4": case "avi": case "mkv": case "mov":
-                                        case "flv": case "webm": case "m4v": case "wmv":
-                                            return "resources/video.svg"
-                                        case "db": case "sqlite": case "sqlite3": case "sql":
-                                            return "resources/db.svg"
-                                        case "txt":
-                                            return "resources/txt.svg"
-                                        case "xlsx": case "xls":
-                                            return "resources/xlsx.svg"
-                                        case "docx": case "doc":
-                                            return "resources/docx.svg"
-                                        case "pdf":
-                                            return "resources/pdf.svg"
-                                        case "apk":
-                                            return "resources/apk.svg"
-                                        case "c": case "cpp": case "cc": case "cxx": case "h": case "hpp":
-                                        case "py": case "pyx": case "pyd":
-                                        case "go":
-                                        case "cs":
-                                        case "pas": case "pp":
-                                        case "bas": case "vb":
-                                        case "rs":
-                                        case "php":
-                                        case "js": case "jsx": case "mjs": case "cjs":
-                                        case "ts": case "tsx":
-                                        case "rb":
-                                        case "java": case "kt": case "kts":
-                                        case "swift":
-                                        case "lua":
-                                        case "r":
-                                        case "m": case "mm":
-                                        case "scala": case "sc":
-                                        case "sh": case "bash": case "zsh": case "fish":
-                                        case "pl": case "pm":
-                                        case "hs": case "lhs":
-                                        case "ex": case "exs":
-                                        case "dart":
-                                        case "zig":
-                                        case "nim":
-                                        case "d":
-                                        case "jl":
-                                        case "clj": case "cljs":
-                                        case "ml": case "mli":
-                                        case "f": case "f90": case "f95":
-                                        case "asm": case "s":
-                                            return "resources/code.svg"
-                                        default:
-                                            return "resources/file.svg"
-                                        }
-                                    }
                                     // Horizontal offset while swiping-to-reply (mobile). Snaps
                                     // back to 0 on release; the Behavior is disabled mid-drag so
                                     // the bubble tracks the finger 1:1.
@@ -6304,7 +6411,7 @@ Window {
                                     // reply affordance and, past the threshold, starts the reply.
                                     DragHandler {
                                         id: swipeHandler
-                                        enabled: mainPagePage.isMobileLayout && !isDate && !isInfo
+                                        enabled: messagesList.enabled && mainPagePage.isMobileLayout && !isDate && !isInfo
                                         target: null
                                         xAxis.enabled: true
                                         yAxis.enabled: false
@@ -6789,7 +6896,7 @@ Window {
                                                                         ColorImage {
                                                                             anchors.centerIn: parent
                                                                             source: modelData.downloaded
-                                                                                ? delegateItem.fileTypeIcon(modelData.fileName)
+                                                                                ? mainWindow.fileTypeIcon(modelData.fileName)
                                                                                 : (albumRoot.itemDownloading(modelData.index) ? "resources/loading.svg" : "resources/download.svg")
                                                                             accentColor: bubble.accented ? theme.accent : theme.background
                                                                             width: 16
@@ -7350,7 +7457,7 @@ Window {
                                                                     source: fileTransferPending
                                                                             ? "resources/cancel.svg"
                                                                                 : (parent.staticOwnFileIcon
-                                                                                   ? delegateItem.fileTypeIcon(fileName.length > 0 ? fileName : model.text)
+                                                                                   ? mainWindow.fileTypeIcon(fileName.length > 0 ? fileName : model.text)
                                                                                    : (fileDownloaded
                                                                                    ? (Platform.isMobile ? "resources/download.svg" : "resources/folder.svg")
                                                                                    : "resources/download.svg"))
@@ -8003,12 +8110,17 @@ Window {
                                 // any) becomes the album's caption.
                                 if (hasAttachments) {
                                     var paths = []
-                                    for (var i = 0; i < attachmentStaging.count; i++)
-                                        paths.push(attachmentStaging.get(i).path)
+                                    var documents = []
+                                    for (var i = 0; i < attachmentStaging.count; i++) {
+                                        const staged = attachmentStaging.get(i)
+                                        paths.push(staged.path)
+                                        if (staged.mediaType === "file")
+                                            documents.push(staged.path)
+                                    }
                                     messageInput.clear()
                                     attachmentStaging.clear()
                                     replyDraft.clear()
-                                    fileTransferManager.sendAlbum(contactServer, contactPubKey, paths, oldText, rTo, rPreview, rKind, rIsOwn)
+                                    fileTransferManager.sendAlbum(contactServer, contactPubKey, paths, oldText, rTo, rPreview, rKind, rIsOwn, documents)
                                     messagesList.positionViewAtEnd()
                                     return
                                 }
@@ -8066,8 +8178,11 @@ Window {
                             visible: !mainChatContainer.currentContactRevoked
                             anchors.bottom: parent.bottom
                             // Android keeps the same clearance through every IME frame.
-                            readonly property real bottomClearance: mainPagePage.isMobileLayout ? ((Platform.isAndroid || Qt.inputMethod.visible) ? 30 : 22)
-                                : (mainChatContainer.floatingPanels ? 12 : 0)
+                            readonly property real bottomClearance: !mainPagePage.isMobileLayout
+                                ? (mainChatContainer.floatingPanels ? 12 : 0)
+                                : mainWindow.emojiPanelHeight > 0
+                                    ? mainWindow.emojiPanelBottom + mainWindow.emojiPanelGap + (mainChatContainer.floatingPanels ? 4 : 0)
+                                    : (Platform.isAndroid || Qt.inputMethod.visible ? 30 : 22)
                             anchors.bottomMargin: parent.height - mainChatContainer.visibleChatHeight + bottomClearance
                             anchors.left: parent.left
                             anchors.right: parent.right
@@ -8122,10 +8237,7 @@ Window {
                                         // button — toggling it means swapping which one occupies
                                         // that screen space.
                                         if (emojiPicker.visible) {
-                                            emojiPicker.close()
-                                            messageInput.forceActiveFocus()
-                                            if (Platform.isAndroid && AndroidSystemUi.available)
-                                                messageInput.requestAndroidKeyboardAfterTap()
+                                            emojiPicker.switchToKeyboard(messageInput)
                                         } else {
                                             // Capture the keyboard's current (or last-known) height
                                             // so the panel replaces it at the same size with no
@@ -8175,7 +8287,7 @@ Window {
                                     // safeBottomInset so the bug was invisible there. Add a little
                                     // extra (button-nav only, where safeBottomInset is non-zero) so
                                     // the panel doesn't just kiss the nav bar's top edge.
-                                    y: Platform.isMobile ? (parent.height - height - mainWindow.safeBottomInset - (mainWindow.safeBottomInset > 0 ? 12 : 0)) : (-height - 8)
+                                    y: Platform.isMobile ? (parent.height - height - mainWindow.safeBottomInset - mainWindow.emojiPanelBottom) : (-height - 8)
                                     // Mobile: full width minus an 8px gutter on each side
                                     // (x: 8 above), so the panel stays clear of the screen
                                     // edges instead of running edge-to-edge / off-screen.
@@ -8332,46 +8444,7 @@ Window {
                                     onInputMethodComposingChanged: if (!inputMethodComposing) Qt.callLater(emoteEditor.refresh)
                                     width: messageInputScrollView.width
                                     selectedTextColor: theme.background
-                                    // Material's own CursorDelegate hardwires its visibility to
-                                    // `parent.activeFocus` alone — it never looks at
-                                    // `cursorVisible` at all, so defocusing the field (done above
-                                    // to hide the real keyboard while the mobile emoji panel is
-                                    // open) hid the caret too, with no way to override it via the
-                                    // `cursorVisible` property. This mirrors Material's own
-                                    // CursorDelegate.qml exactly, just OR-ing in `cursorVisible` so
-                                    // it also shows/blinks while the panel has taken the keyboard's
-                                    // place — so it's still obvious where the next emoji lands.
-                                    cursorDelegate: Rectangle {
-                                        id: caret
-                                        color: parent.Material.accentColor
-                                        width: 2
-                                        // Hidden while recording: the field is disabled and the
-                                        // recording timer/waveform takes its place, but cursorVisible
-                                        // can still be latched true (forced on when the emoji panel
-                                        // opened, and record can be started straight from that panel),
-                                        // which otherwise left the caret blinking over the waveform.
-                                        visible: (parent.activeFocus || parent.cursorVisible)
-                                                 && !parent.readOnly
-                                                 && !voiceMessageManager.recording
-                                                 && parent.selectionStart === parent.selectionEnd
-
-                                        Connections {
-                                            target: caret.parent
-                                            function onCursorPositionChanged() {
-                                                caret.opacity = 1
-                                                blinkTimer.restart()
-                                            }
-                                        }
-                                        Timer {
-                                            id: blinkTimer
-                                            running: (caret.parent.activeFocus || caret.parent.cursorVisible)
-                                                     && !caret.parent.readOnly && interval !== 0
-                                            repeat: true
-                                            interval: Application.styleHints.cursorFlashTime / 2
-                                            onTriggered: caret.opacity = !caret.opacity ? 1 : 0
-                                            onRunningChanged: caret.opacity = 1
-                                        }
-                                    }
+                                    cursorDelegate: chatCaret.cursorDelegate
                                     leftPadding: mainPagePage.isMobileLayout ? 8 : 6
                                     rightPadding: 10
                                     topPadding: Platform.isMobile ? 9 : 16
@@ -8801,21 +8874,11 @@ Window {
                                 }
                                 } // ScrollView
 
-                                // Move the caret without focusing the editor or opening the keyboard.
-                                MouseArea {
+                                EmojiCaret {
+                                    id: chatCaret
                                     anchors.fill: parent
                                     visible: Platform.isMobile && emojiPicker.visible
-
-                                    function moveCaret(mouse) {
-                                        const point = mapToItem(messageInput, mouse.x, mouse.y)
-                                        messageInput.cursorPosition = messageInput.positionAt(point.x, point.y)
-                                    }
-
-                                    onPressed: (mouse) => moveCaret(mouse)
-                                    onPositionChanged: (mouse) => {
-                                        if (pressed)
-                                            moveCaret(mouse)
-                                    }
+                                    editor: messageInput
                                 }
                             }
                             Connections {
@@ -8862,6 +8925,33 @@ Window {
                                     }
                                 }
                             }
+                            Connections {
+                                target: attachmentSheet.item
+                                property string server
+                                property string contact
+                                function onAboutToShow() {
+                                    if (target.avatarMode) return
+                                    server = contactsModel.getServer(chats.currentIndex)
+                                    contact = contactsModel.getPubKeyFingerprint(chats.currentIndex)
+                                }
+                                function onSendRequested(paths, asFiles, caption) {
+                                    if (target.avatarMode) return
+                                    if (chats.currentIndex < 0 || server !== contactsModel.getServer(chats.currentIndex)
+                                            || contact !== contactsModel.getPubKeyFingerprint(chats.currentIndex)
+                                            || mainChatContainer.currentContactRevoked) {
+                                        target.close()
+                                        return
+                                    }
+                                    const reply = replyDraft.active
+                                    fileTransferManager.sendAlbum(server, contact, paths, caption,
+                                        reply ? replyDraft.replyToId : 0, reply ? replyDraft.preview : "",
+                                        reply ? replyDraft.kind : "", reply && replyDraft.isOwn,
+                                        asFiles ? paths : [])
+                                    replyDraft.clear()
+                                    mainChatContainer.followBottomAfterOpen()
+                                    target.close()
+                                }
+                            }
                             BottomButton {
                                 id: attachButton
                                 Layout.preferredWidth: Platform.isMobile ? 34 : 38
@@ -8882,6 +8972,13 @@ Window {
                                     if (chats.currentIndex === -1)
                                         return
 
+                                    if (Platform.isAndroid) {
+                                        emojiPicker.close()
+                                        messageInput.focus = false
+                                        Qt.inputMethod.hide()
+                                        attachmentSheet.item.openGallery(false)
+                                        return
+                                    }
                                     if (attachOptionsPopup.visible)
                                         attachOptionsPopup.close()
                                     else

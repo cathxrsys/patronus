@@ -31,12 +31,6 @@ QPointer<QObject> g_multiCallbackContext;
 MultiSelectionCallback g_multiSelectionCallback;
 #endif
 
-QString sanitizeFileName(QString fileName) {
-  fileName.replace(QRegularExpression(QStringLiteral("[^A-Za-z0-9._-]")),
-                   QStringLiteral("_"));
-  return fileName;
-}
-
 #ifdef Q_OS_ANDROID
 // Moves a file Java already streamed to its own cache dir (see
 // PatronusActivity.copyPickedUriToCache) into the app's tmp directory under a
@@ -56,25 +50,19 @@ QString persistPickedFile(const QString& fileNameHint,
     return {};
   }
 
-  QDir tempDirectory(tempDirectoryPath);
-  if (!tempDirectory.exists() && !tempDirectory.mkpath(QStringLiteral("."))) {
+  // Keep the display name for the recipient. Use a private random directory
+  // for uniqueness so two documents with the same name can be staged together.
+  QDir tempDirectory(QDir(tempDirectoryPath).filePath(
+      QUuid::createUuid().toString(QUuid::Id128)));
+  if (!tempDirectory.mkpath(QStringLiteral("."))) {
     QFile::remove(sourcePath);
     return {};
   }
-
-  const QFileInfo sourceInfo(fileNameHint);
-  QString baseName = sanitizeFileName(sourceInfo.completeBaseName());
-  if (baseName.isEmpty()) {
-    baseName = QStringLiteral("picked_file");
-  }
-
-  const QString suffix = sanitizeFileName(sourceInfo.suffix());
-  QString targetName = baseName + QLatin1Char('_') +
-                       QUuid::createUuid().toString(QUuid::WithoutBraces);
-  if (!suffix.isEmpty()) {
-    targetName += QLatin1Char('.') + suffix;
-  }
-
+  QString targetName = QFileInfo(fileNameHint).fileName();
+  targetName.replace(QRegularExpression(QStringLiteral(R"([^\p{L}\p{M}\p{N} ._()@+-])")),
+                     QStringLiteral("_"));
+  if (targetName.isEmpty() || targetName == "." || targetName == "..")
+    targetName = QStringLiteral("picked_file");
   const QString targetPath = tempDirectory.filePath(targetName);
   if (QFile::rename(sourcePath, targetPath)) {
     return targetPath;
@@ -341,5 +329,15 @@ void pickOpenFiles(QObject* context, const QString& title,
   callback(filePaths);
 #endif
 }
+
+#ifdef Q_OS_ANDROID
+QString importAttachment(const QString& uri, const QString& name) {
+  const QJniObject activity = QNativeInterface::QAndroidApplication::context();
+  const auto path = activity.callObjectMethod(
+      "copyAttachment", "(Ljava/lang/String;)Ljava/lang/String;",
+      QJniObject::fromString(uri).object<jstring>());
+  return path.isValid() ? persistPickedFile(name, path.toString()) : QString();
+}
+#endif
 
 }  // namespace filepicker

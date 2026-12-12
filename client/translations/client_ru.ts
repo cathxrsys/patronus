@@ -496,6 +496,10 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Preview unavailable</source>
+        <translation>Предпросмотр недоступен</translation>
+    </message>
+    <message>
         <source>Mute notifications</source>
         <translation>Выключить уведомления</translation>
     </message>
@@ -2583,6 +2587,119 @@ We cannot guarantee the confidentiality of correspondence if the device on which
     <message>
         <source>Rotate clockwise</source>
         <translation>Повернуть по часовой стрелке</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentSheet</name>
+    <message>
+        <source>Back</source>
+        <translation>Назад</translation>
+    </message>
+    <message>
+        <source>Selected</source>
+        <translation>Выбрано</translation>
+    </message>
+    <message>
+        <source>No albums available</source>
+        <translation>Нет доступных альбомов</translation>
+    </message>
+    <message>
+        <source>Could not load files</source>
+        <translation>Не удалось загрузить файлы</translation>
+    </message>
+    <message>
+        <source>Some files could not be attached</source>
+        <translation>Часть файлов не удалось прикрепить</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>Файл</translation>
+    </message>
+    <message>
+        <source>Gallery</source>
+        <translation>Галерея</translation>
+    </message>
+    <message>
+        <source>Manage access</source>
+        <translation>Изменить доступ</translation>
+    </message>
+    <message>
+        <source>Allow access</source>
+        <translation>Разрешить доступ</translation>
+    </message>
+    <message>
+        <source>System picker</source>
+        <translation>Выбрать в системе</translation>
+    </message>
+    <message>
+        <source>Camera</source>
+        <translation>Камера</translation>
+    </message>
+    <message>
+        <source>Internal storage</source>
+        <translation>Внутреннее хранилище</translation>
+    </message>
+    <message>
+        <source>Send without compression</source>
+        <translation>Отправить без сжатия</translation>
+    </message>
+    <message>
+        <source>Browse files and folders</source>
+        <translation>Файлы и папки</translation>
+    </message>
+    <message>
+        <source>Recent files</source>
+        <translation>Недавние файлы</translation>
+    </message>
+    <message>
+        <source>No recent files available</source>
+        <translation>Нет доступных недавних файлов</translation>
+    </message>
+    <message>
+        <source>Allow camera access in Android settings</source>
+        <translation>Разрешите доступ к камере в настройках Android</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentCamera</name>
+    <message>
+        <source>Saving video…</source>
+        <translation>Сохранение видео…</translation>
+    </message>
+    <message>
+        <source>Could not save video</source>
+        <translation>Не удалось сохранить видео</translation>
+    </message>
+    <message>
+        <source>Could not save photo</source>
+        <translation>Не удалось сохранить снимок</translation>
+    </message>
+    <message>
+        <source>Camera unavailable</source>
+        <translation>Камера недоступна</translation>
+    </message>
+    <message>
+        <source>Video</source>
+        <translation>Видео</translation>
+    </message>
+    <message>
+        <source>Video without sound</source>
+        <translation>Видео без звука</translation>
+    </message>
+    <message>
+        <source>Flip</source>
+        <translation>Сменить камеру</translation>
+    </message>
+    <message>
+        <source>Photo</source>
+        <translation>Фото</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentCaption</name>
+    <message>
+        <source>Add a caption…</source>
+        <translation>Добавить подпись…</translation>
     </message>
 </context>
 </TS>

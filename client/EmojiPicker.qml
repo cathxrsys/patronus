@@ -19,6 +19,32 @@ Popup {
     required property bool keyboardInMotion
 
     signal picked(string emoji)
+    property TextEdit keyboardTarget: null
+
+    // close() starts the popup's exit transition. Only return focus once
+    // the popup has actually closed, and only for the keyboard button.
+    function switchToKeyboard(editor) {
+        keyboardTarget = editor
+        close()
+    }
+
+    onClosed: {
+        const editor = keyboardTarget
+        keyboardTarget = null
+        if (!editor) return
+        Qt.callLater(() => {
+            if (root.visible || !editor || !editor.visible || !editor.enabled) return
+            editor.forceActiveFocus()
+            if (!editor.activeFocus) return
+            if (Platform.isAndroid && AndroidSystemUi.available) {
+                mainWindow.lastKeyboardTarget = editor
+                AndroidSystemUi.showKeyboardWithHints(editor.inputMethodHints)
+            } else {
+                Qt.inputMethod.show()
+            }
+        })
+    }
+
     property var filteredItems: null
     readonly property bool filtered: filteredItems !== null
 

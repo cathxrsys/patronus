@@ -1143,6 +1143,41 @@ public class PatronusActivity extends QtActivity {
         outputStream.flush();
     }
 
+    private final AttachmentLibrary attachments = new AttachmentLibrary(this);
+
+    public int attachmentAccess(boolean imagesOnly) {
+        return attachments.requesting ? -1 : attachments.access(imagesOnly);
+    }
+
+    public void requestAttachmentAccess(boolean imagesOnly) {
+        attachments.request(imagesOnly);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        if (code == AttachmentLibrary.REQUEST_MEDIA) {
+            attachments.requesting = false;
+            return;
+        }
+        super.onRequestPermissionsResult(code, permissions, results);
+    }
+
+    public String attachmentFolders(boolean imagesOnly) {
+        return attachments.folders(imagesOnly);
+    }
+
+    public String attachmentPage(boolean files, int offset, int limit, String folder, boolean imagesOnly) {
+        return attachments.page(files, offset, limit, folder, imagesOnly);
+    }
+
+    public byte[] attachmentThumbnail(String uri) {
+        return attachments.thumbnail(uri);
+    }
+
+    public String copyAttachment(String uri) {
+        return copyPickedUriToCache(Uri.parse(uri));
+    }
+
     public void openFilePicker(String filter) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -1223,6 +1258,10 @@ public class PatronusActivity extends QtActivity {
             return;
         }
 
+        new Thread(() -> copyPickedFiles(uris), "CopyAttachments").start();
+    }
+
+    private void copyPickedFiles(java.util.List<Uri> uris) {
         java.util.ArrayList<String> names = new java.util.ArrayList<>();
         java.util.ArrayList<String> paths = new java.util.ArrayList<>();
         for (Uri uri : uris) {
@@ -1603,7 +1642,7 @@ public class PatronusActivity extends QtActivity {
         File targetFile;
         try {
             targetFile = File.createTempFile("picked_", ".tmp", cacheDir);
-        } catch (IOException exception) {
+        } catch (IOException | SecurityException exception) {
             return null;
         }
 
@@ -1616,7 +1655,7 @@ public class PatronusActivity extends QtActivity {
 
             copyStream(inputStream, outputStream);
             return targetFile.getAbsolutePath();
-        } catch (IOException exception) {
+        } catch (IOException | SecurityException exception) {
             targetFile.delete();
             return null;
         }

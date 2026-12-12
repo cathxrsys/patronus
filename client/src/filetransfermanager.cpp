@@ -1336,7 +1336,8 @@ void FileTransferManager::sendAlbum(const QString& serverId,
                                     const QStringList& filePaths,
                                     const QString& caption, quint64 replyTo,
                                     const QString& replyPreview,
-                                    const QString& replyKind, bool replyIsOwn) {
+                                    const QString& replyKind, bool replyIsOwn,
+                                    const QStringList& documentPaths) {
   QStringList validPaths;
   for (const QString& path : filePaths) {
     const QFileInfo info(path);
@@ -1363,11 +1364,18 @@ void FileTransferManager::sendAlbum(const QString& serverId,
   album->deferredPaths.resize(validPaths.size());
   album->itemMessageIds.resize(validPaths.size());
 
+  // Keep the explicit document choice even for paths with media suffixes.
+  const auto albumInfo = [this, &documentPaths](const QString& path) {
+    auto info = classifyFile(path);
+    if (documentPaths.contains(path)) info["mediaType"] = QStringLiteral("file");
+    return info;
+  };
+
   // Optimistic bubble: preview the local originals right away.
   AlbumMessageData previewAlbum;
   previewAlbum.caption = caption;
   for (const QString& path : validPaths) {
-    const QVariantMap info = classifyFile(path);
+    const QVariantMap info = albumInfo(path);
     FileMessageData item;
     item.fileName = info.value("name").toString();
     item.localPath = path;
@@ -1387,7 +1395,7 @@ void FileTransferManager::sendAlbum(const QString& serverId,
       tr("Uploading 0/%1").arg(album->totalItems));
 
   for (int i = 0; i < validPaths.size(); ++i) {
-    const QVariantMap info = classifyFile(validPaths[i]);
+    const QVariantMap info = albumInfo(validPaths[i]);
     FileMessageData fileData;
     fileData.fileName = info.value("name").toString();
     fileData.localPath = validPaths[i];

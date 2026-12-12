@@ -42,6 +42,9 @@
 #include "src/databasemanager.h"
 #include "src/diagnosticsmanager.h"
 #include "src/filetransfermanager.h"
+#ifdef Q_OS_ANDROID
+#include "src/androidattachments.h"
+#endif
 #include "src/emotecatalog.h"
 #include "src/emoteeditor.h"
 #include "src/emotetext.h"
@@ -331,6 +334,9 @@ int main(int argc, char* argv[]) {
   AudioDeviceManager audioDeviceManager(&settingsManager);
 
   engine.addImageProvider(QLatin1String("avatars"), avatarProv);
+#ifdef Q_OS_ANDROID
+  new AndroidAttachments(engine);
+#endif
 
   AccountManager account(&db, nullptr, &settingsManager, avatarProv);
   ContactsModel contactsModel(nullptr, &db);

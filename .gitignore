@@ -46,3 +46,6 @@ patronus_key_2026_1.jks.lost-password
 **/.gradle/
 bugs/
 .DS_Store
+
+# Local Android signing material
+/client/keystores/

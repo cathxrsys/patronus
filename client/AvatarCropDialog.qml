@@ -6,6 +6,7 @@ Popup {
     id: dialog
     required property var colors
     required property color rimColor
+    signal saved()
     parent: Overlay.overlay
     anchors.centerIn: parent
     width: Math.min(420, parent.width - 24)
@@ -113,7 +114,7 @@ Popup {
                     autoTransform: true
                     asynchronous: true
                     cache: false
-                    mipmap: true
+                    mipmap: !Platform.isAndroid
                 }
             }
 
@@ -235,10 +236,12 @@ Popup {
                 enabled: photo.status === Image.Ready
                 text: qsTranslate("Main", "Save")
                 onClicked: {
-                    if (Account.saveAvatarCrop(dialog.centerX, dialog.centerY, zoom.value, dialog.turns))
+                    if (Account.saveAvatarCrop(dialog.centerX, dialog.centerY, zoom.value, dialog.turns)) {
+                        dialog.saved()
                         dialog.close()
-                    else
+                    } else {
                         dialog.saveFailed = true
+                    }
                 }
             }
         }
