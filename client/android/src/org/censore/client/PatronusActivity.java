@@ -911,7 +911,7 @@ public class PatronusActivity extends QtActivity {
         requestPermissions(new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, NOTIFICATION_PERMISSION_REQUEST_CODE);
     }
 
-    public String saveFileToDownloads(String sourcePath, String displayName) {
+    public String savePublicFile(String sourcePath, String displayName, boolean gallery, boolean video) {
         if (sourcePath == null || sourcePath.isEmpty()) {
             return "";
         }
@@ -925,13 +925,27 @@ public class PatronusActivity extends QtActivity {
             ? displayName
             : sourceFile.getName();
 
+        safeName = safeName.replace('/', '_').replace('\\', '_');
+        String directory = gallery
+            ? (video ? Environment.DIRECTORY_MOVIES : Environment.DIRECTORY_PICTURES)
+            : Environment.DIRECTORY_DOWNLOADS;
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                return saveFileToScopedDownloads(sourceFile, safeName);
+                Uri collection = gallery
+                    ? (video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
+                    : MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                return saveScopedFile(sourceFile, safeName, directory, collection);
             }
-
-            return saveFileToLegacyDownloads(sourceFile, safeName);
-        } catch (IOException ignored) {
+            if (checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> requestPermissions(new String[] { android.Manifest.permission.WRITE_EXTERNAL_STORAGE }, 8192));
+                return "";
+            }
+            String path = saveLegacyFile(sourceFile, safeName, directory);
+            if (gallery && !path.isEmpty()) {
+                android.media.MediaScannerConnection.scanFile(this, new String[] { path }, null, null);
+            }
+            return path;
+        } catch (IOException | SecurityException | IllegalArgumentException ignored) {
             return "";
         }
     }
@@ -1046,51 +1060,45 @@ public class PatronusActivity extends QtActivity {
         ServerFirebaseManager.getInstance(this).clearServerState(serverKey);
     }
 
-    private String saveFileToScopedDownloads(File sourceFile, String displayName) throws IOException {
+    private String saveScopedFile(File sourceFile, String displayName, String directory, Uri collection) throws IOException {
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.DISPLAY_NAME, displayName);
         values.put(MediaStore.MediaColumns.MIME_TYPE, resolveMimeType(displayName));
-        values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH, directory);
         values.put(MediaStore.MediaColumns.IS_PENDING, 1);
 
-        Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        Uri uri = getContentResolver().insert(collection, values);
         if (uri == null) {
             return "";
         }
 
         boolean success = false;
-        try (InputStream inputStream = new FileInputStream(sourceFile);
-             OutputStream outputStream = getContentResolver().openOutputStream(uri, "w")) {
-            if (outputStream == null) {
-                return "";
+        try {
+            try (InputStream input = new FileInputStream(sourceFile);
+                 OutputStream output = getContentResolver().openOutputStream(uri, "w")) {
+                if (output == null) return "";
+                copyStream(input, output);
             }
-
-            copyStream(inputStream, outputStream);
-            success = true;
-        } finally {
             ContentValues updateValues = new ContentValues();
             updateValues.put(MediaStore.MediaColumns.IS_PENDING, 0);
-            getContentResolver().update(uri, updateValues, null, null);
-
-            if (!success) {
-                getContentResolver().delete(uri, null, null);
-            }
+            success = getContentResolver().update(uri, updateValues, null, null) > 0;
+            return success ? displayName : "";
+        } finally {
+            if (!success) getContentResolver().delete(uri, null, null);
         }
-
-        return success ? displayName : "";
     }
 
-    private String saveFileToLegacyDownloads(File sourceFile, String displayName) throws IOException {
-        File downloadsDirectory = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-        if (downloadsDirectory == null) {
+    private String saveLegacyFile(File sourceFile, String displayName, String directory) throws IOException {
+        File publicDirectory = Environment.getExternalStoragePublicDirectory(directory);
+        if (publicDirectory == null) {
             return "";
         }
 
-        if (!downloadsDirectory.exists() && !downloadsDirectory.mkdirs()) {
+        if (!publicDirectory.exists() && !publicDirectory.mkdirs()) {
             return "";
         }
 
-        File destinationFile = buildUniqueLegacyDownloadsFile(downloadsDirectory, displayName);
+        File destinationFile = buildUniqueLegacyFile(publicDirectory, displayName);
         try (InputStream inputStream = new FileInputStream(sourceFile);
              OutputStream outputStream = new java.io.FileOutputStream(destinationFile)) {
             copyStream(inputStream, outputStream);
@@ -1099,8 +1107,8 @@ public class PatronusActivity extends QtActivity {
         return destinationFile.getAbsolutePath();
     }
 
-    private File buildUniqueLegacyDownloadsFile(File downloadsDirectory, String displayName) {
-        File candidate = new File(downloadsDirectory, displayName);
+    private File buildUniqueLegacyFile(File publicDirectory, String displayName) {
+        File candidate = new File(publicDirectory, displayName);
         if (!candidate.exists()) {
             return candidate;
         }
@@ -1115,7 +1123,7 @@ public class PatronusActivity extends QtActivity {
 
         int suffix = 1;
         while (candidate.exists()) {
-            candidate = new File(downloadsDirectory, baseName + " (" + suffix + ")" + extension);
+            candidate = new File(publicDirectory, baseName + " (" + suffix + ")" + extension);
             suffix += 1;
         }
         return candidate;

@@ -3,6 +3,7 @@
 #include <corecrypto.h>
 
 #include <QBuffer>
+#include <QDir>
 #include <QImageReader>
 #include <cmath>
 #include <QImage>
@@ -14,6 +15,19 @@
 #include "inviteutils.h"
 #include "mainsignals.h"
 #include "settingsmanager.h"
+
+QString AccountManager::prepareAvatarExport(const QString& url) {
+  const QString prefix = QStringLiteral("image://avatars/");
+  if (!m_avatarProvider || !url.startsWith(prefix)) return {};
+  const QImage image = m_avatarProvider->requestImage(url.mid(prefix.size()), nullptr, {});
+  auto file = std::make_unique<QTemporaryFile>(
+      QDir::temp().filePath(QStringLiteral("patronus-XXXXXX.png")));
+  if (image.isNull() || !file->open() || !image.save(file.get(), "PNG") ||
+      !file->flush()) return {};
+  file->close();
+  avatarExport_ = std::move(file);
+  return avatarExport_->fileName();
+}
 
 AccountManager::AccountManager(DatabaseManager* db, QObject* parent,
                                SettingsManager* settingsManager,

@@ -3,6 +3,8 @@
 #include <corecrypto.h>
 
 #include <QObject>
+#include <QTemporaryFile>
+#include <memory>
 #include <QVariantMap>
 
 #include "databasemanager.h"
@@ -63,6 +65,8 @@ class AccountManager : public QObject {
     return QStringLiteral("image://avatars/") +
            contactAvatarId(serverId, contactPubKey);
   }
+  Q_INVOKABLE QString prepareAvatarExport(const QString& url);
+  Q_INVOKABLE void clearAvatarExport() { avatarExport_.reset(); }
   void setContactAvatar(const QString& serverId, const QString& contactPubKey,
                         const QByteArray& avatarBlob);
   void clearContactAvatar(const QString& serverId,
@@ -95,6 +99,7 @@ class AccountManager : public QObject {
   QString selectedAvatarPath_;
   DatabaseManager* m_db;
   SettingsManager* m_settingsManager;
+  std::unique_ptr<QTemporaryFile> avatarExport_;
   AvatarProvider* m_avatarProvider;
   DatabaseSettingsService m_settingsService;
 

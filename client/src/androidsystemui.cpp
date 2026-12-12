@@ -313,8 +313,9 @@ void AndroidSystemUi::toggleSpeakerphone() {
   setSpeakerphoneOn(!m_speakerphoneOn);
 }
 
-QString AndroidSystemUi::saveFileToDownloads(const QString& sourcePath,
-                                             const QString& displayName) {
+QString AndroidSystemUi::savePublicFile(const QString& sourcePath,
+                                          const QString& displayName,
+                                          bool gallery, bool video) {
 #ifdef Q_OS_ANDROID
   const QJniObject activity = QNativeInterface::QAndroidApplication::context();
   if (!activity.isValid()) {
@@ -324,9 +325,10 @@ QString AndroidSystemUi::saveFileToDownloads(const QString& sourcePath,
   const QJniObject jSourcePath = QJniObject::fromString(sourcePath);
   const QJniObject jDisplayName = QJniObject::fromString(displayName);
   const QJniObject result = activity.callObjectMethod(
-      "saveFileToDownloads",
-      "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
-      jSourcePath.object<jstring>(), jDisplayName.object<jstring>());
+      "savePublicFile",
+      "(Ljava/lang/String;Ljava/lang/String;ZZ)Ljava/lang/String;",
+      jSourcePath.object<jstring>(), jDisplayName.object<jstring>(),
+      jboolean(gallery), jboolean(video));
 
   QJniEnvironment env;
   env.checkAndClearExceptions();
@@ -334,6 +336,8 @@ QString AndroidSystemUi::saveFileToDownloads(const QString& sourcePath,
 #else
   Q_UNUSED(sourcePath);
   Q_UNUSED(displayName);
+  Q_UNUSED(gallery);
+  Q_UNUSED(video);
   return QString();
 #endif
 }

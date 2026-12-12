@@ -44,8 +44,9 @@ class AndroidSystemUi : public QObject {
   Q_INVOKABLE void stopRingtone();
   Q_INVOKABLE void startCallVibration(int patternIndex);
   Q_INVOKABLE void stopCallVibration();
-  Q_INVOKABLE QString saveFileToDownloads(const QString& sourcePath,
-                                          const QString& displayName);
+  Q_INVOKABLE QString savePublicFile(const QString& sourcePath,
+                                     const QString& displayName,
+                                     bool gallery, bool video);
   Q_INVOKABLE bool installApk(const QString& apkPath);
   // Returns a writable path (under the app temp dir) suitable for saving a file
   // that will then be shared. Works on every platform.

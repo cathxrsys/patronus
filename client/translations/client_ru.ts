@@ -1210,6 +1210,22 @@ You can compare it with the fingerprint shown on their device.</source>
         <translation>Загрузить медиа</translation>
     </message>
     <message>
+        <source>Failed to save file</source>
+        <translation>Не удалось сохранить файл</translation>
+    </message>
+    <message>
+        <source>Saved to Gallery</source>
+        <translation>Сохранено в галерею</translation>
+    </message>
+    <message>
+        <source>Save to Gallery</source>
+        <translation>Сохранить в галерею</translation>
+    </message>
+    <message>
+        <source>Save as…</source>
+        <translation>Сохранить как…</translation>
+    </message>
+    <message>
         <location line="+221"/>
         <source>Save to Downloads</source>
         <translation>Сохранить в Загрузки</translation>
