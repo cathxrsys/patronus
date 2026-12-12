@@ -13,10 +13,8 @@ class AndroidSystemUi : public QObject {
       bool speakerphoneOn READ speakerphoneOn NOTIFY speakerphoneOnChanged)
   Q_PROPERTY(
       bool callAudioActive READ callAudioActive NOTIFY callAudioActiveChanged)
-  // True when the platform draws our window edge-to-edge under the system bars
-  // (Android 15+/SDK>=35, where edge-to-edge is enforced). On older Android the
-  // system already insets our content below the status bar AND resizes the
-  // window for the soft keyboard, so QML must NOT add its own manual insets.
+  Q_PROPERTY(bool animatedKeyboardInsets READ animatedKeyboardInsets CONSTANT)
+  Q_PROPERTY(bool keyboardAnimating READ keyboardAnimating NOTIFY keyboardHeightChanged)
   Q_PROPERTY(bool edgeToEdge READ edgeToEdge CONSTANT)
 
  public:
@@ -26,6 +24,8 @@ class AndroidSystemUi : public QObject {
 
   bool isAvailable() const;
   bool edgeToEdge() const;
+  bool animatedKeyboardInsets() const { return m_animatedKeyboardInsets; }
+  bool keyboardAnimating() const { return m_keyboardAnimating; }
   int keyboardHeight() const;
   bool speakerphoneOn() const;
   bool callAudioActive() const;
@@ -83,7 +83,7 @@ class AndroidSystemUi : public QObject {
   Q_INVOKABLE QString getCachedFcmTokenForServer(const QString& serverKey);
   Q_INVOKABLE void clearFcmServerState(const QString& serverKey);
 
-  static void setKeyboardHeightFromJni(int heightPixels);
+  static void setKeyboardHeightFromJni(int heightPixels, bool animating);
   static void setSpeakerphoneOnFromJni(bool enabled);
   static void emitFcmTokenReadyFromJni(const QString& serverKey,
                                        const QString& token);
@@ -103,6 +103,8 @@ class AndroidSystemUi : public QObject {
 
  private:
   static AndroidSystemUi* s_instance;
+  bool m_animatedKeyboardInsets = false;
+  bool m_keyboardAnimating = false;
   bool m_edgeToEdge = false;
   int m_keyboardHeight = 0;
   int m_lastNonZeroKeyboardHeight = 0;

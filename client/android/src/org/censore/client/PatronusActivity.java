@@ -95,13 +95,16 @@ public class PatronusActivity extends QtActivity {
     private static native void nativeOnFilePickCancelled();
     private static native void nativeOnFilesPicked(String[] fileNames, String[] filePaths);
     private static native void nativeOnFilesPickCancelled();
-    private static native void nativeOnKeyboardHeightChanged(int heightPixels);
+    private static native void nativeOnKeyboardHeightChanged(int heightPixels, boolean animating);
     private int lastReportedKeyboardHeight = -1;
 
-    private void reportKeyboardHeight(int heightPixels) {
-        if (heightPixels == lastReportedKeyboardHeight) return;
+    private boolean lastKeyboardAnimating;
+
+    private void reportKeyboardHeight(int heightPixels, boolean animating) {
+        if (heightPixels == lastReportedKeyboardHeight && animating == lastKeyboardAnimating) return;
         lastReportedKeyboardHeight = heightPixels;
-        nativeOnKeyboardHeightChanged(heightPixels);
+        lastKeyboardAnimating = animating;
+        nativeOnKeyboardHeightChanged(heightPixels, animating);
     }
     private static native void nativeOnSpeakerphoneChanged(boolean enabled);
     private static native void nativeOnFcmTokenReady(String serverKey, String token);
@@ -442,8 +445,6 @@ public class PatronusActivity extends QtActivity {
             return;
         }
 
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
-
         final View decorView = window.getDecorView();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -463,13 +464,11 @@ public class PatronusActivity extends QtActivity {
                     if (h >= mLastApplyInsetsH) {
                         Log.d(TAG_NC, "applyInsets: h=" + h);
                         mLastApplyInsetsH = h;
-                        reportKeyboardHeight(h);
-                    } else {
-                        Log.d(TAG_NC, "applyInsets: h=" + h + " suppressed (dip from " + mLastApplyInsetsH + ")");
+                        reportKeyboardHeight(h, false);
                     }
                 } else {
                     mLastApplyInsetsH = 0;
-                    reportKeyboardHeight(0);
+                    reportKeyboardHeight(0, false);
                 }
                 return v.onApplyWindowInsets(insets);
             });
@@ -489,7 +488,7 @@ public class PatronusActivity extends QtActivity {
                         Insets imeInsets = insets.getInsets(WindowInsets.Type.ime());
                         Insets navInsets = insets.getInsets(WindowInsets.Type.navigationBars());
                         int keyboardHeight = Math.max(0, imeInsets.bottom - navInsets.bottom);
-                        reportKeyboardHeight(keyboardHeight);
+                        reportKeyboardHeight(keyboardHeight, true);
                         return insets;
                     }
 
@@ -498,12 +497,14 @@ public class PatronusActivity extends QtActivity {
                         super.onEnd(animation);
                         if (!imeAnimations.remove(animation) || !imeAnimations.isEmpty()) return;
                         WindowInsets insets = decorView.getRootWindowInsets();
-                        if (insets != null) {
+                        if (insets == null) {
+                            reportKeyboardHeight(Math.max(0, lastReportedKeyboardHeight), false);
+                        } else {
                             Insets imeInsets = insets.getInsets(WindowInsets.Type.ime());
                             Insets navInsets = insets.getInsets(WindowInsets.Type.navigationBars());
                             int keyboardHeight = Math.max(0, imeInsets.bottom - navInsets.bottom);
                             mLastApplyInsetsH = keyboardHeight;
-                            reportKeyboardHeight(keyboardHeight);
+                            reportKeyboardHeight(keyboardHeight, false);
                             // Keyboard animation finished — now safe to do IC wrap + restartInput
                             // without interrupting the animation. T9 bar will appear right after.
                             if (mIcWrapPending && insets.isVisible(WindowInsets.Type.ime())) {
@@ -523,8 +524,10 @@ public class PatronusActivity extends QtActivity {
                 Rect visibleFrame = new Rect();
                 decorView.getWindowVisibleDisplayFrame(visibleFrame);
                 int screenHeight = decorView.getRootView().getHeight();
-                int keyboardHeight = Math.max(0, screenHeight - visibleFrame.bottom);
-                reportKeyboardHeight(keyboardHeight);
+                WindowInsets bars = decorView.getRootWindowInsets();
+                int navigationHeight = bars == null ? 0 : bars.getStableInsetBottom();
+                int keyboardHeight = Math.max(0, screenHeight - visibleFrame.bottom - navigationHeight);
+                reportKeyboardHeight(keyboardHeight, false);
             });
         }
     }

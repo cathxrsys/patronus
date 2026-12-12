@@ -1689,20 +1689,10 @@ Window {
         // needs no extra gap (and adding one would reintroduce a visible offset).
         anchors.topMargin: Platform.isMobile ? mainWindow.safeTopInset + (AndroidSystemUi.available && AndroidSystemUi.edgeToEdge ? 6 : 0) : 0
         anchors.bottom: parent.bottom
-        // Reserve the navigation-bar inset (edge-to-edge only) so content never
-        // falls under the 3-button nav bar, plus the keyboard height when the IME
-        // is up. keyboardHeight already excludes the nav bar (ime.bottom -
-        // nav.bottom), so safeBottomInset + keyboardHeight == the full IME top.
-        // On non-edge-to-edge Android both terms are 0: the window is pre-inset
-        // below the nav bar and Qt's ADJUST_RESIZE shrinks it for the keyboard.
-        // emojiPanelHeight reserves the SAME space for the docked mobile emoji
-        // picker, which replaces the keyboard rather than stacking on top of
-        // it — Math.max (not +) keeps the reserved space from briefly doubling
-        // up while the real keyboard is still animating closed as the panel
-        // opens (see emojiButton).
-        anchors.bottomMargin: mainWindow.safeBottomInset + Math.max(
-            (Platform.isAndroid && AndroidSystemUi.available && AndroidSystemUi.edgeToEdge) ? AndroidSystemUi.keyboardHeight : 0,
-            mainWindow.emojiPanelHeight)
+        readonly property bool chatHandlesInsets: mainWindow.wallpaperBehindSystemBars && AndroidSystemUi.animatedKeyboardInsets
+        readonly property real inputInset: Math.max(AndroidSystemUi.animatedKeyboardInsets ? AndroidSystemUi.keyboardHeight : 0,
+                                                     mainWindow.emojiPanelHeight)
+        anchors.bottomMargin: mainWindow.safeBottomInset + (chatHandlesInsets ? 0 : inputInset)
         anchors.left: parent.left
         anchors.right: parent.right
         width: parent.width
@@ -4965,6 +4955,42 @@ Window {
                     Item { // mainChatContainer
                         id: mainChatContainer
                         readonly property bool floatingPanels: mainPagePage.isMobileLayout || !glassPreferences.docked
+                        // During an IME transition, keep a full-size list and move its
+                        // visible end with the composer. Commit its viewport at rest.
+                        readonly property real chatInset: stack.chatHandlesInsets ? stack.inputInset : 0
+                        readonly property real visibleChatHeight: legacyPan.running ? legacyPanHeight : height - chatInset
+                        readonly property real listLayoutHeight: legacyPan.running ? legacyLayoutHeight
+                            : stack.chatHandlesInsets && AndroidSystemUi.keyboardAnimating ? height : height - chatInset
+
+                        property real previousHeight: 0
+                        property real previousWidth: 0
+                        property real legacyLayoutHeight: 0
+                        property real legacyPanHeight: 0
+                        onHeightChanged: {
+                            // Android 9–10 resizes the window in one step. Interpolate
+                            // the displacement locally between those measured sizes.
+                            if (Platform.isAndroid && !AndroidSystemUi.animatedKeyboardInsets
+                                    && visible && mainPagePage.conversationVisible && width === previousWidth
+                                    && previousHeight > 0 && Math.abs(height - previousHeight) > 48) {
+                                const start = legacyPan.running ? legacyPanHeight : previousHeight
+                                legacyPan.stop()
+                                legacyLayoutHeight = Math.max(height, previousHeight, start)
+                                legacyPan.from = start
+                                legacyPan.to = height
+                                legacyPan.start()
+                            } else {
+                                legacyPan.stop()
+                            }
+                            previousWidth = width
+                            previousHeight = height
+                        }
+                        NumberAnimation {
+                            id: legacyPan
+                            target: mainChatContainer
+                            property: "legacyPanHeight"
+                            duration: 250
+                            easing.type: Easing.OutCubic
+                        }
                         readonly property int desktopContentInset: mainPagePage.isMobileLayout ? 0 : 10
                         property bool pendingScrollToBottom: false
                         property bool autoFollowBottom: false
@@ -5693,6 +5719,7 @@ Window {
                             // The floating controls sample this layer, which excludes the controls themselves.
                             z: -1
                             anchors.fill: parent
+                            anchors.bottomMargin: legacyPan.running ? parent.height - mainChatContainer.legacyLayoutHeight : 0
                             clip: mainChatContainer.clip
                             BubbleWallpaper {
                                 id: messageWallpaper
@@ -5781,6 +5808,7 @@ Window {
                             Item {
                                 id: messageViewport
                                 anchors.fill: parent
+                                anchors.bottomMargin: parent.height - mainChatContainer.listLayoutHeight
                                 clip: true
                             }
                             ListView { // messagesList
@@ -5790,7 +5818,15 @@ Window {
                                 // Keep the resting endpoints clear of controls, but draw the
                                 // neighboring rows through the glass as the conversation scrolls.
                                 anchors.topMargin: chatHeaderRect.y + chatHeaderRect.height + 10
-                                anchors.bottomMargin: messagesContainer.height - (revokedNotice.visible ? revokedNotice.y : composeExtras.y)
+                                anchors.bottomMargin: revokedNotice.visible ? revokedNotice.height + revokedNotice.bottomClearance
+                                    : chatInputBar.bottomClearance + chatInputBar.height + composeExtras.anchors.bottomMargin + composeExtras.height
+                                transform: Translate {
+                                    // Short conversations consume empty space below the last
+                                    // row first. Keep history anchored when reading older rows.
+                                    y: mainChatContainer.autoFollowBottom ? -Math.max(0,
+                                        mainChatContainer.listLayoutHeight - mainChatContainer.visibleChatHeight
+                                        - Math.max(0, messagesList.height - messagesList.contentHeight)) : 0
+                                }
                                 displayMarginBeginning: anchors.topMargin
                                 displayMarginEnd: anchors.bottomMargin
                                 anchors.leftMargin: mainPagePage.isMobileLayout ? 12 : mainChatContainer.desktopContentInset
@@ -7797,16 +7833,11 @@ Window {
                                 })
                             }
                             visible: !mainChatContainer.currentContactRevoked
-                            // True while the soft keyboard is up (either signal source).
-                            readonly property bool keyboardVisible: (AndroidSystemUi.available && AndroidSystemUi.keyboardHeight > 0) || Qt.inputMethod.visible
                             anchors.bottom: parent.bottom
-                            // Extra bottom clearance on mobile so the floating pill
-                            // (inputBarBg, which extends 6px past the row) clears the
-                            // gesture/nav area instead of hugging the screen edge —
-                            // and a slightly larger gap so it doesn't stick to the
-                            // keyboard when it's open (16 base + 6 to offset the pill).
-                            anchors.bottomMargin: mainPagePage.isMobileLayout ? (keyboardVisible ? 30 : 22) : (mainChatContainer.floatingPanels ? 12 : 0)
-                            Behavior on anchors.bottomMargin { NumberAnimation { duration: 120 } }
+                            readonly property bool keyboardVisible: (AndroidSystemUi.available && AndroidSystemUi.keyboardHeight > 0) || Qt.inputMethod.visible
+                            readonly property real bottomClearance: mainPagePage.isMobileLayout ? (keyboardVisible ? 30 : 22)
+                                : (mainChatContainer.floatingPanels ? 12 : 0)
+                            anchors.bottomMargin: parent.height - mainChatContainer.visibleChatHeight + bottomClearance
                             anchors.left: parent.left
                             anchors.right: parent.right
 
@@ -8979,7 +9010,8 @@ Window {
                             id: revokedNotice
                             visible: mainChatContainer.currentContactRevoked
                             anchors.bottom: parent.bottom
-                            anchors.bottomMargin: Platform.isMobile ? 12 : 0
+                            readonly property real bottomClearance: Platform.isMobile ? 12 : 0
+                            anchors.bottomMargin: parent.height - mainChatContainer.visibleChatHeight + bottomClearance
                             anchors.left: parent.left
                             anchors.right: parent.right
                             anchors.leftMargin: 5 + mainChatContainer.desktopContentInset

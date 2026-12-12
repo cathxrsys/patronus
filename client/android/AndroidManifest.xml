@@ -33,7 +33,7 @@
         <activity
             android:name="org.patronus.client.PatronusActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|locale|layoutDirection|fontScale|uiMode"
-            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:windowSoftInputMode="@integer/patronus_soft_input_mode"
             android:exported="true"
             android:enableOnBackInvokedCallback="false"
             android:launchMode="singleTop">
