@@ -11603,7 +11603,8 @@ Window {
                 background: GlassFieldSurface {
                     id: surface
                     baseColor: theme.background
-                    edgeColor: mainWindow.chatPanelBorderColor
+                    edgeColor: Qt.alpha(theme.accent, 0.10)
+                    inputFocused: field.activeFocus
                 }
                 onActiveFocusChanged: {
                     if (activeFocus) {
