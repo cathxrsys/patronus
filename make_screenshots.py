@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Capture Patronus on Linux. Run ./make_screenshots.py from any directory.
+"""Capture Patronus on Linux. Run ./make_screenshots.py --help for options.
 
 Requires the client/build-debug CMake build (see BUILD.md), its Qt development
 kit, pkg-config, a C++ compiler, dbus-run-session, kwin_wayland, curl, ffmpeg, ffprobe and espeak-ng.
@@ -8,6 +8,7 @@ a temporary directory and loaded only by the screenshot client.
 """
 
 from contextlib import contextmanager
+import argparse
 import datetime as dt
 import hashlib
 import json
@@ -71,7 +72,8 @@ static void capture(QQuickWindow *window, const QString &name, bool mobile) {
         const qreal scale = image.width() / qreal(window->width());
         const int top = qRound(statusBarHeight * scale), bottom = qRound(gestureBarHeight * scale);
         QImage framed(image.width(), top + image.height() + bottom, QImage::Format_RGB32);
-        const QColor barColor("#0a0f14");
+        const QColor barColor(window->property("currentThemeKey").toString() == "highContrast"
+                              ? "#000000" : "#0a0f14");
         framed.fill(barColor);
         QPainter p(&framed);
         image.setDevicePixelRatio(1);
@@ -284,7 +286,7 @@ def media_messages(folder):
             (0, "Thanks for bringing the photos! :peepolove:", 0, None)]
 
 
-def seed(profile):
+def seed(profile, *, oled=False, chat_bg=None, lg_border=None):
     now = dt.datetime.now().astimezone()
     morning = now.replace(hour=9, minute=40, second=0, microsecond=0)
     if morning > now:
@@ -294,6 +296,14 @@ def seed(profile):
     catalog = (ROOT / "client/NameStylePresets.js").read_text()
     presets = dict(re.findall(r'name:\s*"([^"]+)"\s*,\s*css:\s*"([^"]+)"', catalog))
     with sqlite3.connect(profile / "main.db") as db:
+        if oled:
+            db.execute("INSERT OR REPLACE INTO textsettings (name, value) VALUES ('themeKey', 'highContrast')")
+        if chat_bg is not None:
+            db.execute("INSERT OR REPLACE INTO textsettings (name, value) VALUES ('chatWallpaper', ?)",
+                       (json.dumps({"strength": chat_bg}),))
+        if lg_border is not None:
+            db.execute("INSERT OR REPLACE INTO textsettings (name, value) VALUES ('liquidGlass', ?)",
+                       (json.dumps({"borderOpacity": lg_border}),))
         server, = db.execute("SELECT value FROM textsettings WHERE name='serverAddress'").fetchone()
         for index, (nick, preset, preview) in enumerate(CONTACTS):
             key = hashlib.sha256(f"demo-{index}".encode()).hexdigest()
@@ -344,7 +354,31 @@ def hidden_display(work, env):
                 proc.wait(timeout=10)
 
 
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        usage="%(prog)s [-h] [--oled] [--chat-bg-N] [--lg-border-N]",
+        allow_abbrev=False,
+        description="Сделать скриншоты Patronus.",
+        epilog="--chat-bg-N задаёт непрозрачность обоев чата, а --lg-border-N управляет "
+               "обводкой панелей Liquid Glass. N — целое число от 0 до 100. "
+               "Например, --oled --chat-bg-10 --lg-border-40.")
+    parser.add_argument("--oled", action="store_true", help="Тема OLED. По умолчанию обои скрыты.")
+    args, extra = parser.parse_known_args(argv)
+    values = {}
+    for option in extra:
+        match = re.fullmatch(r"--(chat-bg|lg-border)-([0-9]{1,3})", option)
+        if not match or int(match[2]) > 100:
+            parser.error(f"Недопустимый параметр {option}. Ожидается --chat-bg-N или --lg-border-N, N от 0 до 100.")
+        if match[1] in values:
+            parser.error(f"Параметр --{match[1]}-N указан дважды")
+        values[match[1]] = int(match[2])
+    args.chat_bg = values.get("chat-bg", 0 if args.oled else None)
+    args.lg_border = values.get("lg-border")
+    return args
+
+
 def main():
+    args = parse_args()
     if not (BUILD / "CMakeCache.txt").exists():
         raise SystemExit("Сначала соберите debug-клиент по инструкции в BUILD.md.")
     subprocess.run(["cmake", "--build", BUILD, "--target", "patronus", "--parallel", "4"],
@@ -386,7 +420,7 @@ def main():
 
         with hidden_display(work, env):
             run("--mobile_preview", init=True)
-            env["CAPTURE_VIDEO_ID"] = str(seed(profile))
+            env["CAPTURE_VIDEO_ID"] = str(seed(profile, **vars(args)))
             run()
             run("--mobile_preview")
         output = ROOT / "screenshots"
