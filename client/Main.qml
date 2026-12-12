@@ -8042,9 +8042,6 @@ Window {
                                     width: Platform.isMobile ? parent.width - 16 : 348
                                     height: Platform.isMobile ? Math.max(220, mainWindow.emojiPanelHeight) : 296
                                     onClosed: {
-                                        // Covers every dismiss path (re-tapping smile, tapping the
-                                        // input, tapping outside via closePolicy) so the reserved
-                                        // space always collapses back, not just the explicit toggle.
                                         if (Platform.isMobile)
                                             mainWindow.emojiPanelHeight = 0
                                     }
@@ -8364,11 +8361,6 @@ Window {
                                     }
 
                                     onPressed: function() {
-                                        // Tapping the input to type dismisses the docked mobile
-                                        // emoji panel (if open) and brings the real keyboard back.
-                                        if (Platform.isMobile && emojiPicker.visible)
-                                            emojiPicker.close()
-
                                         androidLongPressActive = false
                                         selectionRestoreTimer.stop()
                                         _savedSelStart = 0
@@ -8667,7 +8659,23 @@ Window {
                                     }
                                 }
                                 } // ScrollView
-                                // imeResetFocusProxy удалён
+
+                                // Move the caret without focusing the editor or opening the keyboard.
+                                MouseArea {
+                                    anchors.fill: parent
+                                    visible: Platform.isMobile && emojiPicker.visible
+
+                                    function moveCaret(mouse) {
+                                        const point = mapToItem(messageInput, mouse.x, mouse.y)
+                                        messageInput.cursorPosition = messageInput.positionAt(point.x, point.y)
+                                    }
+
+                                    onPressed: (mouse) => moveCaret(mouse)
+                                    onPositionChanged: (mouse) => {
+                                        if (pressed)
+                                            moveCaret(mouse)
+                                    }
+                                }
                             }
                             Connections {
                                 target: Platform.isAndroid && AndroidSystemUi.available ? AndroidSystemUi : null
