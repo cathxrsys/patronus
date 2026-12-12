@@ -7939,184 +7939,6 @@ Window {
                             anchors.leftMargin: mainChatContainer.floatingPanels ? 14 : mainChatContainer.desktopContentInset
                             anchors.rightMargin: mainChatContainer.floatingPanels ? 8 : mainChatContainer.desktopContentInset
 
-                            BottomButton {
-                                id: attachButton
-                                Layout.preferredWidth: Platform.isMobile ? 36 : 40
-                                Layout.minimumWidth: Platform.isMobile ? 36 : 40
-                                Layout.maximumWidth: Platform.isMobile ? 36 : 40
-                                Layout.preferredHeight: chatInputBar.singleLineHeight
-                                Layout.minimumHeight: chatInputBar.singleLineHeight
-                                Layout.maximumHeight: chatInputBar.singleLineHeight
-                                Layout.alignment: Qt.AlignBottom // bottom button
-                                Layout.leftMargin: Platform.isMobile ? 2 : 0
-                                visible: !voiceMessageManager.recording
-                                icon.source: "resources/attach.svg"
-                                icon.color: (view.visibleEditorText.trim().length === 0 || attachmentStaging.count > 0) ? theme.accent : theme.lowAccent
-                                icon.width: Platform.isMobile ? 32 : 30
-                                icon.height: Platform.isMobile ? 32 : 30
-                                enabled: attachmentStaging.count > 0 || view.visibleEditorText.trim().length === 0
-
-                                onClicked: {
-                                    if (chats.currentIndex === -1)
-                                        return
-
-                                    if (attachOptionsPopup.visible)
-                                        attachOptionsPopup.close()
-                                    else
-                                        attachOptionsPopup.open()
-                                }
-
-                                // Desktop: open the attach menu on hover. Mobile has no hover
-                                // events, so it only opens via onClicked above.
-                                HoverHandler {
-                                    id: attachButtonHover
-                                    enabled: !Platform.isMobile
-                                    onHoveredChanged: {
-                                        if (hovered) {
-                                            if (chats.currentIndex !== -1 && !voiceMessageManager.recording)
-                                                attachOptionsPopup.open()
-                                        } else {
-                                            attachHoverCloseTimer.restart()
-                                        }
-                                    }
-                                }
-
-                                // Grace period so moving the pointer from the button into the
-                                // popup doesn't close it before the popup's own hover takes over.
-                                Timer {
-                                    id: attachHoverCloseTimer
-                                    interval: 150
-                                    onTriggered: {
-                                        if (!attachButtonHover.hovered && !attachPopupHover.hovered)
-                                            attachOptionsPopup.close()
-                                    }
-                                }
-
-                                Popup {
-                                    id: attachOptionsPopup
-                                    parent: attachButton
-                                    x: 0
-                                    y: -height - 6
-                                    width: 180
-                                    height: attachOptionsColumn.implicitHeight
-                                    padding: 0
-                                    modal: false
-                                    focus: false
-                                    closePolicy: Popup.CloseOnPressOutsideParent | Popup.CloseOnEscape
-
-                                    HoverHandler {
-                                        id: attachPopupHover
-                                        enabled: !Platform.isMobile
-                                        onHoveredChanged: {
-                                            if (!hovered)
-                                                attachHoverCloseTimer.restart()
-                                        }
-                                    }
-
-                                    // Same treatment as the other floating panels (composer
-                                    // pill, emoji picker): tinted surface + tapered PanelBorder
-                                    // rim instead of a flat uniform border.
-                                    background: Rectangle {
-                                        radius: 12
-                                        color: mainWindow.chatPanelSurface
-
-                                        PanelBorder {
-                                            edgeColor: mainWindow.chatPanelBorderColor
-                                        }
-                                    }
-
-                                    contentItem: ColumnLayout {
-                                        id: attachOptionsColumn
-                                        spacing: 0
-
-                                        ItemDelegate {
-                                            id: attachFileItem
-                                            Layout.fillWidth: true
-                                            Layout.preferredHeight: 42
-                                            padding: 0
-                                            HoverHandler { cursorShape: Qt.PointingHandCursor }
-                                            background: Rectangle {
-                                                radius: 8
-                                                color: attachFileItem.hovered ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
-                                            }
-                                            contentItem: RowLayout {
-                                                spacing: 10
-                                                anchors.fill: parent
-                                                anchors.leftMargin: 14
-                                                anchors.rightMargin: 14
-                                                ColorImage {
-                                                    source: "resources/attach.svg"
-                                                    accentColor: theme.accent
-                                                    Layout.preferredWidth: 18
-                                                    Layout.preferredHeight: 18
-                                                    Layout.alignment: Qt.AlignVCenter
-                                                }
-                                                Text {
-                                                    text: qsTr("Attach file")
-                                                    font.family: geologicaFont.name
-                                                    font.pixelSize: 12
-                                                    color: theme.accent
-                                                    Layout.fillWidth: true
-                                                    Layout.alignment: Qt.AlignVCenter
-                                                    horizontalAlignment: Text.AlignLeft
-                                                    elide: Text.ElideRight
-                                                }
-                                            }
-                                            onClicked: {
-                                                attachOptionsPopup.close()
-                                                fileTransferManager.pickFilesForStaging(
-                                                    contactsModel.getServer(chats.currentIndex),
-                                                    contactsModel.getPubKeyFingerprint(chats.currentIndex),
-                                                    false
-                                                )
-                                            }
-                                        }
-                                        ItemDelegate {
-                                            id: attachMediaItem
-                                            Layout.fillWidth: true
-                                            Layout.preferredHeight: 42
-                                            padding: 0
-                                            HoverHandler { cursorShape: Qt.PointingHandCursor }
-                                            background: Rectangle {
-                                                radius: 8
-                                                color: attachMediaItem.hovered ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
-                                            }
-                                            contentItem: RowLayout {
-                                                spacing: 10
-                                                anchors.fill: parent
-                                                anchors.leftMargin: 14
-                                                anchors.rightMargin: 14
-                                                ColorImage {
-                                                    source: "resources/photo.svg"
-                                                    accentColor: theme.accent
-                                                    Layout.preferredWidth: 18
-                                                    Layout.preferredHeight: 18
-                                                    Layout.alignment: Qt.AlignVCenter
-                                                }
-                                                Text {
-                                                    text: qsTr("Attach media")
-                                                    font.family: geologicaFont.name
-                                                    font.pixelSize: 12
-                                                    color: theme.accent
-                                                    Layout.fillWidth: true
-                                                    Layout.alignment: Qt.AlignVCenter
-                                                    horizontalAlignment: Text.AlignLeft
-                                                    elide: Text.ElideRight
-                                                }
-                                            }
-                                            onClicked: {
-                                                attachOptionsPopup.close()
-                                                fileTransferManager.pickFilesForStaging(
-                                                    contactsModel.getServer(chats.currentIndex),
-                                                    contactsModel.getPubKeyFingerprint(chats.currentIndex),
-                                                    true
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
                             // Rectangle {
                             //     id: bottomBorder
                             //     anchors {
@@ -8129,12 +7951,13 @@ Window {
                             //     color: theme.lowestAccent
                             // }
 
-                            BottomButton { // emoji picker toggle — sits just right of attach
+                            BottomButton { // emoji picker toggle
                                 id: emojiButton
+                                Layout.leftMargin: Platform.isMobile ? 2 : 0
                                 visible: !voiceMessageManager.recording
-                                Layout.preferredWidth: Platform.isMobile ? 36 : 40
-                                Layout.minimumWidth: Platform.isMobile ? 36 : 40
-                                Layout.maximumWidth: Platform.isMobile ? 36 : 40
+                                Layout.preferredWidth: Platform.isMobile ? 34 : 38
+                                Layout.minimumWidth: Platform.isMobile ? 34 : 38
+                                Layout.maximumWidth: Platform.isMobile ? 34 : 38
                                 Layout.preferredHeight: chatInputBar.singleLineHeight
                                 Layout.minimumHeight: chatInputBar.singleLineHeight
                                 Layout.maximumHeight: chatInputBar.singleLineHeight
@@ -8890,9 +8713,186 @@ Window {
                                     }
                                 }
                             }
+                            BottomButton {
+                                id: attachButton
+                                Layout.preferredWidth: Platform.isMobile ? 34 : 38
+                                Layout.minimumWidth: Platform.isMobile ? 34 : 38
+                                Layout.maximumWidth: Platform.isMobile ? 34 : 38
+                                Layout.preferredHeight: chatInputBar.singleLineHeight
+                                Layout.minimumHeight: chatInputBar.singleLineHeight
+                                Layout.maximumHeight: chatInputBar.singleLineHeight
+                                Layout.alignment: Qt.AlignBottom // bottom button
+                                visible: !voiceMessageManager.recording
+                                icon.source: "resources/attach.svg"
+                                icon.color: (view.visibleEditorText.trim().length === 0 || attachmentStaging.count > 0) ? theme.accent : theme.lowAccent
+                                icon.width: Platform.isMobile ? 32 : 30
+                                icon.height: Platform.isMobile ? 32 : 30
+                                enabled: attachmentStaging.count > 0 || view.visibleEditorText.trim().length === 0
+
+                                onClicked: {
+                                    if (chats.currentIndex === -1)
+                                        return
+
+                                    if (attachOptionsPopup.visible)
+                                        attachOptionsPopup.close()
+                                    else
+                                        attachOptionsPopup.open()
+                                }
+
+                                // Desktop: open the attach menu on hover. Mobile has no hover
+                                // events, so it only opens via onClicked above.
+                                HoverHandler {
+                                    id: attachButtonHover
+                                    enabled: !Platform.isMobile
+                                    onHoveredChanged: {
+                                        if (hovered) {
+                                            if (chats.currentIndex !== -1 && !voiceMessageManager.recording)
+                                                attachOptionsPopup.open()
+                                        } else {
+                                            attachHoverCloseTimer.restart()
+                                        }
+                                    }
+                                }
+
+                                // Grace period so moving the pointer from the button into the
+                                // popup doesn't close it before the popup's own hover takes over.
+                                Timer {
+                                    id: attachHoverCloseTimer
+                                    interval: 150
+                                    onTriggered: {
+                                        if (!attachButtonHover.hovered && !attachPopupHover.hovered)
+                                            attachOptionsPopup.close()
+                                    }
+                                }
+
+                                Popup {
+                                    id: attachOptionsPopup
+                                    parent: attachButton
+                                    x: parent.width - width
+                                    y: -height - 6
+                                    width: 180
+                                    height: attachOptionsColumn.implicitHeight
+                                    padding: 0
+                                    modal: false
+                                    focus: false
+                                    closePolicy: Popup.CloseOnPressOutsideParent | Popup.CloseOnEscape
+
+                                    HoverHandler {
+                                        id: attachPopupHover
+                                        enabled: !Platform.isMobile
+                                        onHoveredChanged: {
+                                            if (!hovered)
+                                                attachHoverCloseTimer.restart()
+                                        }
+                                    }
+
+                                    // Same treatment as the other floating panels (composer
+                                    // pill, emoji picker): tinted surface + tapered PanelBorder
+                                    // rim instead of a flat uniform border.
+                                    background: Rectangle {
+                                        radius: 12
+                                        color: mainWindow.chatPanelSurface
+
+                                        PanelBorder {
+                                            edgeColor: mainWindow.chatPanelBorderColor
+                                        }
+                                    }
+
+                                    contentItem: ColumnLayout {
+                                        id: attachOptionsColumn
+                                        spacing: 0
+
+                                        ItemDelegate {
+                                            id: attachFileItem
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 42
+                                            padding: 0
+                                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                            background: Rectangle {
+                                                radius: 8
+                                                color: attachFileItem.hovered ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
+                                            }
+                                            contentItem: RowLayout {
+                                                spacing: 10
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 14
+                                                anchors.rightMargin: 14
+                                                ColorImage {
+                                                    source: "resources/attach.svg"
+                                                    accentColor: theme.accent
+                                                    Layout.preferredWidth: 18
+                                                    Layout.preferredHeight: 18
+                                                    Layout.alignment: Qt.AlignVCenter
+                                                }
+                                                Text {
+                                                    text: qsTr("Attach file")
+                                                    font.family: geologicaFont.name
+                                                    font.pixelSize: 12
+                                                    color: theme.accent
+                                                    Layout.fillWidth: true
+                                                    Layout.alignment: Qt.AlignVCenter
+                                                    horizontalAlignment: Text.AlignLeft
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+                                            onClicked: {
+                                                attachOptionsPopup.close()
+                                                fileTransferManager.pickFilesForStaging(
+                                                    contactsModel.getServer(chats.currentIndex),
+                                                    contactsModel.getPubKeyFingerprint(chats.currentIndex),
+                                                    false
+                                                )
+                                            }
+                                        }
+                                        ItemDelegate {
+                                            id: attachMediaItem
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 42
+                                            padding: 0
+                                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                            background: Rectangle {
+                                                radius: 8
+                                                color: attachMediaItem.hovered ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
+                                            }
+                                            contentItem: RowLayout {
+                                                spacing: 10
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 14
+                                                anchors.rightMargin: 14
+                                                ColorImage {
+                                                    source: "resources/photo.svg"
+                                                    accentColor: theme.accent
+                                                    Layout.preferredWidth: 18
+                                                    Layout.preferredHeight: 18
+                                                    Layout.alignment: Qt.AlignVCenter
+                                                }
+                                                Text {
+                                                    text: qsTr("Attach media")
+                                                    font.family: geologicaFont.name
+                                                    font.pixelSize: 12
+                                                    color: theme.accent
+                                                    Layout.fillWidth: true
+                                                    Layout.alignment: Qt.AlignVCenter
+                                                    horizontalAlignment: Text.AlignLeft
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+                                            onClicked: {
+                                                attachOptionsPopup.close()
+                                                fileTransferManager.pickFilesForStaging(
+                                                    contactsModel.getServer(chats.currentIndex),
+                                                    contactsModel.getPubKeyFingerprint(chats.currentIndex),
+                                                    true
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             Item {
                                 // The waves overflow this fixed composer slot.
-                                readonly property int buttonWidth: Platform.isMobile ? 46 : 40
+                                readonly property int buttonWidth: Platform.isMobile ? 44 : 38
                                 Layout.preferredWidth: buttonWidth
                                 Layout.minimumWidth: buttonWidth
                                 Layout.maximumWidth: buttonWidth
@@ -9053,9 +9053,9 @@ Window {
                             }
                             BottomButton { // send button
                                 id: sendButton
-                                Layout.preferredWidth: Platform.isMobile ? 46 : 40
-                                Layout.minimumWidth: Platform.isMobile ? 46 : 40
-                                Layout.maximumWidth: Platform.isMobile ? 46 : 40
+                                Layout.preferredWidth: Platform.isMobile ? 44 : 38
+                                Layout.minimumWidth: Platform.isMobile ? 44 : 38
+                                Layout.maximumWidth: Platform.isMobile ? 44 : 38
                                 Layout.preferredHeight: chatInputBar.singleLineHeight
                                 Layout.minimumHeight: chatInputBar.singleLineHeight
                                 Layout.maximumHeight: chatInputBar.singleLineHeight
