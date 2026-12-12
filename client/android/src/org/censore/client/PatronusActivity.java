@@ -84,6 +84,7 @@ public class PatronusActivity extends QtActivity {
     // (over the lockscreen). If such a call ends without being answered, we send
     // the task back so the device returns to its locked/asleep state instead of
     // leaving the app on screen. Cleared once the call is answered or dismissed.
+    private boolean defaultNavigationBarContrast;
     private boolean launchedForCall = false;
     private boolean callAnswered = false;
     // Set on any touch/key while the call screen is up; if the user is actively
@@ -142,6 +143,8 @@ public class PatronusActivity extends QtActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+            defaultNavigationBarContrast = getWindow().isNavigationBarContrastEnforced();
         Log.d(TAG, "Activity created");
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         powerManager = (PowerManager) getSystemService(POWER_SERVICE);
@@ -524,7 +527,7 @@ public class PatronusActivity extends QtActivity {
         }
     }
 
-    public void applySystemBarStyle(int color, boolean darkIcons) {
+    public void applySystemBarStyle(int color, boolean darkIcons, boolean chatWallpaper) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
             return;
         }
@@ -535,15 +538,23 @@ public class PatronusActivity extends QtActivity {
         }
 
         runOnUiThread(() -> {
-            window.setStatusBarColor(color);
-            // Without this the nav bar stays the system default (opaque black on
-            // most devices/emulators), which visibly seams against any theme
-            // background that isn't itself near-neutral black.
-            window.setNavigationBarColor(color);
+            window.setStatusBarColor(chatWallpaper ? android.graphics.Color.TRANSPARENT : color);
+            window.setNavigationBarColor(chatWallpaper ? android.graphics.Color.TRANSPARENT : color);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                window.setNavigationBarContrastEnforced(!chatWallpaper && defaultNavigationBarContrast);
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 final View decorView = window.getDecorView();
                 int flags = decorView.getSystemUiVisibility();
+                // Older Android requires an explicit layout opt-in for each bar.
+                if (Build.VERSION.SDK_INT < 35) {
+                    int layoutMask = View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+                    if (chatWallpaper)
+                        flags |= layoutMask;
+                    else
+                        flags &= ~layoutMask;
+                }
                 if (darkIcons) {
                     flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
                 } else {
@@ -557,6 +568,14 @@ public class PatronusActivity extends QtActivity {
                     }
                 }
                 decorView.setSystemUiVisibility(flags);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    WindowInsetsController controller = window.getInsetsController();
+                    if (controller != null) {
+                        int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                                | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                        controller.setSystemBarsAppearance(darkIcons ? mask : 0, mask);
+                    }
+                }
             }
         });
     }

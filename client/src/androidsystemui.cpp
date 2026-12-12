@@ -626,22 +626,24 @@ void AndroidSystemUi::clearFcmServerState(const QString& serverKey) {
 #endif
 }
 
-void AndroidSystemUi::setStatusBarColor(const QColor& color, bool darkIcons) {
+void AndroidSystemUi::setStatusBarColor(const QColor& color, bool darkIcons, bool chatWallpaper) {
 #ifdef Q_OS_ANDROID
   const QJniObject activity = QNativeInterface::QAndroidApplication::context();
   if (!activity.isValid()) {
     return;
   }
 
-  activity.callMethod<void>("applySystemBarStyle", "(IZ)V",
+  activity.callMethod<void>("applySystemBarStyle", "(IZZ)V",
                             static_cast<jint>(color.rgba()),
-                            static_cast<jboolean>(darkIcons));
+                            static_cast<jboolean>(darkIcons),
+                            static_cast<jboolean>(chatWallpaper));
 
   QJniEnvironment env;
   env.checkAndClearExceptions();
 #else
   Q_UNUSED(color);
   Q_UNUSED(darkIcons);
+  Q_UNUSED(chatWallpaper);
 #endif
 }
 

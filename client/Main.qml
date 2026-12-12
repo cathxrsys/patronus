@@ -332,12 +332,17 @@ Window {
         return (0.2126 * color.r) + (0.7152 * color.g) + (0.0722 * color.b)
     }
 
+    readonly property bool wallpaperBehindSystemBars: Platform.isAndroid && !!currentMainPage()
+        && currentMainPage().conversationVisible
+    onWallpaperBehindSystemBarsChanged: Qt.callLater(updateSystemBarStyle)
+    onActiveChanged: if (active) Qt.callLater(updateSystemBarStyle)
+
     function updateSystemBarStyle() {
         if (!Platform.isAndroid || !AndroidSystemUi.available || !theme)
             return
 
         const darkIcons = colorLuminance(theme.background) > 0.6
-        AndroidSystemUi.setStatusBarColor(theme.background, darkIcons)
+        AndroidSystemUi.setStatusBarColor(theme.background, darkIcons, wallpaperBehindSystemBars)
     }
 
     function currentMainPage() {
@@ -1105,28 +1110,12 @@ Window {
     }
     property bool isWindowMaximized: false
 
-    // Top safe-area inset (status bar / notch). Read from a fixed full-window
-    // probe (safeAreaProbe) so it reflects the raw window inset, not a value that
-    // shrinks once we consume it. Non-zero only when the platform draws our
-    // content edge-to-edge under the system bars (Android 15+). On older Android
-    // the window is already inset below the status bar, so this is 0 and we add
-    // no extra top gap.
+    // Read the insets at the window edge, before the page layout consumes them.
     readonly property real safeTopInset: Platform.isMobile ? safeAreaProbe.SafeArea.margins.top : 0
-    // Bottom safe-area inset (navigation bar). Mirrors safeTopInset, but gated on
-    // edge-to-edge so it is non-zero ONLY when we draw beneath the system bars
-    // (Android 15+/SDK>=35). There the window extends under the navigation bar, so
-    // bottom-anchored content falls under it — invisible-ish behind the thin
-    // gesture pill, but hidden behind the tall opaque 3-button nav bar. Reserve
-    // that space. On older Android the system already insets the window below the
-    // nav bar, so this stays 0 and nothing shifts (no regression); the explicit
-    // edgeToEdge gate also stops a stray non-zero SafeArea report on a pre-inset
-    // window from ever double-insetting. Trimmed a little: bottom-anchored content
-    // already carries its own cosmetic margin (the floating nav bar, input bar,
-    // etc.), so reserving the full nav-bar height on top read as too much air —
-    // shave a bit off (clamped at 0) so content sits closer to the bar without
-    // going under it.
+    // Floating controls already provide some padding above the navigation bar.
+    // Older Android opts into drawing under it only while a conversation is open.
     readonly property real bottomInsetTrim: 18
-    readonly property real safeBottomInset: (Platform.isMobile && AndroidSystemUi.available && AndroidSystemUi.edgeToEdge) ? Math.max(0, safeAreaProbe.SafeArea.margins.bottom - bottomInsetTrim) : 0
+    readonly property real safeBottomInset: (AndroidSystemUi.available && (AndroidSystemUi.edgeToEdge || wallpaperBehindSystemBars)) ? Math.max(0, safeAreaProbe.SafeArea.margins.bottom - bottomInsetTrim) : 0
     property real restoreX: 0
     property real restoreY: 0
     property real restoreWidth: 1024
@@ -3933,6 +3922,7 @@ Window {
             // Exposed so the root-level bottom nav bar (which overlays the whole
             // StackView) can tell when this page is showing the chats list.
             readonly property bool atChatsList: mobilePane === mobilePaneChats
+            readonly property bool conversationVisible: mobilePane === mobilePaneChat && chats.currentIndex >= 0
             property var mobileNavigationHistory: []
             property string homeServerAddress: Settings.getTextSetting("serverAddress", "")
             property bool homeServerConnected: false
@@ -5079,7 +5069,12 @@ Window {
                             running: false
                             onTriggered: mainChatContainer.tryScrollToBottom()
                         }
-                        clip: true
+                        // The wallpaper reaches the system bars while the message viewport stays inset.
+                        readonly property real wallpaperTopExtension: mainWindow.wallpaperBehindSystemBars
+                            ? stack.anchors.topMargin : 0
+                        readonly property real wallpaperBottomExtension: mainWindow.wallpaperBehindSystemBars
+                            ? mainWindow.safeBottomInset : 0
+                        clip: wallpaperTopExtension === 0 && wallpaperBottomExtension === 0
                         visible: chats.currentIndex !== -1 && (!mainPagePage.isMobileLayout || mainPagePage.mobilePane === mainPagePage.mobilePaneChat)
                         onVisibleChanged: {
                             if (visible)
@@ -5714,10 +5709,12 @@ Window {
                             // The floating controls sample this layer, which excludes the controls themselves.
                             z: -1
                             anchors.fill: parent
-                            clip: true
+                            clip: mainChatContainer.clip
                             BubbleWallpaper {
                                 id: messageWallpaper
                                 anchors.fill: parent
+                                anchors.topMargin: -mainChatContainer.wallpaperTopExtension
+                                anchors.bottomMargin: -mainChatContainer.wallpaperBottomExtension
                             }
                             // Catch outside left presses below the popup. Right clicks pass
                             // through to the message delegate so it can retarget the open menu.
@@ -5797,7 +5794,13 @@ Window {
                                     iconSource: "resources/remove.svg"
                                 }
                             }
+                            Item {
+                                id: messageViewport
+                                anchors.fill: parent
+                                clip: true
+                            }
                             ListView { // messagesList
+                                parent: messageViewport
                                 id: messagesList
                                 anchors.fill: parent
                                 // Keep the resting endpoints clear of controls, but draw the
@@ -6132,7 +6135,7 @@ Window {
                                             backdrop: bubble.accented ? theme.accent : theme.background
                                             source: messageWallpaper.bubbleTexture
                                             sourceOrigin: Qt.vector2d(messagesList.x + delegateItem.x + bubble.x + delegateItem.swipeOffset,
-                                                                      messagesList.y + delegateItem.y + bubble.y - messagesList.contentY)
+                                                                      messagesList.y + delegateItem.y + bubble.y - messagesList.contentY - messageWallpaper.y)
                                         }
                                         // Rim tracing the full rounded silhouette (see PanelBorder.qml),
                                         // only on real filled bubbles — date/info separators and the

@@ -30,7 +30,7 @@ class AndroidSystemUi : public QObject {
   bool speakerphoneOn() const;
   bool callAudioActive() const;
 
-  Q_INVOKABLE void setStatusBarColor(const QColor& color, bool darkIcons);
+  Q_INVOKABLE void setStatusBarColor(const QColor& color, bool darkIcons, bool chatWallpaper = false);
   Q_INVOKABLE void setStatusBarColor(const QColor& color);
   Q_INVOKABLE void invalidateInput();
   Q_INVOKABLE void restartInput();
