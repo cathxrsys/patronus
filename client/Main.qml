@@ -5023,6 +5023,7 @@ Window {
                             messagesList.positionViewAtEnd()
                         }
                         function followBottomAfterOpen() {
+                            messagesList.scrollingTowardEnd = false
                             autoFollowBottom = true
                             scheduleScrollToBottom()
                         }
@@ -5872,6 +5873,7 @@ Window {
                                     // Stop stick-to-bottom first, otherwise the delegates that
                                     // realize during the jump grow contentHeight and snap the
                                     // view back to the end — the "flicker" the user saw.
+                                    scrollingTowardEnd = false
                                     mainChatContainer.stopFollowingBottom()
                                     messagesList.forceLayout()
                                     messagesList.positionViewAtIndex(idx, ListView.Center)
@@ -5893,11 +5895,29 @@ Window {
                                         mainChatContainer.followBottomIfNeeded()
                                 }
                                 onContentHeightChanged: mainChatContainer.followBottomIfNeeded()
+                                property bool scrollingTowardEnd: false
+                                property real previousContentY: 0
+                                property bool returningFromTop: false
+                                onAtYEndChanged: if (atYEnd) scrollingTowardEnd = false
                                 onContentYChanged: {
-                                    if ((dragging || flicking) && !atYEnd)
+                                    if (movingVertically && !atYEnd) {
+                                        // The spring can travel past the first row again before
+                                        // settling. Ignore that motion until the gesture ends.
+                                        if (contentY <= originY || verticalOvershoot < 0) {
+                                            returningFromTop = true
+                                            scrollingTowardEnd = false
+                                        } else if (dragging || !returningFromTop) {
+                                            returningFromTop = false
+                                            scrollingTowardEnd = contentY > previousContentY
+                                        }
                                         mainChatContainer.stopFollowingBottom()
+                                    }
+                                    previousContentY = contentY
                                 }
-                                onMovementEnded: mainChatContainer.autoFollowBottom = atYEnd
+                                onMovementEnded: {
+                                    returningFromTop = false
+                                    mainChatContainer.autoFollowBottom = atYEnd
+                                }
                                 onDraggingChanged: {
                                     if (dragging && !atYEnd)
                                         mainChatContainer.stopFollowingBottom()
@@ -5911,7 +5931,10 @@ Window {
                                     // Wheel moves contentY directly, so the drag/flick
                                     // handlers above never run: keep the stick-to-bottom
                                     // flag in sync here, same as onMovementEnded.
-                                    onScrolled: mainChatContainer.autoFollowBottom = messagesList.atYEnd
+                                    onScrolled: function(towardEnd) {
+                                        messagesList.scrollingTowardEnd = towardEnd && !messagesList.atYBeginning && !messagesList.atYEnd
+                                        mainChatContainer.autoFollowBottom = messagesList.atYEnd
+                                    }
                                 }
                                 Connections { // !
                                     target: messageModel
@@ -7696,6 +7719,69 @@ Window {
                             visible: !mainChatContainer.floatingPanels && chatInputBar.visible
                             height: visible ? 1 : 0
                             color: mainWindow.glassBorderColor
+                        }
+
+                        AbstractButton {
+                            id: jumpToLatest
+                            width: 44
+                            height: width
+                            anchors.right: parent.right
+                            anchors.rightMargin: messagesList.anchors.rightMargin
+                            anchors.bottom: revokedNotice.visible ? revokedNotice.top : composeExtras.top
+                            anchors.bottomMargin: -height + (height + 10) * opacity
+                            visible: messagesList.scrollingTowardEnd && !messagesList.atYBeginning
+                                     && !messagesList.atYEnd && messagesList.contentHeight > messagesList.height
+                            onVisibleChanged: if (visible) slideIn.restart()
+                            NumberAnimation {
+                                id: slideIn
+                                target: jumpToLatest
+                                property: "opacity"
+                                from: 0
+                                to: 1
+                                duration: 190
+                                easing.type: Easing.OutCubic
+                            }
+                            Accessible.name: qsTr("Scroll to latest message")
+                            focusPolicy: Qt.TabFocus
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            onClicked: {
+                                messagesList.cancelFlick()
+                                mainChatContainer.followBottomAfterOpen()
+                            }
+
+                            background: Rectangle {
+                                radius: width / 2
+                                color: glassPreferences.active ? "transparent" : theme.background
+                                WallpaperGlass {
+                                    anchors.fill: parent
+                                    visible: glassPreferences.active && jumpToLatest.visible
+                                    preferences: glassPreferences
+                                    backdropItem: messagesContainer
+                                    sampleOrigin: Qt.point(jumpToLatest.x - messagesContainer.x,
+                                                           jumpToLatest.y - messagesContainer.y)
+                                    cornerRadius: parent.radius
+                                    backdrop: theme.background
+                                }
+                                PanelBorder { edgeColor: mainWindow.messageBubbleRim }
+                            }
+                            contentItem: Item {
+                                Shape {
+                                    anchors.centerIn: parent
+                                    width: 18
+                                    height: 10
+                                    ShapePath {
+                                        fillColor: "transparent"
+                                        strokeColor: theme.accent
+                                        strokeWidth: 2
+                                        capStyle: ShapePath.RoundCap
+                                        joinStyle: ShapePath.RoundJoin
+                                        startX: 1
+                                        startY: 1
+                                        PathLine { x: 9; y: 9 }
+                                        PathLine { x: 17; y: 1 }
+                                    }
+                                }
+                            }
                         }
 
                         // The composer samples the conversation behind the input controls.
