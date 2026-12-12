@@ -1,0 +1,4 @@
+<resources>
+    <!-- adjustResize | stateHidden -->
+    <integer name="patronus_soft_input_mode">0x12</integer>
+</resources>

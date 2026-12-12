@@ -22,13 +22,10 @@ AndroidSystemUi::AndroidSystemUi(QObject* parent) : QObject(parent) {
     m_devicePixelRatio = screen->devicePixelRatio();
   }
 #ifdef Q_OS_ANDROID
-  // Mirror Qt's QtWindowInsetsController.edgeToEdgeEnabled(): edge-to-edge is
-  // enforced on Android 15+ (SDK 35, VANILLA_ICE_CREAM). We don't opt out via
-  // the theme, so SDK>=35 => edge-to-edge. On older releases Qt keeps the window
-  // non-edge-to-edge (content pre-inset below the status bar, window resized for
-  // the keyboard), and the QML must not add its own status-bar/keyboard insets.
+  // Edge-to-edge system bars and animated keyboard insets have separate API floors.
   const int sdkInt =
       QJniObject::getStaticField<jint>("android/os/Build$VERSION", "SDK_INT");
+  m_animatedKeyboardInsets = sdkInt >= 30;
   m_edgeToEdge = sdkInt >= 35;
 #endif
 }
@@ -43,7 +40,7 @@ bool AndroidSystemUi::speakerphoneOn() const { return m_speakerphoneOn; }
 
 bool AndroidSystemUi::callAudioActive() const { return m_callAudioActive; }
 
-void AndroidSystemUi::setKeyboardHeightFromJni(int heightPixels) {
+void AndroidSystemUi::setKeyboardHeightFromJni(int heightPixels, bool animating) {
   if (!s_instance) return;
 
   int logicalHeight =
@@ -51,11 +48,12 @@ void AndroidSystemUi::setKeyboardHeightFromJni(int heightPixels) {
 
   QMetaObject::invokeMethod(
       s_instance,
-      [logicalHeight]() {
+      [logicalHeight, animating]() {
         if (!s_instance) return;
         if (logicalHeight > 0)
           s_instance->m_lastNonZeroKeyboardHeight = logicalHeight;
-        if (s_instance->m_keyboardHeight == logicalHeight) return;
+        if (s_instance->m_keyboardHeight == logicalHeight && s_instance->m_keyboardAnimating == animating) return;
+        s_instance->m_keyboardAnimating = animating;
         s_instance->m_keyboardHeight = logicalHeight;
         emit s_instance->keyboardHeightChanged();
       },
@@ -142,8 +140,8 @@ void AndroidSystemUi::emitCallActionFromJni() {
 #ifdef Q_OS_ANDROID
 extern "C" JNIEXPORT void JNICALL
 Java_org_patronus_client_PatronusActivity_nativeOnKeyboardHeightChanged(
-    JNIEnv*, jclass, jint heightPixels) {
-  AndroidSystemUi::setKeyboardHeightFromJni(static_cast<int>(heightPixels));
+    JNIEnv*, jclass, jint heightPixels, jboolean animating) {
+  AndroidSystemUi::setKeyboardHeightFromJni(static_cast<int>(heightPixels), animating);
 }
 
 extern "C" JNIEXPORT void JNICALL

@@ -1,0 +1,4 @@
+<resources>
+    <!-- adjustNothing | stateHidden: the client consumes animated IME insets -->
+    <integer name="patronus_soft_input_mode">0x32</integer>
+</resources>

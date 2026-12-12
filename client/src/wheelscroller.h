@@ -72,7 +72,7 @@ class WheelScroller : public QObject {
   // Emitted after the wheel actually changed the content position. Lets callers
   // keep e.g. a "stick to bottom" flag in sync (Flickable's onMovementEnded /
   // onDraggingChanged never fire for a wheel-driven direct move).
-  void scrolled();
+  void scrolled(bool towardEnd);
 
  protected:
   bool eventFilter(QObject* watched, QEvent* event) override {
@@ -131,7 +131,7 @@ class WheelScroller : public QObject {
       }
       QMetaObject::invokeMethod(m_flickable, "cancelFlick");
       m_flickable->setProperty(positionProperty, target);
-      emit scrolled();
+      emit scrolled(target > position);
     }
     return true;  // consume, so Flickable's own smooth-scroll never runs
   }

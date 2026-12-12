@@ -75,12 +75,15 @@ class AccountManager : public QObject {
   }
 
  signals:
+  void avatarSelected(const QUrl& source);
   void avatarChanged();
   // Emitted when the invite secret is rotated so the QR page can refresh.
   void inviteChanged();
 
  public slots:
-  void selectAndSaveAvatar();
+  void selectAvatar();
+  bool saveAvatarCrop(double centerX, double centerY, double zoom, int turns);
+  void discardAvatarSelection() { selectedAvatarPath_.clear(); }
   void loadOwnAvatar();
   void reloadIdentityCache();
   void onAvatarDeleted() {
@@ -89,6 +92,7 @@ class AccountManager : public QObject {
   }
 
  private:
+  QString selectedAvatarPath_;
   DatabaseManager* m_db;
   SettingsManager* m_settingsManager;
   AvatarProvider* m_avatarProvider;

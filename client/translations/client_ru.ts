@@ -2542,4 +2542,31 @@ We cannot guarantee the confidentiality of correspondence if the device on which
         <translation>Перемешать рисунки</translation>
     </message>
 </context>
+<context>
+    <name>AvatarCropDialog</name>
+    <message>
+        <source>Crop avatar</source>
+        <translation>Кадрирование аватара</translation>
+    </message>
+    <message>
+        <source>Could not open this image.</source>
+        <translation>Не удалось открыть изображение.</translation>
+    </message>
+    <message>
+        <source>Could not save this image.</source>
+        <translation>Не удалось сохранить изображение.</translation>
+    </message>
+    <message>
+        <source>Drag the photo to reposition it.</source>
+        <translation>Перетащите фото внутри круга.</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>Масштаб</translation>
+    </message>
+    <message>
+        <source>Rotate clockwise</source>
+        <translation>Повернуть по часовой стрелке</translation>
+    </message>
+</context>
 </TS>

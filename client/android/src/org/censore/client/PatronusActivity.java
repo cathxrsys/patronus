@@ -95,7 +95,17 @@ public class PatronusActivity extends QtActivity {
     private static native void nativeOnFilePickCancelled();
     private static native void nativeOnFilesPicked(String[] fileNames, String[] filePaths);
     private static native void nativeOnFilesPickCancelled();
-    private static native void nativeOnKeyboardHeightChanged(int heightPixels);
+    private static native void nativeOnKeyboardHeightChanged(int heightPixels, boolean animating);
+    private int lastReportedKeyboardHeight = -1;
+
+    private boolean lastKeyboardAnimating;
+
+    private void reportKeyboardHeight(int heightPixels, boolean animating) {
+        if (heightPixels == lastReportedKeyboardHeight && animating == lastKeyboardAnimating) return;
+        lastReportedKeyboardHeight = heightPixels;
+        lastKeyboardAnimating = animating;
+        nativeOnKeyboardHeightChanged(heightPixels, animating);
+    }
     private static native void nativeOnSpeakerphoneChanged(boolean enabled);
     private static native void nativeOnFcmTokenReady(String serverKey, String token);
     private static native void nativeOnFcmTokenError(String serverKey, String errorText);
@@ -435,16 +445,16 @@ public class PatronusActivity extends QtActivity {
             return;
         }
 
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
-
         final View decorView = window.getDecorView();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            final java.util.Set<WindowInsetsAnimation> imeAnimations = new java.util.HashSet<>();
             // Catches non-animated IME height changes (e.g. SwiftKey T9 bar appearing
             // after the keyboard animation finishes at 736px → jumps to 944px).
             // WindowInsetsAnimationCallback.onProgress only fires for animated changes;
             // non-animated inset updates come through applyWindowInsets instead.
             decorView.setOnApplyWindowInsetsListener((v, insets) -> {
+                if (!imeAnimations.isEmpty()) return v.onApplyWindowInsets(insets);
                 if (insets.isVisible(WindowInsets.Type.ime())) {
                     Insets imeI = insets.getInsets(WindowInsets.Type.ime());
                     Insets navI = insets.getInsets(WindowInsets.Type.navigationBars());
@@ -454,54 +464,47 @@ public class PatronusActivity extends QtActivity {
                     if (h >= mLastApplyInsetsH) {
                         Log.d(TAG_NC, "applyInsets: h=" + h);
                         mLastApplyInsetsH = h;
-                        nativeOnKeyboardHeightChanged(h);
-                    } else {
-                        Log.d(TAG_NC, "applyInsets: h=" + h + " suppressed (dip from " + mLastApplyInsetsH + ")");
+                        reportKeyboardHeight(h, false);
                     }
                 } else {
-                    mLastApplyInsetsH = 0; // reset for next keyboard show
+                    mLastApplyInsetsH = 0;
+                    reportKeyboardHeight(0, false);
                 }
                 return v.onApplyWindowInsets(insets);
             });
 
             decorView.setWindowInsetsAnimationCallback(
                 new WindowInsetsAnimation.Callback(WindowInsetsAnimation.Callback.DISPATCH_MODE_STOP) {
-                    private int mProgressCount = 0;
-                    private int mLastLoggedH = -1;
-
                     @Override
-                    public WindowInsets onProgress(WindowInsets insets, List<WindowInsetsAnimation> runningAnimations) {
-                        Insets imeInsets = insets.getInsets(WindowInsets.Type.ime());
-                        Insets navInsets = insets.getInsets(WindowInsets.Type.navigationBars());
-                        int keyboardHeight = Math.max(0, imeInsets.bottom - navInsets.bottom);
-                        mProgressCount++;
-                        if (mProgressCount <= 3 || keyboardHeight != mLastLoggedH) {
-                            Log.d(TAG_NC, "onProgress #" + mProgressCount + " h=" + keyboardHeight);
-                            mLastLoggedH = keyboardHeight;
+                    public void onPrepare(WindowInsetsAnimation animation) {
+                        if ((animation.getTypeMask() & WindowInsets.Type.ime()) != 0) {
+                            imeAnimations.add(animation);
                         }
-                        nativeOnKeyboardHeightChanged(keyboardHeight);
-                        return insets;
                     }
 
                     @Override
-                    public WindowInsetsAnimation.Bounds onStart(WindowInsetsAnimation animation, WindowInsetsAnimation.Bounds bounds) {
-                        super.onStart(animation, bounds);
-                        mProgressCount = 0;
-                        mLastLoggedH = -1;
-                        Log.d(TAG_NC, "onStart animType=0x" + Integer.toHexString(animation.getTypeMask()));
-                        return bounds;
+                    public WindowInsets onProgress(WindowInsets insets, List<WindowInsetsAnimation> runningAnimations) {
+                        if (imeAnimations.isEmpty()) return insets;
+                        Insets imeInsets = insets.getInsets(WindowInsets.Type.ime());
+                        Insets navInsets = insets.getInsets(WindowInsets.Type.navigationBars());
+                        int keyboardHeight = Math.max(0, imeInsets.bottom - navInsets.bottom);
+                        reportKeyboardHeight(keyboardHeight, true);
+                        return insets;
                     }
 
                     @Override
                     public void onEnd(WindowInsetsAnimation animation) {
                         super.onEnd(animation);
+                        if (!imeAnimations.remove(animation) || !imeAnimations.isEmpty()) return;
                         WindowInsets insets = decorView.getRootWindowInsets();
-                        if (insets != null) {
+                        if (insets == null) {
+                            reportKeyboardHeight(Math.max(0, lastReportedKeyboardHeight), false);
+                        } else {
                             Insets imeInsets = insets.getInsets(WindowInsets.Type.ime());
                             Insets navInsets = insets.getInsets(WindowInsets.Type.navigationBars());
                             int keyboardHeight = Math.max(0, imeInsets.bottom - navInsets.bottom);
-                            Log.d(TAG_NC, "onEnd h=" + keyboardHeight + " progressCalls=" + mProgressCount);
-                            nativeOnKeyboardHeightChanged(keyboardHeight);
+                            mLastApplyInsetsH = keyboardHeight;
+                            reportKeyboardHeight(keyboardHeight, false);
                             // Keyboard animation finished — now safe to do IC wrap + restartInput
                             // without interrupting the animation. T9 bar will appear right after.
                             if (mIcWrapPending && insets.isVisible(WindowInsets.Type.ime())) {
@@ -521,8 +524,10 @@ public class PatronusActivity extends QtActivity {
                 Rect visibleFrame = new Rect();
                 decorView.getWindowVisibleDisplayFrame(visibleFrame);
                 int screenHeight = decorView.getRootView().getHeight();
-                int keyboardHeight = Math.max(0, screenHeight - visibleFrame.bottom);
-                nativeOnKeyboardHeightChanged(keyboardHeight);
+                WindowInsets bars = decorView.getRootWindowInsets();
+                int navigationHeight = bars == null ? 0 : bars.getStableInsetBottom();
+                int keyboardHeight = Math.max(0, screenHeight - visibleFrame.bottom - navigationHeight);
+                reportKeyboardHeight(keyboardHeight, false);
             });
         }
     }
@@ -672,50 +677,15 @@ public class PatronusActivity extends QtActivity {
             imm.showSoftInput(target, InputMethodManager.SHOW_IMPLICIT);
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                // IC wrap happens HERE — inside the runOnUiThread block, BEFORE
-                // controller.show(ime()) starts the keyboard animation.
-                // All operations in this block execute while keyboard is still hidden
-                // (applyInsets only fires when isVisible(ime)=true, which only becomes true
-                // after this block returns and Android processes the show request).
-                // Therefore any invalidateInput/restartInput T9 bounce is fully invisible.
-                if (qtEt != null) {
-                    View wrapped = wrapQtInputConnection();
-                    if (wrapped != null) {
-                        try {
-                            Class<?> cls = Class.forName("org.qtproject.qt.android.QtEditText");
-                            int hints = mPendingImhHints;
-                            Field f_it = cls.getDeclaredField("m_inputType");
-                            Field f_io = cls.getDeclaredField("m_imeOptions");
-                            Field f_oc = cls.getDeclaredField("m_optionsChanged");
-                            f_it.setAccessible(true);
-                            f_io.setAccessible(true);
-                            f_oc.setAccessible(true);
-                            f_it.setInt(wrapped, imhToAndroidInputType(hints));
-                            f_io.setInt(wrapped, imhToAndroidImeOptions(hints));
-                            f_oc.setBoolean(wrapped, true);
-                            Log.d(TAG_NC, "Pre-show wrap: inputType=0x"
-                                    + Integer.toHexString(imhToAndroidInputType(hints))
-                                    + " imeOptions=0x" + Integer.toHexString(imhToAndroidImeOptions(hints)));
-                        } catch (Exception e) {
-                            Log.w(TAG_NC, "Pre-show EditorInfo fix failed: " + e);
-                        }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            imm.invalidateInput(wrapped);
-                            Log.d(TAG_NC, "Pre-show wrap done via invalidateInput");
-                        } else {
-                            imm.restartInput(wrapped);
-                            Log.d(TAG_NC, "Pre-show wrap done via restartInput");
-                        }
-                        mIcWrapPending = false; // onEnd fallback not needed
-                    } else {
-                        Log.d(TAG_NC, "Pre-show wrap: wrapQtInputConnection=null, fallback to onEnd");
-                        mImm = imm;
-                        mIcWrapPending = true;
-                    }
+                // Repeated taps on an active editor do not require a new IME session.
+                WindowInsets insets = decorView.getRootWindowInsets();
+                boolean alreadyVisible = insets != null && insets.isVisible(WindowInsets.Type.ime());
+                View wrapped = qtEt == null ? null : wrapQtInputConnection(qtEt);
+                mIcWrapPending = wrapped == null;
+                if (wrapped != null) {
+                    refreshWrappedEditor(imm, wrapped, alreadyVisible && imm.isActive(wrapped));
                 } else {
-                    Log.d(TAG_NC, "Pre-show wrap: qtEt not found, fallback to onEnd");
                     mImm = imm;
-                    mIcWrapPending = true;
                 }
 
                 // Start keyboard animation AFTER IC wrap is complete.
@@ -1351,7 +1321,7 @@ public class PatronusActivity extends QtActivity {
                 imm.showSoftInput(qtEt, InputMethodManager.SHOW_IMPLICIT);
                 imm.restartInput(qtEt);
                 new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-                    View w = wrapQtInputConnection();
+                    View w = wrapQtInputConnection(findQtEditTextView());
                     if (w != null) {
                         try {
                             Class<?> cls = Class.forName("org.qtproject.qt.android.QtEditText");
@@ -1363,7 +1333,6 @@ public class PatronusActivity extends QtActivity {
                         }
                         imm.restartInput(w);
                         Log.d(TAG_NC, "Wrapper activated (fallback after retries)");
-                        reNotifyKeyboardHeight();
                     }
                 }, 150);
             }
@@ -1393,51 +1362,9 @@ public class PatronusActivity extends QtActivity {
                 qtEt.requestFocus();
                 imm.showSoftInput(qtEt, InputMethodManager.SHOW_IMPLICIT);
             }
-            View wrapped = wrapQtInputConnection();
+            View wrapped = wrapQtInputConnection(qtEt);
             if (wrapped != null) {
-                // Qt resets m_imeOptions/m_inputType to defaults (0/1) when keyboard hides,
-                // and only re-sets them via lambda$2 when QML activeFocus changes.
-                // On repeated shows (activeFocus unchanged) the reset values stay.
-                // We restore correct values from the QML hints passed at showKeyboard time,
-                // then set m_optionsChanged=true so that onCreateInputConnection returns
-                // our wrapper (existing IC) with a freshly filled, correct EditorInfo.
-                try {
-                    Class<?> cls = Class.forName("org.qtproject.qt.android.QtEditText");
-                    int hints = mPendingImhHints;
-                    Log.d(TAG_NC, "scheduleIcWrap: mPendingImhHints=0x" + Integer.toHexString(hints)
-                            + " multiLine=" + ((hints & 0x400) != 0));
-                    Field inputTypeField = cls.getDeclaredField("m_inputType");
-                    Field imeOptField = cls.getDeclaredField("m_imeOptions");
-                    inputTypeField.setAccessible(true);
-                    imeOptField.setAccessible(true);
-                    inputTypeField.setInt(wrapped, imhToAndroidInputType(hints));
-                    imeOptField.setInt(wrapped, imhToAndroidImeOptions(hints));
-                    int finalInputType = inputTypeField.getInt(wrapped);
-                    int finalImeOptions = imeOptField.getInt(wrapped);
-                    Log.d(TAG_NC, "Before restartInput: inputType=0x" + Integer.toHexString(finalInputType)
-                            + " imeOptions=0x" + Integer.toHexString(finalImeOptions)
-                            + " IME_FLAG_NO_ENTER_ACTION=" + ((finalImeOptions & 0x40000000) != 0));
-                    Field optField = cls.getDeclaredField("m_optionsChanged");
-                    optField.setAccessible(true);
-                    optField.setBoolean(wrapped, true);
-                } catch (Exception e) {
-                    Log.w(TAG_NC, "Could not restore editor options: " + e.getMessage());
-                }
-                // API 33+: invalidateInput only triggers onCreateInputConnection
-                // (lightweight EditorInfo refresh) without a full SwiftKey session reset
-                // (onFinishInput → T9 hides → onStartInput → T9 reappears).
-                // API <33: restartInput is the only option; T9 may briefly flicker.
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    imm.invalidateInput(wrapped);
-                    Log.d(TAG_NC, "Wrapper activated via invalidateInput at " + IC_WRAP_DELAYS[attempt] + "ms");
-                } else {
-                    imm.restartInput(wrapped);
-                    Log.d(TAG_NC, "Wrapper activated via restartInput at " + IC_WRAP_DELAYS[attempt] + "ms");
-                }
-                // reNotifyKeyboardHeight() removed: sending 0→h caused a brief
-                // bottomMargin=0 state that dropped the input field behind the keyboard.
-                // Natural WindowInsets updates (736 on keyboard show, 944 when T9 bar
-                // appears after restartInput) handle positioning correctly.
+                refreshWrappedEditor(imm, wrapped, false);
             } else {
                 Log.d(TAG_NC, "IC null at " + IC_WRAP_DELAYS[attempt] + "ms, retrying...");
                 scheduleIcWrap(imm, attempt + 1);
@@ -1445,66 +1372,87 @@ public class PatronusActivity extends QtActivity {
         }, IC_WRAP_DELAYS[attempt]);
     }
 
-    // Re-fires the current IME height to QML. Needed after the IC-init fallback: requesting
-    // focus on qtEditText may have temporarily cleared QML's activeFocusItem, so the
-    // onKeyboardHeightChanged auto-scroll handler returns early. Re-sending the height
-    // forces the handler to re-run (via the 0→current cycle) with the correct T9-bar height.
-    private void reNotifyKeyboardHeight() {
-        View decorView = getWindow().getDecorView();
-        int h = 0;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            android.view.WindowInsets insets = decorView.getRootWindowInsets();
-            if (insets != null) {
-                android.graphics.Insets imeInsets = insets.getInsets(android.view.WindowInsets.Type.ime());
-                android.graphics.Insets navInsets = insets.getInsets(android.view.WindowInsets.Type.navigationBars());
-                h = Math.max(0, imeInsets.bottom - navInsets.bottom);
+    private Field inputTypeField;
+    private Field imeOptionsField;
+    private Field optionsChangedField;
+    private Field connectionField;
+    private InputConnection lastConfiguredConnection;
+    private int lastConfiguredHints;
+
+    private void refreshWrappedEditor(InputMethodManager imm, View editor, boolean alreadyActive) {
+        try {
+            Class<?> cls = connectionField.getDeclaringClass();
+            if (optionsChangedField == null) {
+                inputTypeField = cls.getDeclaredField("m_inputType");
+                inputTypeField.setAccessible(true);
+                imeOptionsField = cls.getDeclaredField("m_imeOptions");
+                imeOptionsField.setAccessible(true);
+                Field changed = cls.getDeclaredField("m_optionsChanged");
+                changed.setAccessible(true);
+                optionsChangedField = changed;
             }
-        } else {
-            android.graphics.Rect frame = new android.graphics.Rect();
-            decorView.getWindowVisibleDisplayFrame(frame);
-            h = Math.max(0, decorView.getRootView().getHeight() - frame.bottom);
+            InputConnection connection = (InputConnection) connectionField.get(editor);
+            int hints = mPendingImhHints;
+            int inputType = imhToAndroidInputType(hints);
+            int imeOptions = imhToAndroidImeOptions(hints);
+            if (alreadyActive && connection == lastConfiguredConnection && hints == lastConfiguredHints
+                    && inputTypeField.getInt(editor) == inputType && imeOptionsField.getInt(editor) == imeOptions
+                    && !optionsChangedField.getBoolean(editor)) return;
+
+            inputTypeField.setInt(editor, inputType);
+            imeOptionsField.setInt(editor, imeOptions);
+            optionsChangedField.setBoolean(editor, true);
+            lastConfiguredConnection = connection;
+            lastConfiguredHints = hints;
+        } catch (Exception e) {
+            Log.w(TAG_NC, "Could not restore editor options", e);
         }
-        if (h > 0) {
-            nativeOnKeyboardHeightChanged(0);
-            nativeOnKeyboardHeightChanged(h);
-            Log.d(TAG_NC, "Re-notified keyboard height=" + h + " to QML");
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            imm.invalidateInput(editor);
+        } else {
+            imm.restartInput(editor);
         }
     }
 
-    // Traverses Qt's class hierarchy to return the current QtEditText View, or null.
+    private Object inputDelegate;
+    private Field currentEditTextField;
+
     private View findQtEditTextView() {
         try {
-            Class<?> qtActivityBaseClass = null;
-            for (Class<?> c = PatronusActivity.class.getSuperclass(); c != null; c = c.getSuperclass()) {
-                if (c.getSimpleName().equals("QtActivityBase")) { qtActivityBaseClass = c; break; }
-            }
-            if (qtActivityBaseClass == null) return null;
-
-            Field delegateField = qtActivityBaseClass.getDeclaredField("m_delegate");
-            delegateField.setAccessible(true);
-            Object delegate = delegateField.get(this);
-            if (delegate == null) return null;
-
-            Object qtInputDelegate = null;
-            outer:
-            for (Class<?> c = delegate.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                for (Field f : c.getDeclaredFields()) {
-                    f.setAccessible(true);
-                    try {
-                        Object val = f.get(delegate);
-                        if (val != null && val.getClass().getName().endsWith("QtInputDelegate")) {
-                            qtInputDelegate = val;
-                            break outer;
-                        }
-                    } catch (Exception ignored) {}
+            if (inputDelegate == null) {
+                Class<?> qtActivityBaseClass = null;
+                for (Class<?> c = PatronusActivity.class.getSuperclass(); c != null; c = c.getSuperclass()) {
+                    if (c.getSimpleName().equals("QtActivityBase")) { qtActivityBaseClass = c; break; }
                 }
-            }
-            if (qtInputDelegate == null) return null;
+                if (qtActivityBaseClass == null) return null;
 
-            Field etField = Class.forName("org.qtproject.qt.android.QtInputDelegate")
-                    .getDeclaredField("m_currentEditText");
-            etField.setAccessible(true);
-            Object et = etField.get(qtInputDelegate);
+                Field delegateField = qtActivityBaseClass.getDeclaredField("m_delegate");
+                delegateField.setAccessible(true);
+                Object delegate = delegateField.get(this);
+                if (delegate == null) return null;
+
+                Object qtInputDelegate = null;
+                outer:
+                for (Class<?> c = delegate.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                    for (Field f : c.getDeclaredFields()) {
+                        f.setAccessible(true);
+                        try {
+                            Object val = f.get(delegate);
+                            if (val != null && val.getClass().getName().endsWith("QtInputDelegate")) {
+                                qtInputDelegate = val;
+                                break outer;
+                            }
+                        } catch (Exception ignored) {}
+                    }
+                }
+                if (qtInputDelegate == null) return null;
+
+                currentEditTextField = Class.forName("org.qtproject.qt.android.QtInputDelegate")
+                        .getDeclaredField("m_currentEditText");
+                currentEditTextField.setAccessible(true);
+                inputDelegate = qtInputDelegate;
+            }
+            Object et = currentEditTextField.get(inputDelegate);
             return (et instanceof View) ? (View) et : null;
         } catch (Exception e) {
             Log.e(TAG_NC, "findQtEditTextView failed", e);
@@ -1514,25 +1462,26 @@ public class PatronusActivity extends QtActivity {
 
     // Wraps QtEditText.m_inputConnection with NoComposingInputConnection.
     // Returns the QtEditText View on success; null if m_inputConnection is null or not found.
-    private View wrapQtInputConnection() {
+    private View wrapQtInputConnection(View qtEditTextView) {
         try {
-            View qtEditTextView = findQtEditTextView();
             if (qtEditTextView == null) {
                 Log.w(TAG_NC, "QtEditText view not found");
                 return null;
             }
 
-            Class<?> qtEditTextClass = Class.forName("org.qtproject.qt.android.QtEditText");
-            Field icField = qtEditTextClass.getDeclaredField("m_inputConnection");
-            icField.setAccessible(true);
-            Object qtIc = icField.get(qtEditTextView);
+            if (connectionField == null) {
+                Field field = Class.forName("org.qtproject.qt.android.QtEditText")
+                        .getDeclaredField("m_inputConnection");
+                field.setAccessible(true);
+                connectionField = field;
+            }
+            Object qtIc = connectionField.get(qtEditTextView);
 
             if (qtIc == null) {
                 Log.w(TAG_NC, "m_inputConnection is null in QtEditText");
                 return null;
             }
             if (qtIc instanceof NoComposingInputConnection) {
-                Log.d(TAG_NC, "Already wrapped");
                 return qtEditTextView;
             }
             if (!(qtIc instanceof InputConnection)) {
@@ -1540,21 +1489,6 @@ public class PatronusActivity extends QtActivity {
                 return null;
             }
 
-            // Log imeOptions/inputType so we can diagnose wrong EditorInfo (e.g. Enter hides keyboard)
-            try {
-                Field imeOptField = qtEditTextClass.getDeclaredField("m_imeOptions");
-                imeOptField.setAccessible(true);
-                Field inputTypeField = qtEditTextClass.getDeclaredField("m_inputType");
-                inputTypeField.setAccessible(true);
-                int imeOpts = imeOptField.getInt(qtEditTextView);
-                int inputType = inputTypeField.getInt(qtEditTextView);
-                Log.d(TAG_NC, "Wrap: m_imeOptions=0x" + Integer.toHexString(imeOpts)
-                        + " m_inputType=0x" + Integer.toHexString(inputType)
-                        + " IME_FLAG_NO_ENTER_ACTION=" + ((imeOpts & 0x40000000) != 0)
-                        + " MULTI_LINE=" + ((inputType & 0x20000) != 0));
-            } catch (Exception ex) {
-                Log.w(TAG_NC, "Could not read imeOptions: " + ex.getMessage());
-            }
             NoComposingInputConnection wrapper = new NoComposingInputConnection((InputConnection) qtIc);
             // Field.set() enforces the declared type (QtInputConnection) and rejects our
             // InputConnectionWrapper subclass. Use Unsafe.putObject() to bypass the type check —
@@ -1565,7 +1499,7 @@ public class PatronusActivity extends QtActivity {
             Object unsafe = unsafeField.get(null);
             long offset = (long) unsafeClass
                     .getMethod("objectFieldOffset", Field.class)
-                    .invoke(unsafe, icField);
+                    .invoke(unsafe, connectionField);
             unsafeClass
                     .getMethod("putObject", Object.class, long.class, Object.class)
                     .invoke(unsafe, qtEditTextView, offset, wrapper);

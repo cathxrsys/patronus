@@ -3,7 +3,8 @@
 #include <corecrypto.h>
 
 #include <QBuffer>
-#include <QFile>
+#include <QImageReader>
+#include <cmath>
 #include <QImage>
 #include <QPainter>
 #include <QStandardPaths>
@@ -256,7 +257,7 @@ void AccountManager::clearContactAvatar(const QString& serverId,
   m_avatarProvider->removeAvatar(contactAvatarId(serverId, contactPubKey));
 }
 
-void AccountManager::selectAndSaveAvatar() {
+void AccountManager::selectAvatar() {
   filepicker::pickOpenFile(
       this, tr("Choose avatar"),
       QStandardPaths::writableLocation(QStandardPaths::PicturesLocation),
@@ -266,57 +267,47 @@ void AccountManager::selectAndSaveAvatar() {
           return;
         }
 
-        QFile file(filePath);
-        if (!file.open(QIODevice::ReadOnly)) {
-          return;
-        }
-
-        const QByteArray rawBytes = file.readAll();
-
-        // Avatars are broadcast in full to every contact on every profile save
-        // (buildOwnAccountInfoJson embeds them base64, which inflates ~33%), so
-        // an un-resized multi-MB photo becomes a multi-MB message per contact
-        // and jams offline sync. Downscale to a small thumbnail and re-encode as
-        // JPEG before storing/sending. Falls back to the raw bytes only if the
-        // file isn't a decodable image.
-        QByteArray blob = rawBytes;
-        QImage image;
-        if (image.loadFromData(rawBytes)) {
-          constexpr int kMaxDimension = 512;
-          if (image.width() > kMaxDimension || image.height() > kMaxDimension) {
-            image = image.scaled(kMaxDimension, kMaxDimension,
-                                  Qt::KeepAspectRatio, Qt::SmoothTransformation);
-          }
-          // JPEG has no alpha channel; flatten transparency onto white so a
-          // transparent PNG avatar doesn't come out on a black background.
-          if (image.hasAlphaChannel()) {
-            QImage opaque(image.size(), QImage::Format_RGB32);
-            opaque.fill(Qt::white);
-            QPainter painter(&opaque);
-            painter.drawImage(0, 0, image);
-            painter.end();
-            image = opaque;
-          }
-          QByteArray encoded;
-          QBuffer buffer(&encoded);
-          buffer.open(QIODevice::WriteOnly);
-          if (image.save(&buffer, "JPEG", 85) && !encoded.isEmpty()) {
-            blob = encoded;
-          }
-          buffer.close();
-        } else {
-          qWarning() << "[AccountManager] avatar not a decodable image, storing"
-                        " raw bytes:"
-                     << rawBytes.size();
-        }
-
-        qWarning() << "[AccountManager] avatar stored, raw" << rawBytes.size()
-                   << "-> final" << blob.size() << "bytes";
-
-        this->m_settingsManager->setBlobSetting("avatar", blob);
-        m_avatarProvider->addAvatar("0", blob);
-        emit avatarChanged();
+        selectedAvatarPath_ = filePath;
+        emit avatarSelected(QUrl::fromLocalFile(filePath));
       });
+}
+
+bool AccountManager::saveAvatarCrop(double centerX, double centerY, double zoom,
+                                    int turns) {
+  if (selectedAvatarPath_.isEmpty() || !std::isfinite(centerX) ||
+      !std::isfinite(centerY) || !std::isfinite(zoom) || zoom < 1 || zoom > 4)
+    return false;
+
+  QImageReader reader(selectedAvatarPath_);
+  reader.setAutoTransform(true);
+  const QImage source = reader.read();
+  if (source.isNull())
+    return false;
+
+  const double side = std::min(source.width(), source.height()) / zoom;
+  const double left = qBound(0., centerX * source.width() - side / 2,
+                             source.width() - side);
+  const double top = qBound(0., centerY * source.height() - side / 2,
+                            source.height() - side);
+  const int pixels = qBound(1, qRound(side), 512);
+  QImage avatar(pixels, pixels, QImage::Format_RGB32);
+  avatar.fill(Qt::white);
+  QPainter painter(&avatar);
+  painter.setRenderHint(QPainter::SmoothPixmapTransform);
+  painter.translate(pixels / 2., pixels / 2.);
+  painter.rotate((turns % 4) * 90);
+  painter.drawImage(QRectF(-pixels / 2., -pixels / 2., pixels, pixels),
+                    source, QRectF(left, top, side, side));
+  painter.end();
+
+  QByteArray blob;
+  QBuffer buffer(&blob);
+  if (!buffer.open(QIODevice::WriteOnly) || !avatar.save(&buffer, "JPEG", 85))
+    return false;
+  m_settingsManager->setBlobSetting("avatar", blob);
+  m_avatarProvider->addAvatar("0", blob);
+  emit avatarChanged();
+  return true;
 }
 
 void AccountManager::loadOwnAvatar() {

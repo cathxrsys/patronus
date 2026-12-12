@@ -37,9 +37,6 @@ Window {
     // so the panel can match the keyboard's own height even if opened before
     // the keyboard has ever been shown (first tap of a fresh session).
     property int lastKnownKeyboardHeight: 0
-    // Set around the emoji panel's opening jump so `stack`'s bottomMargin
-    // Behavior is skipped for that one instant change (see emojiButton).
-    property bool suppressBottomMarginAnimation: false
 
     // Servers currently replaying their offline backlog (between MainSignals'
     // syncStarted and syncEnded). While any is syncing we suppress "new message"
@@ -432,7 +429,7 @@ Window {
     }
 
     function canNavigateBack() {
-        if (mediaViewerPopup.opened)
+        if (avatarCrop.visible || mediaViewerPopup.opened)
             return true
 
         const mainPageItem = currentMainPage()
@@ -457,6 +454,10 @@ Window {
     }
 
     function navigateBack() {
+        if (avatarCrop.visible) {
+            avatarCrop.close()
+            return true
+        }
         if (mediaViewerPopup.opened) {
             clearPendingExitBack()
             mediaViewerPopup.close()
@@ -728,6 +729,16 @@ Window {
                 qsTr("Contact key compromised"),
                 qsTr("A contact reported their key as hacked. Do not trust it until you re-verify in person."))
         }
+    }
+    AvatarCropDialog {
+        id: avatarCrop
+        rimColor: mainWindow.messageBubbleRim
+        colors: theme
+        font.family: geologicaFont.name
+    }
+    Connections {
+        target: Account
+        function onAvatarSelected(source) { avatarCrop.edit(source) }
     }
     MessageDialog {
         id: updatePreviewDialog
@@ -1678,27 +1689,10 @@ Window {
         // needs no extra gap (and adding one would reintroduce a visible offset).
         anchors.topMargin: Platform.isMobile ? mainWindow.safeTopInset + (AndroidSystemUi.available && AndroidSystemUi.edgeToEdge ? 6 : 0) : 0
         anchors.bottom: parent.bottom
-        // Reserve the navigation-bar inset (edge-to-edge only) so content never
-        // falls under the 3-button nav bar, plus the keyboard height when the IME
-        // is up. keyboardHeight already excludes the nav bar (ime.bottom -
-        // nav.bottom), so safeBottomInset + keyboardHeight == the full IME top.
-        // On non-edge-to-edge Android both terms are 0: the window is pre-inset
-        // below the nav bar and Qt's ADJUST_RESIZE shrinks it for the keyboard.
-        // emojiPanelHeight reserves the SAME space for the docked mobile emoji
-        // picker, which replaces the keyboard rather than stacking on top of
-        // it — Math.max (not +) keeps the reserved space from briefly doubling
-        // up while the real keyboard is still animating closed as the panel
-        // opens (see emojiButton).
-        anchors.bottomMargin: mainWindow.safeBottomInset + Math.max(
-            (Platform.isAndroid && AndroidSystemUi.available && AndroidSystemUi.edgeToEdge) ? AndroidSystemUi.keyboardHeight : 0,
-            mainWindow.emojiPanelHeight)
-        Behavior on anchors.bottomMargin {
-            enabled: Platform.isAndroid && AndroidSystemUi.available && !mainWindow.suppressBottomMarginAnimation
-            // onProgress fires at 60fps but QueuedConnection can batch updates,
-            // causing discrete jumps. SmoothedAnimation at high velocity
-            // interpolates between batched steps without lagging behind keyboard.
-            SmoothedAnimation { velocity: 8000; easing.type: Easing.OutCubic }
-        }
+        readonly property bool chatHandlesInsets: mainWindow.wallpaperBehindSystemBars && AndroidSystemUi.animatedKeyboardInsets
+        readonly property real inputInset: Math.max(AndroidSystemUi.animatedKeyboardInsets ? AndroidSystemUi.keyboardHeight : 0,
+                                                     mainWindow.emojiPanelHeight)
+        anchors.bottomMargin: mainWindow.safeBottomInset + (chatHandlesInsets ? 0 : inputInset)
         anchors.left: parent.left
         anchors.right: parent.right
         width: parent.width
@@ -1745,6 +1739,7 @@ Window {
         }
         Rectangle {
             id: bottomNavBar
+            readonly property color inactiveColor: Qt.alpha(theme.lowAccent, Math.min(1, theme.lowAccent.a + 0.08))
             readonly property string activeKey: {
                 var it = stack.currentItem
                 if (!it)
@@ -1811,7 +1806,7 @@ Window {
                                 Layout.preferredHeight: 16
                                 source: modelData.icon
                                 // Active state is conveyed purely by color, no background chip.
-                                accentColor: navTab.active ? theme.accent : theme.lowAccent
+                                accentColor: navTab.active ? theme.accent : bottomNavBar.inactiveColor
                             }
                             Text {
                                 Layout.fillWidth: true
@@ -1821,7 +1816,7 @@ Window {
                                     : modelData.key === "settings" ? qsTr("Settings")
                                     : modelData.key === "add" ? qsTr("Add contact")
                                     : qsTr("My QR")
-                                color: navTab.active ? theme.accent : theme.lowAccent
+                                color: navTab.active ? theme.accent : bottomNavBar.inactiveColor
                                 font.family: geologicaFont.name
                                 font.pixelSize: 9
                                 font.weight: Font.Medium
@@ -3015,7 +3010,7 @@ Window {
                 if (mouse.button === Qt.RightButton)
                     editor.removeRequested()
                 else if (!mouse.wasHeld)
-                    Account.selectAndSaveAvatar()
+                    Account.selectAvatar()
             }
             onPressAndHold: function(mouse) {
                 if (editor.allowRemoval && editor.hasPhoto && mouse.button === Qt.LeftButton)
@@ -3037,7 +3032,7 @@ Window {
         MouseArea {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
-            onClicked: Account.selectAndSaveAvatar()
+            onClicked: Account.selectAvatar()
         }
     }
 
@@ -3689,39 +3684,9 @@ Window {
         }
     }
 
-    component EntryButton: Button {
-        id: action
-        property bool secondary: false
-        topInset: 0
-        bottomInset: 0
-        Layout.fillWidth: true
-        implicitHeight: Math.max(48, contentItem.implicitHeight + 20)
-        leftPadding: 16
-        rightPadding: 16
+    component EntryButton: EntryActionButton {
+        colors: theme
         font.family: geologicaFont.name
-        font.pixelSize: 15
-        font.weight: Font.Medium
-        opacity: enabled ? 1 : 0.48
-        HoverHandler { cursorShape: Qt.PointingHandCursor }
-        hoverEnabled: true
-        background: Rectangle {
-            radius: 8
-            color: action.secondary ? "transparent" : theme.accent
-            opacity: action.down ? 0.8 : 1
-            border.color: theme.text
-            border.width: action.visualFocus && !action.secondary ? 2 : 0
-        }
-        contentItem: Text {
-            text: action.text
-            font.family: action.font.family
-            font.pixelSize: action.font.pixelSize
-            font.weight: action.font.weight
-            font.underline: action.secondary && (action.hovered || action.visualFocus)
-            color: action.secondary ? theme.accent : theme.background
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            wrapMode: Text.Wrap
-        }
     }
     Component {
         id: passwordPage
@@ -4990,6 +4955,42 @@ Window {
                     Item { // mainChatContainer
                         id: mainChatContainer
                         readonly property bool floatingPanels: mainPagePage.isMobileLayout || !glassPreferences.docked
+                        // During an IME transition, keep a full-size list and move its
+                        // visible end with the composer. Commit its viewport at rest.
+                        readonly property real chatInset: stack.chatHandlesInsets ? stack.inputInset : 0
+                        readonly property real visibleChatHeight: legacyPan.running ? legacyPanHeight : height - chatInset
+                        readonly property real listLayoutHeight: legacyPan.running ? legacyLayoutHeight
+                            : stack.chatHandlesInsets && AndroidSystemUi.keyboardAnimating ? height : height - chatInset
+
+                        property real previousHeight: 0
+                        property real previousWidth: 0
+                        property real legacyLayoutHeight: 0
+                        property real legacyPanHeight: 0
+                        onHeightChanged: {
+                            // Android 9–10 resizes the window in one step. Interpolate
+                            // the displacement locally between those measured sizes.
+                            if (Platform.isAndroid && !AndroidSystemUi.animatedKeyboardInsets
+                                    && visible && mainPagePage.conversationVisible && width === previousWidth
+                                    && previousHeight > 0 && Math.abs(height - previousHeight) > 48) {
+                                const start = legacyPan.running ? legacyPanHeight : previousHeight
+                                legacyPan.stop()
+                                legacyLayoutHeight = Math.max(height, previousHeight, start)
+                                legacyPan.from = start
+                                legacyPan.to = height
+                                legacyPan.start()
+                            } else {
+                                legacyPan.stop()
+                            }
+                            previousWidth = width
+                            previousHeight = height
+                        }
+                        NumberAnimation {
+                            id: legacyPan
+                            target: mainChatContainer
+                            property: "legacyPanHeight"
+                            duration: 250
+                            easing.type: Easing.OutCubic
+                        }
                         readonly property int desktopContentInset: mainPagePage.isMobileLayout ? 0 : 10
                         property bool pendingScrollToBottom: false
                         property bool autoFollowBottom: false
@@ -5022,6 +5023,7 @@ Window {
                             messagesList.positionViewAtEnd()
                         }
                         function followBottomAfterOpen() {
+                            messagesList.scrollingTowardEnd = false
                             autoFollowBottom = true
                             scheduleScrollToBottom()
                         }
@@ -5032,8 +5034,15 @@ Window {
                             scrollToBottomTimer.stop()
                         }
                         function followBottomIfNeeded() {
-                            if (autoFollowBottom || pendingScrollToBottom)
-                                scheduleScrollToBottom()
+                            Qt.callLater(mainChatContainer.alignAfterResize)
+                        }
+                        function alignAfterResize() {
+                            if (!visible || !autoFollowBottom || messagesList.height <= 0 || !messagesList.count)
+                                return
+                            if (pendingScrollToBottom)
+                                tryScrollToBottom()
+                            else if (!messagesList.atYEnd)
+                                messagesList.positionViewAtEnd()
                         }
                         function tryScrollToBottom() {
                             if (!pendingScrollToBottom || !visible || messagesList.height <= 0 || messagesList.count <= 0)
@@ -5085,7 +5094,6 @@ Window {
                             else
                                 scrollToBottomTimer.stop()
                         }
-                        onHeightChanged: tryScrollToBottom()
                         Layout.preferredWidth: mainPagePage.isMobileLayout ? parent.width : parent.width * 0.5
                         Layout.fillHeight: true
                         Layout.fillWidth: true
@@ -5712,6 +5720,7 @@ Window {
                             // The floating controls sample this layer, which excludes the controls themselves.
                             z: -1
                             anchors.fill: parent
+                            anchors.bottomMargin: legacyPan.running ? parent.height - mainChatContainer.legacyLayoutHeight : 0
                             clip: mainChatContainer.clip
                             BubbleWallpaper {
                                 id: messageWallpaper
@@ -5800,6 +5809,7 @@ Window {
                             Item {
                                 id: messageViewport
                                 anchors.fill: parent
+                                anchors.bottomMargin: parent.height - mainChatContainer.listLayoutHeight
                                 clip: true
                             }
                             ListView { // messagesList
@@ -5809,7 +5819,15 @@ Window {
                                 // Keep the resting endpoints clear of controls, but draw the
                                 // neighboring rows through the glass as the conversation scrolls.
                                 anchors.topMargin: chatHeaderRect.y + chatHeaderRect.height + 10
-                                anchors.bottomMargin: messagesContainer.height - (revokedNotice.visible ? revokedNotice.y : composeExtras.y)
+                                anchors.bottomMargin: revokedNotice.visible ? revokedNotice.height + revokedNotice.bottomClearance
+                                    : chatInputBar.bottomClearance + chatInputBar.height + composeExtras.anchors.bottomMargin + composeExtras.height
+                                transform: Translate {
+                                    // Short conversations consume empty space below the last
+                                    // row first. Keep history anchored when reading older rows.
+                                    y: mainChatContainer.autoFollowBottom ? -Math.max(0,
+                                        mainChatContainer.listLayoutHeight - mainChatContainer.visibleChatHeight
+                                        - Math.max(0, messagesList.height - messagesList.contentHeight)) : 0
+                                }
                                 displayMarginBeginning: anchors.topMargin
                                 displayMarginEnd: anchors.bottomMargin
                                 anchors.leftMargin: mainPagePage.isMobileLayout ? 12 : mainChatContainer.desktopContentInset
@@ -5855,6 +5873,7 @@ Window {
                                     // Stop stick-to-bottom first, otherwise the delegates that
                                     // realize during the jump grow contentHeight and snap the
                                     // view back to the end — the "flicker" the user saw.
+                                    scrollingTowardEnd = false
                                     mainChatContainer.stopFollowingBottom()
                                     messagesList.forceLayout()
                                     messagesList.positionViewAtIndex(idx, ListView.Center)
@@ -5866,12 +5885,39 @@ Window {
                                     messagesList.highlightMid = mid
                                     replyHighlightTimer.restart()
                                 }
-                                onContentHeightChanged: mainChatContainer.followBottomIfNeeded()
-                                onContentYChanged: {
-                                    if ((dragging || flicking) && !atYEnd)
-                                        mainChatContainer.stopFollowingBottom()
+                                onHeightChanged: {
+                                    // When the IME pan hands off to the resized viewport,
+                                    // anchor the last row before this geometry is painted.
+                                    if (Platform.isAndroid && mainChatContainer.visible && mainChatContainer.autoFollowBottom
+                                            && count > 0 && height > 0 && !dragging && !flicking)
+                                        positionViewAtEnd()
+                                    else
+                                        mainChatContainer.followBottomIfNeeded()
                                 }
-                                onMovementEnded: mainChatContainer.autoFollowBottom = atYEnd
+                                onContentHeightChanged: mainChatContainer.followBottomIfNeeded()
+                                property bool scrollingTowardEnd: false
+                                property real previousContentY: 0
+                                property bool returningFromTop: false
+                                onAtYEndChanged: if (atYEnd) scrollingTowardEnd = false
+                                onContentYChanged: {
+                                    if (movingVertically && !atYEnd) {
+                                        // The spring can travel past the first row again before
+                                        // settling. Ignore that motion until the gesture ends.
+                                        if (contentY <= originY || verticalOvershoot < 0) {
+                                            returningFromTop = true
+                                            scrollingTowardEnd = false
+                                        } else if (dragging || !returningFromTop) {
+                                            returningFromTop = false
+                                            scrollingTowardEnd = contentY > previousContentY
+                                        }
+                                        mainChatContainer.stopFollowingBottom()
+                                    }
+                                    previousContentY = contentY
+                                }
+                                onMovementEnded: {
+                                    returningFromTop = false
+                                    mainChatContainer.autoFollowBottom = atYEnd
+                                }
                                 onDraggingChanged: {
                                     if (dragging && !atYEnd)
                                         mainChatContainer.stopFollowingBottom()
@@ -5885,7 +5931,10 @@ Window {
                                     // Wheel moves contentY directly, so the drag/flick
                                     // handlers above never run: keep the stick-to-bottom
                                     // flag in sync here, same as onMovementEnded.
-                                    onScrolled: mainChatContainer.autoFollowBottom = messagesList.atYEnd
+                                    onScrolled: function(towardEnd) {
+                                        messagesList.scrollingTowardEnd = towardEnd && !messagesList.atYBeginning && !messagesList.atYEnd
+                                        mainChatContainer.autoFollowBottom = messagesList.atYEnd
+                                    }
                                 }
                                 Connections { // !
                                     target: messageModel
@@ -7672,6 +7721,69 @@ Window {
                             color: mainWindow.glassBorderColor
                         }
 
+                        AbstractButton {
+                            id: jumpToLatest
+                            width: 44
+                            height: width
+                            anchors.right: parent.right
+                            anchors.rightMargin: messagesList.anchors.rightMargin
+                            anchors.bottom: revokedNotice.visible ? revokedNotice.top : composeExtras.top
+                            anchors.bottomMargin: -height + (height + 10) * opacity
+                            visible: messagesList.scrollingTowardEnd && !messagesList.atYBeginning
+                                     && !messagesList.atYEnd && messagesList.contentHeight > messagesList.height
+                            onVisibleChanged: if (visible) slideIn.restart()
+                            NumberAnimation {
+                                id: slideIn
+                                target: jumpToLatest
+                                property: "opacity"
+                                from: 0
+                                to: 1
+                                duration: 190
+                                easing.type: Easing.OutCubic
+                            }
+                            Accessible.name: qsTr("Scroll to latest message")
+                            focusPolicy: Qt.TabFocus
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            onClicked: {
+                                messagesList.cancelFlick()
+                                mainChatContainer.followBottomAfterOpen()
+                            }
+
+                            background: Rectangle {
+                                radius: width / 2
+                                color: glassPreferences.active ? "transparent" : theme.background
+                                WallpaperGlass {
+                                    anchors.fill: parent
+                                    visible: glassPreferences.active && jumpToLatest.visible
+                                    preferences: glassPreferences
+                                    backdropItem: messagesContainer
+                                    sampleOrigin: Qt.point(jumpToLatest.x - messagesContainer.x,
+                                                           jumpToLatest.y - messagesContainer.y)
+                                    cornerRadius: parent.radius
+                                    backdrop: theme.background
+                                }
+                                PanelBorder { edgeColor: mainWindow.messageBubbleRim }
+                            }
+                            contentItem: Item {
+                                Shape {
+                                    anchors.centerIn: parent
+                                    width: 18
+                                    height: 10
+                                    ShapePath {
+                                        fillColor: "transparent"
+                                        strokeColor: theme.accent
+                                        strokeWidth: 2
+                                        capStyle: ShapePath.RoundCap
+                                        joinStyle: ShapePath.RoundJoin
+                                        startX: 1
+                                        startY: 1
+                                        PathLine { x: 9; y: 9 }
+                                        PathLine { x: 17; y: 1 }
+                                    }
+                                }
+                            }
+                        }
+
                         // The composer samples the conversation behind the input controls.
                         // Declared before chatInputBar so it paints behind the row;
                         // padded out past the row so the buttons sit inside the pill.
@@ -7813,16 +7925,11 @@ Window {
                                 })
                             }
                             visible: !mainChatContainer.currentContactRevoked
-                            // True while the soft keyboard is up (either signal source).
-                            readonly property bool keyboardVisible: (AndroidSystemUi.available && AndroidSystemUi.keyboardHeight > 0) || Qt.inputMethod.visible
                             anchors.bottom: parent.bottom
-                            // Extra bottom clearance on mobile so the floating pill
-                            // (inputBarBg, which extends 6px past the row) clears the
-                            // gesture/nav area instead of hugging the screen edge —
-                            // and a slightly larger gap so it doesn't stick to the
-                            // keyboard when it's open (16 base + 6 to offset the pill).
-                            anchors.bottomMargin: mainPagePage.isMobileLayout ? (keyboardVisible ? 30 : 22) : (mainChatContainer.floatingPanels ? 12 : 0)
-                            Behavior on anchors.bottomMargin { NumberAnimation { duration: 120 } }
+                            // Android keeps the same clearance through every IME frame.
+                            readonly property real bottomClearance: mainPagePage.isMobileLayout ? ((Platform.isAndroid || Qt.inputMethod.visible) ? 30 : 22)
+                                : (mainChatContainer.floatingPanels ? 12 : 0)
+                            anchors.bottomMargin: parent.height - mainChatContainer.visibleChatHeight + bottomClearance
                             anchors.left: parent.left
                             anchors.right: parent.right
 
@@ -7831,184 +7938,6 @@ Window {
                             // accent send circle nested in its right cap — sits flush at 8px.
                             anchors.leftMargin: mainChatContainer.floatingPanels ? 14 : mainChatContainer.desktopContentInset
                             anchors.rightMargin: mainChatContainer.floatingPanels ? 8 : mainChatContainer.desktopContentInset
-
-                            BottomButton {
-                                id: attachButton
-                                Layout.preferredWidth: Platform.isMobile ? 36 : 40
-                                Layout.minimumWidth: Platform.isMobile ? 36 : 40
-                                Layout.maximumWidth: Platform.isMobile ? 36 : 40
-                                Layout.preferredHeight: chatInputBar.singleLineHeight
-                                Layout.minimumHeight: chatInputBar.singleLineHeight
-                                Layout.maximumHeight: chatInputBar.singleLineHeight
-                                Layout.alignment: Qt.AlignBottom // bottom button
-                                Layout.leftMargin: Platform.isMobile ? 2 : 0
-                                visible: !voiceMessageManager.recording
-                                icon.source: "resources/attach.svg"
-                                icon.color: (view.visibleEditorText.trim().length === 0 || attachmentStaging.count > 0) ? theme.accent : theme.lowAccent
-                                icon.width: Platform.isMobile ? 32 : 30
-                                icon.height: Platform.isMobile ? 32 : 30
-                                enabled: attachmentStaging.count > 0 || view.visibleEditorText.trim().length === 0
-
-                                onClicked: {
-                                    if (chats.currentIndex === -1)
-                                        return
-
-                                    if (attachOptionsPopup.visible)
-                                        attachOptionsPopup.close()
-                                    else
-                                        attachOptionsPopup.open()
-                                }
-
-                                // Desktop: open the attach menu on hover. Mobile has no hover
-                                // events, so it only opens via onClicked above.
-                                HoverHandler {
-                                    id: attachButtonHover
-                                    enabled: !Platform.isMobile
-                                    onHoveredChanged: {
-                                        if (hovered) {
-                                            if (chats.currentIndex !== -1 && !voiceMessageManager.recording)
-                                                attachOptionsPopup.open()
-                                        } else {
-                                            attachHoverCloseTimer.restart()
-                                        }
-                                    }
-                                }
-
-                                // Grace period so moving the pointer from the button into the
-                                // popup doesn't close it before the popup's own hover takes over.
-                                Timer {
-                                    id: attachHoverCloseTimer
-                                    interval: 150
-                                    onTriggered: {
-                                        if (!attachButtonHover.hovered && !attachPopupHover.hovered)
-                                            attachOptionsPopup.close()
-                                    }
-                                }
-
-                                Popup {
-                                    id: attachOptionsPopup
-                                    parent: attachButton
-                                    x: 0
-                                    y: -height - 6
-                                    width: 180
-                                    height: attachOptionsColumn.implicitHeight
-                                    padding: 0
-                                    modal: false
-                                    focus: false
-                                    closePolicy: Popup.CloseOnPressOutsideParent | Popup.CloseOnEscape
-
-                                    HoverHandler {
-                                        id: attachPopupHover
-                                        enabled: !Platform.isMobile
-                                        onHoveredChanged: {
-                                            if (!hovered)
-                                                attachHoverCloseTimer.restart()
-                                        }
-                                    }
-
-                                    // Same treatment as the other floating panels (composer
-                                    // pill, emoji picker): tinted surface + tapered PanelBorder
-                                    // rim instead of a flat uniform border.
-                                    background: Rectangle {
-                                        radius: 12
-                                        color: mainWindow.chatPanelSurface
-
-                                        PanelBorder {
-                                            edgeColor: mainWindow.chatPanelBorderColor
-                                        }
-                                    }
-
-                                    contentItem: ColumnLayout {
-                                        id: attachOptionsColumn
-                                        spacing: 0
-
-                                        ItemDelegate {
-                                            id: attachFileItem
-                                            Layout.fillWidth: true
-                                            Layout.preferredHeight: 42
-                                            padding: 0
-                                            HoverHandler { cursorShape: Qt.PointingHandCursor }
-                                            background: Rectangle {
-                                                radius: 8
-                                                color: attachFileItem.hovered ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
-                                            }
-                                            contentItem: RowLayout {
-                                                spacing: 10
-                                                anchors.fill: parent
-                                                anchors.leftMargin: 14
-                                                anchors.rightMargin: 14
-                                                ColorImage {
-                                                    source: "resources/attach.svg"
-                                                    accentColor: theme.accent
-                                                    Layout.preferredWidth: 18
-                                                    Layout.preferredHeight: 18
-                                                    Layout.alignment: Qt.AlignVCenter
-                                                }
-                                                Text {
-                                                    text: qsTr("Attach file")
-                                                    font.family: geologicaFont.name
-                                                    font.pixelSize: 12
-                                                    color: theme.accent
-                                                    Layout.fillWidth: true
-                                                    Layout.alignment: Qt.AlignVCenter
-                                                    horizontalAlignment: Text.AlignLeft
-                                                    elide: Text.ElideRight
-                                                }
-                                            }
-                                            onClicked: {
-                                                attachOptionsPopup.close()
-                                                fileTransferManager.pickFilesForStaging(
-                                                    contactsModel.getServer(chats.currentIndex),
-                                                    contactsModel.getPubKeyFingerprint(chats.currentIndex),
-                                                    false
-                                                )
-                                            }
-                                        }
-                                        ItemDelegate {
-                                            id: attachMediaItem
-                                            Layout.fillWidth: true
-                                            Layout.preferredHeight: 42
-                                            padding: 0
-                                            HoverHandler { cursorShape: Qt.PointingHandCursor }
-                                            background: Rectangle {
-                                                radius: 8
-                                                color: attachMediaItem.hovered ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
-                                            }
-                                            contentItem: RowLayout {
-                                                spacing: 10
-                                                anchors.fill: parent
-                                                anchors.leftMargin: 14
-                                                anchors.rightMargin: 14
-                                                ColorImage {
-                                                    source: "resources/photo.svg"
-                                                    accentColor: theme.accent
-                                                    Layout.preferredWidth: 18
-                                                    Layout.preferredHeight: 18
-                                                    Layout.alignment: Qt.AlignVCenter
-                                                }
-                                                Text {
-                                                    text: qsTr("Attach media")
-                                                    font.family: geologicaFont.name
-                                                    font.pixelSize: 12
-                                                    color: theme.accent
-                                                    Layout.fillWidth: true
-                                                    Layout.alignment: Qt.AlignVCenter
-                                                    horizontalAlignment: Text.AlignLeft
-                                                    elide: Text.ElideRight
-                                                }
-                                            }
-                                            onClicked: {
-                                                attachOptionsPopup.close()
-                                                fileTransferManager.pickFilesForStaging(
-                                                    contactsModel.getServer(chats.currentIndex),
-                                                    contactsModel.getPubKeyFingerprint(chats.currentIndex),
-                                                    true
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
 
                             // Rectangle {
                             //     id: bottomBorder
@@ -8022,12 +7951,13 @@ Window {
                             //     color: theme.lowestAccent
                             // }
 
-                            BottomButton { // emoji picker toggle — sits just right of attach
+                            BottomButton { // emoji picker toggle
                                 id: emojiButton
+                                Layout.leftMargin: Platform.isMobile ? 2 : 0
                                 visible: !voiceMessageManager.recording
-                                Layout.preferredWidth: Platform.isMobile ? 36 : 40
-                                Layout.minimumWidth: Platform.isMobile ? 36 : 40
-                                Layout.maximumWidth: Platform.isMobile ? 36 : 40
+                                Layout.preferredWidth: Platform.isMobile ? 34 : 38
+                                Layout.minimumWidth: Platform.isMobile ? 34 : 38
+                                Layout.maximumWidth: Platform.isMobile ? 34 : 38
                                 Layout.preferredHeight: chatInputBar.singleLineHeight
                                 Layout.minimumHeight: chatInputBar.singleLineHeight
                                 Layout.maximumHeight: chatInputBar.singleLineHeight
@@ -8060,24 +7990,8 @@ Window {
                                         } else {
                                             // Capture the keyboard's current (or last-known) height
                                             // so the panel replaces it at the same size with no
-                                            // layout jump. When the keyboard was NEVER shown this
-                                            // session, `stack`'s bottomMargin starts at 0 and would
-                                            // otherwise animate up to match — but the panel itself
-                                            // appears instantly, so for one tick that animation lag
-                                            // left the panel overlapping the (not-yet-repositioned)
-                                            // composer. Suppress it for this one jump so both move
-                                            // together; real keyboard-height changes (e.g. the
-                                            // crossfade on close, below) still animate normally.
-                                            // Floored at 220 HERE (matching the panel's own minimum
-                                            // height below) rather than only where the panel reads
-                                            // it — if the keyboard was dismissed by the OS/user just
-                                            // before this tap (not via this button), keyboardHeight
-                                            // can still be caught mid-hide-animation at some small
-                                            // in-between value; without the floor here, `stack`
-                                            // would reserve that smaller amount while the panel
-                                            // still renders at its 220 floor, leaving the composer
-                                            // partly hidden behind it.
-                                            mainWindow.suppressBottomMarginAnimation = true
+                                            // layout jump. Keep the reservation at least as tall
+                                            // as the panel when the keyboard is mid-animation.
                                             mainWindow.emojiPanelHeight = Math.max(220, AndroidSystemUi.keyboardHeight > 0
                                                     ? AndroidSystemUi.keyboardHeight
                                                     : (mainWindow.lastKnownKeyboardHeight > 0 ? mainWindow.lastKnownKeyboardHeight : 280))
@@ -8087,7 +8001,6 @@ Window {
                                             messageInput.focus = false
                                             messageInput.cursorVisible = true
                                             emojiPicker.open()
-                                            mainWindow.suppressBottomMarginAnimation = false
                                         }
                                         return
                                     }
@@ -8129,9 +8042,6 @@ Window {
                                     width: Platform.isMobile ? parent.width - 16 : 348
                                     height: Platform.isMobile ? Math.max(220, mainWindow.emojiPanelHeight) : 296
                                     onClosed: {
-                                        // Covers every dismiss path (re-tapping smile, tapping the
-                                        // input, tapping outside via closePolicy) so the reserved
-                                        // space always collapses back, not just the explicit toggle.
                                         if (Platform.isMobile)
                                             mainWindow.emojiPanelHeight = 0
                                     }
@@ -8264,11 +8174,6 @@ Window {
                                 }
                                 Layout.preferredHeight: _cachedH
                                 clip: true
-                                // When input field grows (multi-line typing), keep messages scrolled to bottom.
-                                onHeightChanged: {
-                                    if (Platform.isMobile)
-                                        mainChatContainer.followBottomIfNeeded()
-                                }
                                 ScrollView {
                                     id: messageInputScrollView
                                     anchors.fill: parent
@@ -8456,11 +8361,6 @@ Window {
                                     }
 
                                     onPressed: function() {
-                                        // Tapping the input to type dismisses the docked mobile
-                                        // emoji panel (if open) and brings the real keyboard back.
-                                        if (Platform.isMobile && emojiPicker.visible)
-                                            emojiPicker.close()
-
                                         androidLongPressActive = false
                                         selectionRestoreTimer.stop()
                                         _savedSelStart = 0
@@ -8759,15 +8659,28 @@ Window {
                                     }
                                 }
                                 } // ScrollView
-                                // imeResetFocusProxy удалён
+
+                                // Move the caret without focusing the editor or opening the keyboard.
+                                MouseArea {
+                                    anchors.fill: parent
+                                    visible: Platform.isMobile && emojiPicker.visible
+
+                                    function moveCaret(mouse) {
+                                        const point = mapToItem(messageInput, mouse.x, mouse.y)
+                                        messageInput.cursorPosition = messageInput.positionAt(point.x, point.y)
+                                    }
+
+                                    onPressed: (mouse) => moveCaret(mouse)
+                                    onPositionChanged: (mouse) => {
+                                        if (pressed)
+                                            moveCaret(mouse)
+                                    }
+                                }
                             }
                             Connections {
                                 target: Platform.isAndroid && AndroidSystemUi.available ? AndroidSystemUi : null
                                 function onKeyboardHeightChanged() {
-                                    // When keyboard slides up, scroll message list to bottom
-                                    // so the last message isn't hidden behind the input bar.
                                     if (AndroidSystemUi.keyboardHeight > 0) {
-                                        mainChatContainer.followBottomIfNeeded()
                                         // Remembered so the emoji panel can match the keyboard's
                                         // height even if opened before the keyboard ever showed.
                                         mainWindow.lastKnownKeyboardHeight = AndroidSystemUi.keyboardHeight
@@ -8808,9 +8721,194 @@ Window {
                                     }
                                 }
                             }
+                            BottomButton {
+                                id: attachButton
+                                Layout.preferredWidth: Platform.isMobile ? 34 : 38
+                                Layout.minimumWidth: Platform.isMobile ? 34 : 38
+                                Layout.maximumWidth: Platform.isMobile ? 34 : 38
+                                Layout.preferredHeight: chatInputBar.singleLineHeight
+                                Layout.minimumHeight: chatInputBar.singleLineHeight
+                                Layout.maximumHeight: chatInputBar.singleLineHeight
+                                Layout.alignment: Qt.AlignBottom // bottom button
+                                visible: !voiceMessageManager.recording
+                                icon.source: "resources/attach.svg"
+                                icon.color: (view.visibleEditorText.trim().length === 0 || attachmentStaging.count > 0) ? theme.accent : theme.lowAccent
+                                icon.width: Platform.isMobile ? 32 : 30
+                                icon.height: Platform.isMobile ? 32 : 30
+                                enabled: attachmentStaging.count > 0 || view.visibleEditorText.trim().length === 0
+
+                                onClicked: {
+                                    if (chats.currentIndex === -1)
+                                        return
+
+                                    if (attachOptionsPopup.visible)
+                                        attachOptionsPopup.close()
+                                    else
+                                        attachOptionsPopup.open()
+                                }
+
+                                // Desktop: open the attach menu on hover. Mobile has no hover
+                                // events, so it only opens via onClicked above.
+                                HoverHandler {
+                                    id: attachButtonHover
+                                    enabled: !Platform.isMobile
+                                    onHoveredChanged: {
+                                        if (hovered) {
+                                            if (chats.currentIndex !== -1 && !voiceMessageManager.recording)
+                                                attachOptionsPopup.open()
+                                        } else {
+                                            attachHoverCloseTimer.restart()
+                                        }
+                                    }
+                                }
+
+                                // Grace period so moving the pointer from the button into the
+                                // popup doesn't close it before the popup's own hover takes over.
+                                Timer {
+                                    id: attachHoverCloseTimer
+                                    interval: 150
+                                    onTriggered: {
+                                        if (!attachButtonHover.hovered && !attachPopupHover.hovered)
+                                            attachOptionsPopup.close()
+                                    }
+                                }
+
+                                Popup {
+                                    id: attachOptionsPopup
+                                    parent: attachButton
+                                    x: parent.width - width
+                                    y: -height - 6
+                                    width: 180
+                                    height: attachOptionsColumn.implicitHeight
+                                    padding: 0
+                                    modal: false
+                                    focus: false
+                                    closePolicy: Popup.CloseOnPressOutsideParent | Popup.CloseOnEscape
+
+                                    HoverHandler {
+                                        id: attachPopupHover
+                                        enabled: !Platform.isMobile
+                                        onHoveredChanged: {
+                                            if (!hovered)
+                                                attachHoverCloseTimer.restart()
+                                        }
+                                    }
+
+                                    background: Rectangle {
+                                        id: attachMenuBackground
+                                        radius: 12
+                                        color: glassPreferences.active ? "transparent" : mainWindow.chatPanelSurface
+
+                                        Loader {
+                                            anchors.fill: parent
+                                            active: attachOptionsPopup.visible && glassPreferences.active
+                                            sourceComponent: WallpaperGlass {
+                                                preferences: glassPreferences
+                                                backdropItem: messagesContainer
+                                                cornerRadius: attachMenuBackground.radius
+                                                backdrop: theme.background
+                                            }
+                                        }
+                                        PanelBorder {
+                                            edgeColor: glassPreferences.active ? mainWindow.glassBorderColor : mainWindow.chatPanelBorderColor
+                                        }
+                                    }
+
+                                    contentItem: ColumnLayout {
+                                        id: attachOptionsColumn
+                                        spacing: 0
+
+                                        ItemDelegate {
+                                            id: attachFileItem
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 42
+                                            padding: 0
+                                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                            background: Rectangle {
+                                                radius: 8
+                                                color: attachFileItem.hovered ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
+                                            }
+                                            contentItem: RowLayout {
+                                                spacing: 10
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 14
+                                                anchors.rightMargin: 14
+                                                ColorImage {
+                                                    source: "resources/attach.svg"
+                                                    accentColor: theme.accent
+                                                    Layout.preferredWidth: 18
+                                                    Layout.preferredHeight: 18
+                                                    Layout.alignment: Qt.AlignVCenter
+                                                }
+                                                Text {
+                                                    text: qsTr("Attach file")
+                                                    font.family: geologicaFont.name
+                                                    font.pixelSize: 12
+                                                    color: theme.accent
+                                                    Layout.fillWidth: true
+                                                    Layout.alignment: Qt.AlignVCenter
+                                                    horizontalAlignment: Text.AlignLeft
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+                                            onClicked: {
+                                                attachOptionsPopup.close()
+                                                fileTransferManager.pickFilesForStaging(
+                                                    contactsModel.getServer(chats.currentIndex),
+                                                    contactsModel.getPubKeyFingerprint(chats.currentIndex),
+                                                    false
+                                                )
+                                            }
+                                        }
+                                        ItemDelegate {
+                                            id: attachMediaItem
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 42
+                                            padding: 0
+                                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                            background: Rectangle {
+                                                radius: 8
+                                                color: attachMediaItem.hovered ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
+                                            }
+                                            contentItem: RowLayout {
+                                                spacing: 10
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 14
+                                                anchors.rightMargin: 14
+                                                ColorImage {
+                                                    source: "resources/photo.svg"
+                                                    accentColor: theme.accent
+                                                    Layout.preferredWidth: 18
+                                                    Layout.preferredHeight: 18
+                                                    Layout.alignment: Qt.AlignVCenter
+                                                }
+                                                Text {
+                                                    text: qsTr("Attach media")
+                                                    font.family: geologicaFont.name
+                                                    font.pixelSize: 12
+                                                    color: theme.accent
+                                                    Layout.fillWidth: true
+                                                    Layout.alignment: Qt.AlignVCenter
+                                                    horizontalAlignment: Text.AlignLeft
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+                                            onClicked: {
+                                                attachOptionsPopup.close()
+                                                fileTransferManager.pickFilesForStaging(
+                                                    contactsModel.getServer(chats.currentIndex),
+                                                    contactsModel.getPubKeyFingerprint(chats.currentIndex),
+                                                    true
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             Item {
                                 // The waves overflow this fixed composer slot.
-                                readonly property int buttonWidth: Platform.isMobile ? 46 : 40
+                                readonly property int buttonWidth: Platform.isMobile ? 44 : 38
                                 Layout.preferredWidth: buttonWidth
                                 Layout.minimumWidth: buttonWidth
                                 Layout.maximumWidth: buttonWidth
@@ -8971,9 +9069,9 @@ Window {
                             }
                             BottomButton { // send button
                                 id: sendButton
-                                Layout.preferredWidth: Platform.isMobile ? 46 : 40
-                                Layout.minimumWidth: Platform.isMobile ? 46 : 40
-                                Layout.maximumWidth: Platform.isMobile ? 46 : 40
+                                Layout.preferredWidth: Platform.isMobile ? 44 : 38
+                                Layout.minimumWidth: Platform.isMobile ? 44 : 38
+                                Layout.maximumWidth: Platform.isMobile ? 44 : 38
                                 Layout.preferredHeight: chatInputBar.singleLineHeight
                                 Layout.minimumHeight: chatInputBar.singleLineHeight
                                 Layout.maximumHeight: chatInputBar.singleLineHeight
@@ -9020,7 +9118,8 @@ Window {
                             id: revokedNotice
                             visible: mainChatContainer.currentContactRevoked
                             anchors.bottom: parent.bottom
-                            anchors.bottomMargin: Platform.isMobile ? 12 : 0
+                            readonly property real bottomClearance: Platform.isMobile ? 12 : 0
+                            anchors.bottomMargin: parent.height - mainChatContainer.visibleChatHeight + bottomClearance
                             anchors.left: parent.left
                             anchors.right: parent.right
                             anchors.leftMargin: 5 + mainChatContainer.desktopContentInset
@@ -11606,7 +11705,8 @@ Window {
                 background: GlassFieldSurface {
                     id: surface
                     baseColor: theme.background
-                    edgeColor: mainWindow.chatPanelBorderColor
+                    edgeColor: Qt.alpha(theme.accent, 0.10)
+                    inputFocused: field.activeFocus
                 }
                 onActiveFocusChanged: {
                     if (activeFocus) {
