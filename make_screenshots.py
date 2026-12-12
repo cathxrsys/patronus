@@ -40,11 +40,11 @@ CONTACTS = [
 PIN_RANKS = {"antfu": 2, "gaearon": 1}
 DIALOG = [
     (0, "Coming to the human rights talk tonight?"),
-    (1, "Yeah! Are they taking questions?"),
+    (1, ":nodders: Yeah! Are they taking questions?"),
     (0, "They are. You can leave one on a card."),
     (1, "Do I have to put my name on it?"),
     (0, "Nope. Some people can't speak freely at work."),
-    (1, "Glad I asked. I'll bring a pen."),
+    (1, "Glad I asked. I'll bring a pen. :noted:"),
 ]
 
 # Qt loads this driver via its -testability command line option. Drive the
@@ -280,7 +280,8 @@ def media_messages(folder):
             (0, album_caption, 5, album),
             (0, "Here's the voting rights photo for tonight.", 0, None),
             (0, "Photo", 3, attachment(photos[0], "image", "image/jpeg")),
-            (1, "Voice message", 4, make_voice(folder))]
+            (1, "Voice message", 4, make_voice(folder)),
+            (0, "Thanks for bringing the photos! :peepolove:", 0, None)]
 
 
 def seed(profile):
