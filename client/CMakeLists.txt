@@ -447,6 +447,8 @@ qt_add_qml_module(patronus
         GlassPreferences.qml
         SettingsAdjustment.qml
         WallpaperArt.js
+        EntryActionButton.qml
+        AvatarCropDialog.qml
         AvatarBackground.qml
         CallWindow.qml
         MobileCallView.qml
@@ -579,6 +581,7 @@ qt_add_qml_module(patronus
         resources/update.svg
         resources/info.svg
         resources/undo.svg
+        resources/rotate-clockwise.svg
         resources/redo.svg
         resources/selectall.svg
         resources/paste.svg

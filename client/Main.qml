@@ -432,7 +432,7 @@ Window {
     }
 
     function canNavigateBack() {
-        if (mediaViewerPopup.opened)
+        if (avatarCrop.visible || mediaViewerPopup.opened)
             return true
 
         const mainPageItem = currentMainPage()
@@ -457,6 +457,10 @@ Window {
     }
 
     function navigateBack() {
+        if (avatarCrop.visible) {
+            avatarCrop.close()
+            return true
+        }
         if (mediaViewerPopup.opened) {
             clearPendingExitBack()
             mediaViewerPopup.close()
@@ -728,6 +732,16 @@ Window {
                 qsTr("Contact key compromised"),
                 qsTr("A contact reported their key as hacked. Do not trust it until you re-verify in person."))
         }
+    }
+    AvatarCropDialog {
+        id: avatarCrop
+        rimColor: mainWindow.messageBubbleRim
+        colors: theme
+        font.family: geologicaFont.name
+    }
+    Connections {
+        target: Account
+        function onAvatarSelected(source) { avatarCrop.edit(source) }
     }
     MessageDialog {
         id: updatePreviewDialog
@@ -3015,7 +3029,7 @@ Window {
                 if (mouse.button === Qt.RightButton)
                     editor.removeRequested()
                 else if (!mouse.wasHeld)
-                    Account.selectAndSaveAvatar()
+                    Account.selectAvatar()
             }
             onPressAndHold: function(mouse) {
                 if (editor.allowRemoval && editor.hasPhoto && mouse.button === Qt.LeftButton)
@@ -3037,7 +3051,7 @@ Window {
         MouseArea {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
-            onClicked: Account.selectAndSaveAvatar()
+            onClicked: Account.selectAvatar()
         }
     }
 
@@ -3689,39 +3703,9 @@ Window {
         }
     }
 
-    component EntryButton: Button {
-        id: action
-        property bool secondary: false
-        topInset: 0
-        bottomInset: 0
-        Layout.fillWidth: true
-        implicitHeight: Math.max(48, contentItem.implicitHeight + 20)
-        leftPadding: 16
-        rightPadding: 16
+    component EntryButton: EntryActionButton {
+        colors: theme
         font.family: geologicaFont.name
-        font.pixelSize: 15
-        font.weight: Font.Medium
-        opacity: enabled ? 1 : 0.48
-        HoverHandler { cursorShape: Qt.PointingHandCursor }
-        hoverEnabled: true
-        background: Rectangle {
-            radius: 8
-            color: action.secondary ? "transparent" : theme.accent
-            opacity: action.down ? 0.8 : 1
-            border.color: theme.text
-            border.width: action.visualFocus && !action.secondary ? 2 : 0
-        }
-        contentItem: Text {
-            text: action.text
-            font.family: action.font.family
-            font.pixelSize: action.font.pixelSize
-            font.weight: action.font.weight
-            font.underline: action.secondary && (action.hovered || action.visualFocus)
-            color: action.secondary ? theme.accent : theme.background
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            wrapMode: Text.Wrap
-        }
     }
     Component {
         id: passwordPage
