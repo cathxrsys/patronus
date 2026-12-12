@@ -440,6 +440,7 @@ public class PatronusActivity extends QtActivity {
         final View decorView = window.getDecorView();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            final java.util.Set<WindowInsetsAnimation> imeAnimations = new java.util.HashSet<>();
             // Catches non-animated IME height changes (e.g. SwiftKey T9 bar appearing
             // after the keyboard animation finishes at 736px → jumps to 944px).
             // WindowInsetsAnimationCallback.onProgress only fires for animated changes;
@@ -459,7 +460,12 @@ public class PatronusActivity extends QtActivity {
                         Log.d(TAG_NC, "applyInsets: h=" + h + " suppressed (dip from " + mLastApplyInsetsH + ")");
                     }
                 } else {
-                    mLastApplyInsetsH = 0; // reset for next keyboard show
+                    mLastApplyInsetsH = 0;
+                    // During an animated hide these are the target insets.
+                    // Otherwise this can be the only notification that the IME closed.
+                    if (imeAnimations.isEmpty()) {
+                        nativeOnKeyboardHeightChanged(0);
+                    }
                 }
                 return v.onApplyWindowInsets(insets);
             });
@@ -468,6 +474,13 @@ public class PatronusActivity extends QtActivity {
                 new WindowInsetsAnimation.Callback(WindowInsetsAnimation.Callback.DISPATCH_MODE_STOP) {
                     private int mProgressCount = 0;
                     private int mLastLoggedH = -1;
+
+                    @Override
+                    public void onPrepare(WindowInsetsAnimation animation) {
+                        if ((animation.getTypeMask() & WindowInsets.Type.ime()) != 0) {
+                            imeAnimations.add(animation);
+                        }
+                    }
 
                     @Override
                     public WindowInsets onProgress(WindowInsets insets, List<WindowInsetsAnimation> runningAnimations) {
@@ -495,6 +508,7 @@ public class PatronusActivity extends QtActivity {
                     @Override
                     public void onEnd(WindowInsetsAnimation animation) {
                         super.onEnd(animation);
+                        imeAnimations.remove(animation);
                         WindowInsets insets = decorView.getRootWindowInsets();
                         if (insets != null) {
                             Insets imeInsets = insets.getInsets(WindowInsets.Type.ime());

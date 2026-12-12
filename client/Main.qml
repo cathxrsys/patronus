@@ -1759,6 +1759,7 @@ Window {
         }
         Rectangle {
             id: bottomNavBar
+            readonly property color inactiveColor: Qt.alpha(theme.lowAccent, Math.min(1, theme.lowAccent.a + 0.08))
             readonly property string activeKey: {
                 var it = stack.currentItem
                 if (!it)
@@ -1825,7 +1826,7 @@ Window {
                                 Layout.preferredHeight: 16
                                 source: modelData.icon
                                 // Active state is conveyed purely by color, no background chip.
-                                accentColor: navTab.active ? theme.accent : theme.lowAccent
+                                accentColor: navTab.active ? theme.accent : bottomNavBar.inactiveColor
                             }
                             Text {
                                 Layout.fillWidth: true
@@ -1835,7 +1836,7 @@ Window {
                                     : modelData.key === "settings" ? qsTr("Settings")
                                     : modelData.key === "add" ? qsTr("Add contact")
                                     : qsTr("My QR")
-                                color: navTab.active ? theme.accent : theme.lowAccent
+                                color: navTab.active ? theme.accent : bottomNavBar.inactiveColor
                                 font.family: geologicaFont.name
                                 font.pixelSize: 9
                                 font.weight: Font.Medium
@@ -5069,7 +5070,6 @@ Window {
                             else
                                 scrollToBottomTimer.stop()
                         }
-                        onHeightChanged: tryScrollToBottom()
                         Layout.preferredWidth: mainPagePage.isMobileLayout ? parent.width : parent.width * 0.5
                         Layout.fillHeight: true
                         Layout.fillWidth: true
@@ -5850,6 +5850,9 @@ Window {
                                     messagesList.highlightMid = mid
                                     replyHighlightTimer.restart()
                                 }
+                                // IME and composer animations can resize the viewport after the
+                                // native keyboard signal. Follow once the anchors have settled.
+                                onHeightChanged: Qt.callLater(mainChatContainer.followBottomIfNeeded)
                                 onContentHeightChanged: mainChatContainer.followBottomIfNeeded()
                                 onContentYChanged: {
                                     if ((dragging || flicking) && !atYEnd)
@@ -8248,11 +8251,6 @@ Window {
                                 }
                                 Layout.preferredHeight: _cachedH
                                 clip: true
-                                // When input field grows (multi-line typing), keep messages scrolled to bottom.
-                                onHeightChanged: {
-                                    if (Platform.isMobile)
-                                        mainChatContainer.followBottomIfNeeded()
-                                }
                                 ScrollView {
                                     id: messageInputScrollView
                                     anchors.fill: parent
@@ -8748,10 +8746,7 @@ Window {
                             Connections {
                                 target: Platform.isAndroid && AndroidSystemUi.available ? AndroidSystemUi : null
                                 function onKeyboardHeightChanged() {
-                                    // When keyboard slides up, scroll message list to bottom
-                                    // so the last message isn't hidden behind the input bar.
                                     if (AndroidSystemUi.keyboardHeight > 0) {
-                                        mainChatContainer.followBottomIfNeeded()
                                         // Remembered so the emoji panel can match the keyboard's
                                         // height even if opened before the keyboard ever showed.
                                         mainWindow.lastKnownKeyboardHeight = AndroidSystemUi.keyboardHeight
