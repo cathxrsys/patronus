@@ -23,6 +23,7 @@ import struct
 import subprocess
 import tempfile
 import time
+import zipfile
 
 ROOT = Path(__file__).resolve().parent
 BUILD = ROOT / "client/build-debug"
@@ -149,24 +150,31 @@ extern "C" Q_DECL_EXPORT void qt_testability_init() {
             if (!eval("!!currentMainPage() && contactsModel.getFirstName(0).length > 0").toBool()) return;
             if (qEnvironmentVariableIsSet("CAPTURE_REQUIRE_CONNECTION") &&
                 !eval("connections.isAuthenticated(contactsModel.getServer(0))").toBool()) return;
+            // Leave room for the archive between the photo and the voice note.
+            if (!mobile) main->resize(1024, 736);
             if (mobile) capture(main, "mobile-chats", true);
             eval("currentMainPage().openChat(0, contactsModel.getServer(0), contactsModel.getPubKeyFingerprint(0), 0)");
         } else if (stage == 1) {
             if (!eval("messageModel.rowCount() > 0").toBool()) return;
             capture(main, mobile ? "mobile-chat" : "desktop-chat", mobile);
-        }
-        if (stage == 1 || stage == 2) {
-            auto page = eval("currentMainPage()").value<QObject *>();
-            // Capture the earlier video and album together at their natural size.
-            QQmlExpression scroll(qmlContext(page), page,
-                "mainChatContainer.stopFollowingBottom(); messagesList.forceLayout(); "
-                "var idx = messageModel.indexOfMessageId(" + qEnvironmentVariable("CAPTURE_VIDEO_ID") +
-                "); messagesList.positionViewAtIndex(idx, ListView.Beginning); "
-                "var item = messagesList.itemAtIndex(idx); if (item) messagesList.contentY = item.y - 4");
-            scroll.evaluate();
-            if (scroll.hasError()) qFatal("%s", qPrintable(scroll.error().toString()));
+            if (!mobile) main->setHeight(720);
         } else if (stage == 3) {
             capture(main, mobile ? "mobile-chat-media" : "desktop-chat-media", mobile);
+        }
+        if (stage >= 1 && stage <= 4) {
+            auto page = eval("currentMainPage()").value<QObject *>();
+            // Repeat after the delegates have settled at their natural heights.
+            const auto anchor = qEnvironmentVariable(stage <= 2 ? "CAPTURE_VIDEO_ID" : "CAPTURE_FILE_ID");
+            QQmlExpression scroll(qmlContext(page), page,
+                "mainChatContainer.stopFollowingBottom(); messagesList.forceLayout(); "
+                "var idx = messageModel.indexOfMessageId(" + anchor + "); "
+                "if (idx < 0) throw new Error('Screenshot message missing'); "
+                "messagesList.positionViewAtIndex(idx, ListView.Beginning); "
+                "var item = messagesList.itemAtIndex(idx); if (item) messagesList.contentY = item.y - 8");
+            scroll.evaluate();
+            if (scroll.hasError()) qFatal("%s", qPrintable(scroll.error().toString()));
+        } else if (stage == 5) {
+            capture(main, mobile ? "mobile-chat-files" : "desktop-chat-files", mobile);
             // The desktop binary's CallManager always opens a desktop window,
             // including in mobile preview. Mount the Android component exactly
             // where CallManager mounts it on a phone.
@@ -191,7 +199,7 @@ extern "C" Q_DECL_EXPORT void qt_testability_init() {
             } else {
                 qobject_cast<QQuickWindow *>(call)->show();
             }
-        } else if (stage == 4) {
+        } else if (stage == 6) {
             capture(mobile ? main : qobject_cast<QQuickWindow *>(call),
                     mobile ? "mobile-call" : "desktop-call", mobile);
             timer->stop();
@@ -228,6 +236,10 @@ def attachment(path, media_type, mime_type, duration=0):
             "media_type": media_type, "mime_type": mime_type, "duration_ms": duration}
 
 
+def document(own, path, mime_type):
+    return own, path.name, 3, attachment(path, "file", mime_type)
+
+
 def make_voice(folder):
     wav = folder / "note.wav"
     opus = folder / "note.opus"
@@ -260,10 +272,28 @@ def make_voice(folder):
 def media_messages(folder):
     # Library of Congress, March on Washington, August 1963. The catalog URLs
     # are https://www.loc.gov/resource/ppmsca.<number>/ for these originals.
+    sources = [("37229", "marchers"), ("37245", "placards"), ("03130", "reflecting-pool")]
     photos = []
-    for number, name in [("37229", "marchers"), ("37245", "placards"), ("03130", "reflecting-pool")]:
+    for number, name in sources:
         url = f"https://tile.loc.gov/storage-services/service/pnp/ppmsca/{number[:3]}00/{number}r.jpg"
         photos.append(cached_image(BUILD / "screenshot-media", name + ".jpg", url))
+    # Use local documents so the client renders real sizes and file-type icons.
+    schedule = folder / "Talk schedule.txt"
+    schedule.write_text("Human rights at the library\n\n"
+                        "18:30  Doors open and question cards available\n"
+                        "19:00  Welcome and introduction\n"
+                        "19:10  Photographs from the March on Washington\n"
+                        "19:30  Panel discussion\n"
+                        "20:00  Questions from the audience\n", encoding="utf-8")
+    credits = folder / "Photo credits.csv"
+    credits.write_text("Photo,Collection,Source\n" + "".join(
+        f"{name}.jpg,Library of Congress,https://www.loc.gov/resource/ppmsca.{number}/\n"
+        for number, name in sources), encoding="utf-8")
+    archive = folder / "March photos.zip"
+    with zipfile.ZipFile(archive, "w") as bundle:
+        for path in [*photos, credits]:
+            bundle.write(path, path.name)
+
     # Make an actual six-second MP4 slideshow from the archive photographs.
     for index, photo in enumerate(photos):
         subprocess.run(["ffmpeg", "-loglevel", "error", "-nostdin", "-i", photo, "-vf",
@@ -277,11 +307,19 @@ def media_messages(folder):
     album = {"caption": album_caption,
              "items": [attachment(p, "image", "image/jpeg") for p in photos[1:]]}
     # MessageModel::MESSAGE_TYPE: FILE=3, AUDIO=4, ALBUM=5.
-    return [(1, "I made a slideshow for the human rights talk.", 0, None),
+    return [document(0, schedule, "text/plain"),
+            (0, "We have half an hour for questions.", 0, None),
+            (1, "Do you have the photo credits?", 0, None),
+            document(0, credits, "text/csv"),
+            (0, "The links go straight to the library catalog.", 0, None),
+            (1, "I'll put the credits on the last slide.", 0, None),
+            (0, "Can I see the slideshow?", 0, None),
+            (1, "Sure, here it is.", 0, None),
             (1, "Video", 3, attachment(video, "video", "video/mp4", 6000)),
             (0, album_caption, 5, album),
             (0, "Here's the voting rights photo for tonight.", 0, None),
             (0, "Photo", 3, attachment(photos[0], "image", "image/jpeg")),
+            document(1, archive, "application/zip"),
             (1, "Voice message", 4, make_voice(folder)),
             (0, "Thanks for bringing the photos! :peepolove:", 0, None)]
 
@@ -293,6 +331,7 @@ def seed(profile, *, oled=False, chat_bg=None, lg_border=None):
         morning -= dt.timedelta(days=1)
     end = int(morning.timestamp())
     media = media_messages(profile)
+    anchors = {}
     catalog = (ROOT / "client/NameStylePresets.js").read_text()
     presets = dict(re.findall(r'name:\s*"([^"]+)"\s*,\s*css:\s*"([^"]+)"', catalog))
     with sqlite3.connect(profile / "main.db") as db:
@@ -321,9 +360,9 @@ def seed(profile, *, oled=False, chat_bg=None, lg_border=None):
                            "isOwn,isSended,isReceived,isReaded) VALUES(?,?,?,?,?,?,?,?,1,1,?)",
                            (sent, server, key, kind, body, sent,
                             json.dumps(content).encode() if content else None, own, index not in (2, 4)))
-                if content and content.get("media_type") == "video":
-                    video_id = sent
-    return video_id
+                if content and content.get("media_type") in ("video", "file"):
+                    anchors.setdefault(content["media_type"], sent)
+    return anchors
 
 
 @contextmanager
@@ -420,12 +459,14 @@ def main():
 
         with hidden_display(work, env):
             run("--mobile_preview", init=True)
-            env["CAPTURE_VIDEO_ID"] = str(seed(profile, **vars(args)))
+            anchors = seed(profile, **vars(args))
+            env["CAPTURE_VIDEO_ID"] = str(anchors["video"])
+            env["CAPTURE_FILE_ID"] = str(anchors["file"])
             run()
             run("--mobile_preview")
         output = ROOT / "screenshots"
-        names = ("desktop-chat", "desktop-chat-media", "desktop-call", "mobile-chats",
-                 "mobile-chat", "mobile-chat-media", "mobile-call")
+        names = ("desktop-chat", "desktop-chat-media", "desktop-chat-files", "desktop-call",
+                 "mobile-chats", "mobile-chat", "mobile-chat-media", "mobile-chat-files", "mobile-call")
         for name in names:
             if not (work / f"{name}.png").is_file():
                 raise SystemExit(f"Отсутствует снимок {name}")

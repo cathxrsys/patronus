@@ -320,6 +320,10 @@
 <context>
     <name>EmojiPicker</name>
     <message>
+        <source>Backspace</source>
+        <translation>Retroceso</translation>
+    </message>
+    <message>
         <location filename="../EmojiPicker.qml" line="+131"/>
         <source>No recent emoji yet</source>
         <translation>Aún no hay emojis recientes</translation>
@@ -1929,6 +1933,26 @@ No podemos garantizar la confidencialidad de la correspondencia si el dispositiv
         <source>Enter your recovery words in their original order.</source>
         <translation>Introduce las palabras en su orden original.</translation>
     </message>
+    <message>
+        <source>Open</source>
+        <translation>Abrir</translation>
+    </message>
+    <message>
+        <source>Do you want to open this file?</source>
+        <translation>¿Quieres abrir este archivo?</translation>
+    </message>
+    <message>
+        <source>Could not open file</source>
+        <translation>No se pudo abrir el archivo</translation>
+    </message>
+    <message>
+        <source>Could not download file</source>
+        <translation>No se pudo descargar el archivo</translation>
+    </message>
+    <message>
+        <source>Save as…</source>
+        <translation>Guardar como…</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>
@@ -2341,6 +2365,96 @@ No podemos garantizar la confidencialidad de la correspondencia si el dispositiv
         <location line="+25"/>
         <source>Voice message file is unavailable</source>
         <translation>El archivo de mensaje de voz no está disponible</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentSheet</name>
+    <message>
+        <source>Recent files</source>
+        <translation>Archivos recientes</translation>
+    </message>
+    <message>
+        <source>Selected files</source>
+        <translation>Archivos seleccionados</translation>
+    </message>
+    <message>
+        <source>Add more</source>
+        <translation>Añadir más</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentCaption</name>
+    <message>
+        <source>Add a caption…</source>
+        <translation>Añadir descripción…</translation>
+    </message>
+</context>
+<context>
+    <name>DesktopAttachments</name>
+    <message>
+        <source>1 image selected</source>
+        <translation>1 imagen seleccionada</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n images selected</source>
+        <translation>
+            <numerusform>%n imagen seleccionada</numerusform>
+            <numerusform>%n imágenes seleccionadas</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 video selected</source>
+        <translation>1 vídeo seleccionado</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n videos selected</source>
+        <translation>
+            <numerusform>%n vídeo seleccionado</numerusform>
+            <numerusform>%n vídeos seleccionados</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 file selected</source>
+        <translation>1 archivo seleccionado</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n files selected</source>
+        <translation>
+            <numerusform>%n archivo seleccionado</numerusform>
+            <numerusform>%n archivos seleccionados</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Pausa</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Reproducir</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Quitar %1</translation>
+    </message>
+    <message>
+        <source>Send as files</source>
+        <translation>Enviar como archivos</translation>
+    </message>
+    <message>
+        <source>A selected file is no longer available.</source>
+        <translation>Uno de los archivos seleccionados ya no está disponible.</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Añadir</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Enviar</translation>
     </message>
 </context>
 </TS>

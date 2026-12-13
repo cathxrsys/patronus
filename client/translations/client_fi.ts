@@ -320,6 +320,10 @@
 <context>
     <name>EmojiPicker</name>
     <message>
+        <source>Backspace</source>
+        <translation>Askelpalautin</translation>
+    </message>
+    <message>
         <location filename="../EmojiPicker.qml" line="+131"/>
         <source>No recent emoji yet</source>
         <translation>Ei viimeaikaisia emojeja</translation>
@@ -1929,6 +1933,26 @@ Emme voi taata viestinnän luottamuksellisuutta, jos laite, johon asiakassovellu
         <source>Enter your recovery words in their original order.</source>
         <translation>Syötä sanat alkuperäisessä järjestyksessä.</translation>
     </message>
+    <message>
+        <source>Open</source>
+        <translation>Avaa</translation>
+    </message>
+    <message>
+        <source>Do you want to open this file?</source>
+        <translation>Haluatko avata tämän tiedoston?</translation>
+    </message>
+    <message>
+        <source>Could not open file</source>
+        <translation>Tiedoston avaaminen epäonnistui</translation>
+    </message>
+    <message>
+        <source>Could not download file</source>
+        <translation>Tiedoston lataaminen epäonnistui</translation>
+    </message>
+    <message>
+        <source>Save as…</source>
+        <translation>Tallenna nimellä…</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>
@@ -2341,6 +2365,96 @@ Emme voi taata viestinnän luottamuksellisuutta, jos laite, johon asiakassovellu
         <location line="+25"/>
         <source>Voice message file is unavailable</source>
         <translation>Ääniviestiedosto ei ole saatavilla</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentSheet</name>
+    <message>
+        <source>Recent files</source>
+        <translation>Viimeisimmät tiedostot</translation>
+    </message>
+    <message>
+        <source>Selected files</source>
+        <translation>Valitut tiedostot</translation>
+    </message>
+    <message>
+        <source>Add more</source>
+        <translation>Lisää muita</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentCaption</name>
+    <message>
+        <source>Add a caption…</source>
+        <translation>Lisää kuvateksti…</translation>
+    </message>
+</context>
+<context>
+    <name>DesktopAttachments</name>
+    <message>
+        <source>1 image selected</source>
+        <translation>1 kuva valittu</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n images selected</source>
+        <translation>
+            <numerusform>%n kuva valittu</numerusform>
+            <numerusform>%n kuvaa valittu</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 video selected</source>
+        <translation>1 video valittu</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n videos selected</source>
+        <translation>
+            <numerusform>%n video valittu</numerusform>
+            <numerusform>%n videota valittu</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 file selected</source>
+        <translation>1 tiedosto valittu</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n files selected</source>
+        <translation>
+            <numerusform>%n tiedosto valittu</numerusform>
+            <numerusform>%n tiedostoa valittu</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Tauko</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Toista</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Poista %1</translation>
+    </message>
+    <message>
+        <source>Send as files</source>
+        <translation>Lähetä tiedostoina</translation>
+    </message>
+    <message>
+        <source>A selected file is no longer available.</source>
+        <translation>Valittu tiedosto ei ole enää käytettävissä.</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Lisää</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Peruuta</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Lähetä</translation>
     </message>
 </context>
 </TS>

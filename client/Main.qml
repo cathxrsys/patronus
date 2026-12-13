@@ -123,30 +123,40 @@ Window {
         }
     }
 
+    function documentExtension(name) {
+        const dot = name.lastIndexOf(".")
+        return dot > 0 ? name.slice(dot + 1).trim() : ""
+    }
+
     function fileTypeIcon(name) {
-        var ext = name.toLowerCase().split('.').pop()
-        switch (ext) {
+        switch (documentExtension(name).toLowerCase()) {
         case "mp3": case "flac": case "wav": case "ogg":
         case "aac": case "m4a": case "wma": case "opus":
-            return "resources/music.svg"
+            return "resources/file-icons/file-music.svg"
         case "jpg": case "jpeg": case "png": case "bmp":
-        case "gif": case "webp": case "tiff":
-            return "resources/image.svg"
+        case "gif": case "webp": case "tiff": case "tif":
+        case "heic": case "heif": case "avif": case "svg":
+            return "resources/file-icons/file-image.svg"
         case "mp4": case "avi": case "mkv": case "mov":
-        case "flv": case "webm": case "m4v": case "wmv":
-            return "resources/video.svg"
+        case "flv": case "webm": case "m4v": case "wmv": case "3gp":
+            return "resources/file-icons/file-video.svg"
         case "db": case "sqlite": case "sqlite3": case "sql":
-            return "resources/db.svg"
-        case "txt":
-            return "resources/txt.svg"
-        case "xlsx": case "xls":
-            return "resources/xlsx.svg"
-        case "docx": case "doc":
-            return "resources/docx.svg"
+            return "resources/file-icons/database.svg"
+        case "txt": case "md": case "log": case "rtf":
+            return "resources/file-icons/file-document.svg"
+        case "xlsx": case "xls": case "csv": case "ods":
+            return "resources/file-icons/file-excel.svg"
+        case "docx": case "doc": case "odt":
+            return "resources/file-icons/file-word.svg"
+        case "pptx": case "ppt": case "odp":
+            return "resources/file-icons/file-powerpoint.svg"
+        case "zip": case "rar": case "7z": case "tar": case "gz":
+        case "tgz": case "bz2": case "xz": case "zst":
+            return "resources/file-icons/folder-zip.svg"
         case "pdf":
-            return "resources/pdf.svg"
-        case "apk":
-            return "resources/apk.svg"
+            return "resources/file-icons/file-pdf-box.svg"
+        case "apk": case "apks": case "aab": case "xapk":
+            return "resources/file-icons/android-logo-fill.svg"
         case "c": case "cpp": case "cc": case "cxx": case "h": case "hpp":
         case "py": case "pyx": case "pyd":
         case "go":
@@ -177,9 +187,10 @@ Window {
         case "ml": case "mli":
         case "f": case "f90": case "f95":
         case "asm": case "s":
-            return "resources/code.svg"
+        case "qml": case "json": case "xml": case "html": case "css":
+            return "resources/file-icons/file-code.svg"
         default:
-            return "resources/file.svg"
+            return "resources/file-icons/file.svg"
         }
     }
 
@@ -198,6 +209,12 @@ Window {
 
         const precision = unitIndex === 0 ? 0 : (value >= 10 ? 1 : 2)
         return value.toFixed(precision) + " " + units[unitIndex]
+    }
+
+    function documentDetails(name, bytes) {
+        const extension = documentExtension(name).toUpperCase()
+        const size = formatFileSize(bytes).replace(".", Qt.locale(languageChanger.currentLocale).decimalPoint)
+        return extension ? size + " " + extension : size
     }
 
     function formatDuration(ms) {
@@ -349,6 +366,7 @@ Window {
     function openAttachmentViewer(source, index) {
         mediaViewerPopup.startIndex = index
         mediaViewerPopup.attachmentSource = source
+        viewerCaption.setDraft(source.initialCaption)
         mediaViewerPopup.open()
     }
 
@@ -502,7 +520,7 @@ Window {
     }
 
     function canNavigateBack() {
-        if (avatarCrop.visible || mediaViewerPopup.opened || attachmentSheet.item?.visible)
+        if (openDocumentDialog.visible || avatarCrop.visible || mediaViewerPopup.opened || attachmentSheet.item?.visible)
             return true
 
         const mainPageItem = currentMainPage()
@@ -527,6 +545,10 @@ Window {
     }
 
     function navigateBack() {
+        if (openDocumentDialog.visible) {
+            openDocumentDialog.close()
+            return true
+        }
         if (avatarCrop.visible) {
             avatarCrop.close()
             return true
@@ -878,6 +900,106 @@ Window {
         source: "resources/sounds/notification_current_chat.wav"
         audioOutput: AudioOutput {}
     }
+    // Keep the action independent of the list delegate. A download can finish
+    // after the row has scrolled out of view or the user has switched chats.
+    function withDocumentFile(doc, ready) {
+        if (doc.path) {
+            ready(doc.path)
+        } else if (!fileTransferManager.downloadFile(doc.server, doc.contact, doc.mid, doc.index, ready)) {
+            AppNotifier.showInfo(qsTr("Could not download file"))
+        }
+    }
+
+    function saveDocument(doc) {
+        if (Platform.isDesktop) {
+            documentSaveDialog.document = doc
+            documentSaveDialog.selectedFile = fileTransferManager.suggestedSaveUrl(doc.name)
+            documentSaveDialog.open()
+        } else {
+            withDocumentFile(doc, path => mainWindow.saveToDownloads(path, doc.name))
+        }
+    }
+
+    FileDialog {
+        id: documentSaveDialog
+        property var document
+        title: qsTr("Save as…")
+        fileMode: FileDialog.SaveFile
+        onAccepted: {
+            const destination = selectedFile
+            mainWindow.withDocumentFile(document, path => {
+                if (!fileTransferManager.saveAs(path, destination))
+                    AppNotifier.showNotification(qsTr("Save failed"), qsTr("Failed to save file"))
+            })
+        }
+    }
+
+    Popup {
+        id: openDocumentDialog
+        property var document: null
+        function ask(doc) {
+            document = doc
+            open()
+        }
+        modal: true
+        focus: true
+        parent: Overlay.overlay
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(390, mainWindow.width - 40)
+        padding: 20
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
+        background: Rectangle {
+            radius: 16
+            color: theme.background
+            PanelBorder { edgeColor: mainWindow.messageBubbleRim }
+        }
+        contentItem: ColumnLayout {
+            spacing: 12
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("Do you want to open this file?")
+                wrapMode: Text.WordWrap
+                font.family: geologicaFont.name
+                font.weight: Font.Medium
+                font.pixelSize: 17
+                color: theme.accent
+            }
+            Text {
+                Layout.fillWidth: true
+                text: openDocumentDialog.document?.name ?? ""
+                textFormat: Text.PlainText
+                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                maximumLineCount: 4
+                elide: Text.ElideMiddle
+                font.family: geologicaFont.name
+                font.pixelSize: 14
+                color: theme.halfAccent
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 6
+                spacing: 8
+                EntryButton {
+                    text: qsTr("Cancel")
+                    secondary: true
+                    onClicked: openDocumentDialog.close()
+                }
+                EntryButton {
+                    text: qsTr("Open")
+                    onClicked: {
+                        const doc = openDocumentDialog.document
+                        openDocumentDialog.close()
+                        mainWindow.withDocumentFile(doc, path => {
+                            if (!fileTransferManager.openLocalFile(path))
+                                AppNotifier.showInfo(qsTr("Could not open file"))
+                        })
+                    }
+                }
+            }
+        }
+    }
+
     Popup {
         id: mediaViewerPopup
         modal: true
@@ -1100,7 +1222,6 @@ Window {
                 host: mainWindow
                 glass: glassPreferences
                 backdrop: galleryPages
-                immediate: true
                 count: 1
                 onSend: text => {
                     const item = mediaViewerPopup.currentAttachment
@@ -1586,9 +1707,14 @@ Window {
     onVisibilityChanged: {
         isWindowMaximized = visibility === Window.Maximized || visibility === Window.FullScreen
     }
-    Keys.onReleased: function(event) {
-        if (event.key === Qt.Key_Back || event.key === Qt.Key_Escape) {
-            if (mainWindow.navigateBack()) {
+    // A modal popup can swallow Back before it reaches the root item.
+    // Listen on its focused item while composing an attachment.
+    Connections {
+        target: !Platform.isMobile ? null
+            : attachmentSheet.item?.visible && mainWindow.activeFocusItem
+              ? mainWindow.activeFocusItem.Keys : mainWindow.contentItem.Keys
+        function onReleased(event) {
+            if ((event.key === Qt.Key_Back || event.key === Qt.Key_Escape) && mainWindow.navigateBack()) {
                 mainWindow.backGestureHandled = true
                 backGestureHandledTimer.restart()
                 event.accepted = true
@@ -3056,6 +3182,28 @@ Window {
         }
     }
 
+    // Rectangle.clip clips to a rectangle, even when radius is set. Mask the
+    // whole tile so cropped video frames and overlays share the same corners.
+    component ChatMediaTile: Rectangle {
+        id: tile
+        clip: true
+        layer.enabled: true
+        layer.effect: MultiEffect {
+            maskEnabled: true
+            maskSource: corners
+            maskThresholdMin: 0.5
+            maskSpreadAtMin: 1.0
+        }
+        Rectangle {
+            id: corners
+            anchors.fill: parent
+            radius: tile.radius
+            antialiasing: true
+            visible: false
+            layer.enabled: true
+        }
+    }
+
     component ChatPreviewPlayer: MediaPlayer {
         required property bool livePreview
         required property bool keyboardInMotion
@@ -3797,7 +3945,7 @@ Window {
 
     component LanguagePicker: Item {
         id: picker
-        property alias singleRow: languageGrid.singleRow
+        property bool singleRow: Platform.isMobile
         property alias fadeWidth: languageGrid.fadeWidth
         property color surfaceColor: mainWindow.settingsPanelSurface
         property bool expanded: false
@@ -3812,6 +3960,7 @@ Window {
 
         PreviewGrid {
             id: languageGrid
+            singleRow: picker.singleRow
             width: parent.width
             height: implicitHeight
             fadeColor: picker.surfaceColor
@@ -3828,9 +3977,11 @@ Window {
                 onClicked: languageChanger.loadLanguage(modelData)
                 preview: Image {
                     source: "resources/flags/" + languageChanger.flagAssetCodeForLocale(languageCard.modelData) + ".svg"
+                    asynchronous: true
                     fillMode: Image.PreserveAspectFit
                     sourceSize: Qt.size(96, 96)
-                    mipmap: true
+                    // Some Android renderers draw these non-power-of-two mipmaps as transparent.
+                    mipmap: !Platform.isAndroid
                 }
             }
         }
@@ -3905,6 +4056,19 @@ Window {
                 color: card.palette.accent
             }
         }
+    }
+
+    // Build a section on its first visit. Keeping it until the page closes
+    // preserves edits when switching between General and Profile.
+    component SettingsSection: Loader {
+        required property bool selected
+        property bool visited: false
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        focus: selected
+        visible: selected && status === Loader.Ready
+        active: selected || visited
+        onLoaded: visited = true
     }
 
     component SettingsPanel: Pane {
@@ -4255,6 +4419,19 @@ Window {
             property int sideBarWidth: 300
             property int rightBarWidth: 350
             readonly property bool isMobileLayout: Platform.isMobile
+            readonly property int menuHoldMs: 400
+            // Popups are positioned in the window overlay, outside the page's
+            // inset layout. Reserve the full system bars, including side navigation.
+            component ChatContextMenu: Menu {
+                popupType: Popup.Item
+                topInset: 0
+                bottomInset: 0
+                padding: 0
+                topMargin: Platform.isMobile ? safeAreaProbe.SafeArea.margins.top + 8 : 0
+                leftMargin: Platform.isMobile ? safeAreaProbe.SafeArea.margins.left + 8 : 0
+                rightMargin: Platform.isMobile ? safeAreaProbe.SafeArea.margins.right + 8 : 0
+                bottomMargin: Platform.isMobile ? safeAreaProbe.SafeArea.margins.bottom + stack.inputInset + 8 : 0
+            }
             readonly property int mobilePaneChats: 0
             readonly property int mobilePaneChat: 1
             readonly property int mobilePaneInfo: 2
@@ -4327,7 +4504,7 @@ Window {
             function openChat(index, server, pubkeyFingerprint, unread) {
                 const hadUnreadMessages = unread > 0
                 replyDraft.clear()
-                attachmentStaging.clear()
+                desktopAttachments.close()
                 chats.currentIndex = index
                 messageModel.loadFromDatabase(server, pubkeyFingerprint)
                 mainChatContainer.followBottomAfterOpen()
@@ -4351,7 +4528,7 @@ Window {
                     return false
 
                 replyDraft.clear()
-                attachmentStaging.clear()
+                desktopAttachments.close()
                 messageModel.closeCurrentChat()
                 chats.currentIndex = -1
                 return true
@@ -4382,8 +4559,12 @@ Window {
                 return mobileNavigationHistory.length > 0 || mobilePane !== mobilePaneChats
             }
 
-            // Dismiss the emoji panel before navigating away from the chat.
+            // Dismiss chat popups before navigating away from the chat.
             function closeComposerPopupIfOpen() {
+                if (sharedMessageMenu.visible) {
+                    sharedMessageMenu.close()
+                    return true
+                }
                 if (emojiPicker.visible) {
                     emojiPicker.close()
                     return true
@@ -4807,13 +4988,9 @@ Window {
                                     visible: selected || chatDelegate.hovered || chatMouseArea.pressed
                                 }
                                 readonly property bool isPinned: model.pinned
-                                Menu { //  optionsMenu3 - menu for each chat in the list
+                                ChatContextMenu { // menu for each chat in the list
                                     id: optionsMenu3
-                                    popupType: Popup.Item
                                     parent: chatColumns
-                                    topInset: 0
-                                    bottomInset: 0
-                                    padding: 0
                                     component ChatMenuAction: MyMenuItem {
                                         leftAlign: true
                                         iconLeftMargin: 8
@@ -4876,6 +5053,8 @@ Window {
                                     property bool reordering: false
                                     cursorShape: chatDelegate.dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
                                     acceptedButtons: Qt.RightButton | Qt.LeftButton
+                                    pressAndHoldInterval: mainPagePage.isMobileLayout
+                                        ? mainPagePage.menuHoldMs : Qt.styleHints.mousePressAndHoldInterval
                                     preventStealing: model.pinned && (!mainPagePage.isMobileLayout || held)
                                     onPressed: (mouse) => {
                                         held = false
@@ -4883,10 +5062,12 @@ Window {
                                         reordering = false
                                     }
                                     onPressAndHold: (mouse) => {
-                                        if (mainPagePage.isMobileLayout && mouse.button === Qt.LeftButton)
+                                        if (mainPagePage.isMobileLayout && mouse.button === Qt.LeftButton) {
                                             held = true
-                                        else
+                                            openChatMenu(mouse)
+                                        } else {
                                             mouse.accepted = false
+                                        }
                                     }
                                     function openChatMenu(mouse) {
                                         optionsMenu3.contactServer = server
@@ -4911,6 +5092,7 @@ Window {
                                         if (!reordering) {
                                             if (Math.abs(mouse.y - grabY) < Qt.styleHints.startDragDistance) return
                                             reordering = true
+                                            if (optionsMenu3.visible) optionsMenu3.close()
                                             chats.dragTop = chatDelegate.y
                                             chats.draggedChat = chatDelegate
                                         }
@@ -4939,7 +5121,6 @@ Window {
                                     onReleased: (mouse) => {
                                         if (mouse.button === Qt.LeftButton) trackPointer(mouse)
                                         if (chatDelegate.dragging) chats.draggedChat = null
-                                        if (held && !reordering) openChatMenu(mouse)
                                     }
                                     onCanceled: {
                                         held = false
@@ -6131,16 +6312,12 @@ Window {
                                 acceptedButtons: Qt.LeftButton
                                 onPressed: sharedMessageMenu.close()
                             }
-                            Menu {
+                            ChatContextMenu {
                                 id: sharedMessageMenu
-                                popupType: Popup.Item
                                 modal: false
                                 dim: false
                                 closePolicy: Popup.CloseOnEscape
                                 y: parent.height
-                                topInset: 0
-                                bottomInset: 0
-                                padding: 0
                                 property bool leftAlign: true
                                 property var messageId: 0
                                 property string messageText: ""
@@ -6149,6 +6326,7 @@ Window {
                                 property string messagePreview: ""
                                 property bool messageReplyable: true
                                 property bool messageDownloadable: false
+                                property var document: null
                                 background: GlassMenuBackground { menu: sharedMessageMenu }
                                 MyMenuItem {
                                     text: qsTr("Reply")
@@ -6166,18 +6344,35 @@ Window {
                                     iconSource: "resources/reply.svg"
                                 }
                                 MyMenuItem {
-                                    text: qsTr("Download")
-                                    visible: sharedMessageMenu.messageDownloadable
+                                    text: qsTr("Open")
+                                    visible: !!sharedMessageMenu.document
                                     height: visible ? implicitHeight : 0
-                                    onTriggered: fileTransferManager.downloadToDownloads(
-                                        contactsModel.getServer(chats.currentIndex),
-                                        contactsModel.getPubKeyFingerprint(chats.currentIndex),
-                                        sharedMessageMenu.messageId)
+                                    onTriggered: openDocumentDialog.ask(sharedMessageMenu.document)
                                     leftAlign: true
                                     colorAccent: theme.accent
                                     colorBackground: theme.background
                                     colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
-                                    iconSource: "resources/download.svg"
+                                    iconSource: "resources/arrow-up-right.svg"
+                                }
+                                MyMenuItem {
+                                    readonly property bool saveAs: Platform.isDesktop && !!sharedMessageMenu.document
+                                    text: saveAs ? qsTr("Save as…") : qsTr("Download")
+                                    visible: sharedMessageMenu.messageDownloadable
+                                    height: visible ? implicitHeight : 0
+                                    onTriggered: {
+                                        if (sharedMessageMenu.document)
+                                            mainWindow.saveDocument(sharedMessageMenu.document)
+                                        else
+                                            fileTransferManager.downloadToDownloads(
+                                                contactsModel.getServer(chats.currentIndex),
+                                                contactsModel.getPubKeyFingerprint(chats.currentIndex),
+                                                sharedMessageMenu.messageId)
+                                    }
+                                    leftAlign: true
+                                    colorAccent: theme.accent
+                                    colorBackground: theme.background
+                                    colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
+                                    iconSource: saveAs ? "resources/save.svg" : "resources/download.svg"
                                 }
                                 MyMenuItem {
                                     text: qsTr("Copy")
@@ -6208,9 +6403,10 @@ Window {
                             ListView { // messagesList
                                 parent: messageViewport
                                 id: messagesList
-                                // The attachment popup lives in the window overlay. Stop existing
-                                // momentum and prevent passive handlers below it taking the grab.
+                                // Cancel the underlying press when a mobile menu appears so
+                                // lifting the finger cannot also open the file or media viewer.
                                 readonly property bool covered: mainPagePage.attachmentsVisible
+                                    || (mainPagePage.isMobileLayout && sharedMessageMenu.visible)
                                 enabled: !covered
                                 interactive: !covered
                                 onCoveredChanged: if (covered) cancelFlick()
@@ -6368,11 +6564,31 @@ Window {
                                             mainWindow.replyKindFor(model),
                                             mainWindow.replyPreviewFor(model))
                                     }
-                                    function openMessageMenu(menuX, menuY) {
+                                    // Keep the original album index. The displayed list only
+                                    // contains documents and may skip photos and videos.
+                                    function documentFor(item) {
+                                        return {
+                                            server: contactsModel.getServer(chats.currentIndex),
+                                            contact: contactsModel.getPubKeyFingerprint(chats.currentIndex),
+                                            mid: messageId,
+                                            index: item ? item.index : -1,
+                                            name: (item ? item.fileName : fileName || model.text) || qsTr("File"),
+                                            size: item ? item.fileSize : fileSize,
+                                            path: item ? (item.downloaded ? item.localPath : "")
+                                                       : (fileDownloaded ? fileLocalPath : "")
+                                        }
+                                    }
+                                    function openMessageMenu(menuX, menuY, doc, source) {
                                         if (isDate)
                                             return
 
-                                        const menuPosition = delegateItem.mapToItem(messagesContainer, menuX, menuY)
+                                        // Also handle right clicks in the margins and caption.
+                                        if (!doc && isFile && !isImage && !isVideo && !isAudio)
+                                            doc = documentFor(null)
+                                        if (!doc && isAlbum && messageContentLoader.item)
+                                            doc = messageContentLoader.item.documentAt(menuX, menuY)
+                                        const menuPosition = (source || delegateItem).mapToItem(messagesContainer, menuX, menuY)
+                                        sharedMessageMenu.document = doc || null
                                         sharedMessageMenu.x = Math.max(0, menuPosition.x)
                                         sharedMessageMenu.y = Math.max(0, menuPosition.y)
                                         sharedMessageMenu.leftAlign = !isOwn
@@ -6387,23 +6603,26 @@ Window {
                                     }
                                     MouseArea { // messageMouseArea
                                         anchors.fill: parent
-                                        acceptedButtons: Qt.RightButton | Qt.LeftButton
-                                        onClicked: (mouse) => {
-                                            if (mouse.button === Qt.RightButton)
+                                        acceptedButtons: Qt.RightButton
+                                        onPressed: mouse => {
+                                            if (mainPagePage.isMobileLayout)
                                                 delegateItem.openMessageMenu(mouse.x, mouse.y)
                                         }
-                                        onPressAndHold: function(mouse) {
+                                        onClicked: mouse => {
                                             if (!mainPagePage.isMobileLayout)
-                                                return
-
-                                            const fallbackX = isOwn
-                                                ? delegateItem.width - 162
-                                                : 12
-                                            const fallbackY = bubble.y + (bubble.height / 2)
-                                            delegateItem.openMessageMenu(
-                                                mouse ? mouse.x : fallbackX,
-                                                mouse ? mouse.y : fallbackY
-                                            )
+                                                delegateItem.openMessageMenu(mouse.x, mouse.y)
+                                        }
+                                    }
+                                    // Observe touches before the nested media/file MouseAreas
+                                    // accept them. Scrolling and swiping cancel the passive grab.
+                                    Item {
+                                        anchors.fill: parent
+                                        z: 1
+                                        visible: mainPagePage.isMobileLayout && !isDate
+                                        TapHandler {
+                                            gesturePolicy: TapHandler.DragThreshold
+                                            longPressThreshold: mainPagePage.menuHoldMs / 1000
+                                            onLongPressed: delegateItem.openMessageMenu(point.position.x, point.position.y)
                                         }
                                     }
                                     // Swipe-left-to-reply (mobile). xAxis-only so vertical scrolling
@@ -6479,6 +6698,8 @@ Window {
                                         readonly property color foreground: accented ? theme.background : theme.accent
                                         readonly property color secondaryForeground: accented ? theme.background : theme.halfAccent
                                         readonly property bool mediaMessage: isFile && !isAudio && (isImage || isVideo)
+                                        readonly property int contentInset: 8
+                                        readonly property real previewRadius: Math.max(0, radius - contentInset)
                                         readonly property real maxPossibleWidth: messagesList.width * 0.75
                                         readonly property real leftMargin: 0
                                         readonly property real rightMargin: 0
@@ -6518,7 +6739,7 @@ Window {
                                             (isCall ? Math.max(80, Math.min(callBubbleWidth, maxPossibleWidth)) :
                                             Math.max(replyMinWidth,
                                             (isAlbum ? preferredAlbumWidth : (isAudio ? preferredAudioWidth : ((isImage || isVideo) ? preferredMediaWidth : (isFile ? preferredFileWidth : Math.max(80, Math.min(fullTextWidth, maxPossibleWidth)))))))))
-                                        height: (isDate || isInfo) ? (dateText.implicitHeight + 12) : (contentColumn.height + 16)
+                                        height: (isDate || isInfo) ? (dateText.implicitHeight + 12) : (contentColumn.height + 2 * contentInset)
                                         radius: 14
                                         color: (sticker || isDate || isInfo || glassPreferences.glassBubbles) ? "transparent"
                                                : accented ? theme.accent : mediaMessage ? theme.background : mainWindow.messageBubbleFill
@@ -6531,7 +6752,7 @@ Window {
                                         }
                                         // Rim tracing the full rounded silhouette (see PanelBorder.qml),
                                         // only on real filled bubbles — date/info separators and the
-                                        // single-media message (square-cropped image) get none.
+                                        // single-media message get none.
                                         PanelBorder {
                                             visible: !(bubble.sticker || isDate || isInfo || bubble.mediaMessage)
                                             cornerRadius: bubble.radius
@@ -6591,10 +6812,10 @@ Window {
                                             visible: !(isDate || isInfo)
                                             anchors.left: parent.left
                                             anchors.top: parent.top
-                                            anchors.margins: 8
-                                            anchors.leftMargin: 10
+                                            anchors.margins: bubble.contentInset
+                                            anchors.leftMargin: isAlbum || bubble.mediaMessage ? bubble.contentInset : 10
                                             spacing: 4
-                                            width: bubble.width - 18
+                                            width: bubble.width - anchors.leftMargin - bubble.contentInset
                                             // Reply quote: a one-line snapshot of the message this
                                             // one replies to, shown above the content (text/file/media).
                                             Rectangle {
@@ -6684,6 +6905,20 @@ Window {
                                                         return (progressList && idx < progressList.length && progressList[idx]) ? progressList[idx].downloading : false
                                                     }
 
+                                                    // Keep the existing message menu over media. For a
+                                                    // document-only message, target the nearest file row.
+                                                    function documentAt(x, y) {
+                                                        for (let i = 0; i < documentRows.count; ++i) {
+                                                            const row = documentRows.itemAt(i)
+                                                            if (!row) continue
+                                                            const local = row.mapFromItem(delegateItem, x, y)
+                                                            if (mediaItems.length ? row.contains(local)
+                                                                    : i === documentRows.count - 1 || local.y <= row.height + 4)
+                                                                return row.document
+                                                        }
+                                                        return null
+                                                    }
+
                                                     function albumServer() { return contactsModel.getServer(chats.currentIndex) }
                                                     function albumPubKey() { return contactsModel.getPubKeyFingerprint(chats.currentIndex) }
                                                     function activateItem(it) {
@@ -6706,7 +6941,7 @@ Window {
                                                             else
                                                                 mainWindow.openMediaViewerList(list, start)
                                                         } else if (!itemDownloading(it.index)) {
-                                                            fileTransferManager.downloadAlbumItem(albumServer(), albumPubKey(), model.mid, it.index)
+                                                            fileTransferManager.downloadFile(albumServer(), albumPubKey(), model.mid, it.index)
                                                         }
                                                     }
 
@@ -6757,13 +6992,12 @@ Window {
 
                                                         Repeater {
                                                             model: mediaGrid.items
-                                                            delegate: Rectangle {
+                                                            delegate: ChatMediaTile {
                                                                 x: mediaGrid.cellX(index)
                                                                 y: mediaGrid.cellY(index)
                                                                 width: mediaGrid.cellW(index)
                                                                 height: mediaGrid.cellH(index)
-                                                                radius: 6
-                                                                clip: true
+                                                                radius: bubble.previewRadius
                                                                 // Media placeholder tint — lifted above both (now dark)
                                                                 // bubble backgrounds so the tile reads before its image loads.
                                                                 color: Qt.alpha(bubble.foreground, 0.08)
@@ -6872,70 +7106,27 @@ Window {
                                                     // ---- File list ----
                                                     Column {
                                                         width: parent.width
-                                                        spacing: 4
+                                                        spacing: 8
                                                         visible: albumRoot.fileItems.length > 0
                                                         Repeater {
+                                                            id: documentRows
                                                             model: albumRoot.fileItems
-                                                            delegate: Rectangle {
+                                                            delegate: ChatFileRow {
+                                                                id: albumFile
+                                                                required property var modelData
                                                                 width: parent.width
-                                                                height: 48
-                                                                radius: 6
-                                                                // Album file-row panel — tinted above the (now dark) bubble
-                                                                // so the row reads as a distinct surface.
-                                                                color: Qt.alpha(bubble.foreground, 0.08)
-                                                                Row {
-                                                                    anchors.fill: parent
-                                                                    anchors.margins: 8
-                                                                    spacing: 10
-                                                                    Rectangle {
-                                                                        width: 32
-                                                                        height: 32
-                                                                        radius: 16
-                                                                        anchors.verticalCenter: parent.verticalCenter
-                                                                        color: bubble.foreground
-                                                                        ColorImage {
-                                                                            anchors.centerIn: parent
-                                                                            source: modelData.downloaded
-                                                                                ? mainWindow.fileTypeIcon(modelData.fileName)
-                                                                                : (albumRoot.itemDownloading(modelData.index) ? "resources/loading.svg" : "resources/download.svg")
-                                                                            accentColor: bubble.accented ? theme.accent : theme.background
-                                                                            width: 16
-                                                                            height: 16
-                                                                            RotationAnimation on rotation {
-                                                                                running: albumRoot.itemDownloading(modelData.index)
-                                                                                loops: Animation.Infinite
-                                                                                from: 0
-                                                                                to: 360
-                                                                                duration: 900
-                                                                            }
-                                                                        }
-                                                                    }
-                                                                    Column {
-                                                                        anchors.verticalCenter: parent.verticalCenter
-                                                                        width: parent.width - 42
-                                                                        Text {
-                                                                            text: modelData.fileName
-                                                                            elide: Text.ElideMiddle
-                                                                            width: parent.width
-                                                                            color: bubble.foreground
-                                                                            font.family: geologicaFont.name
-                                                                            font.pixelSize: 13
-                                                                        }
-                                                                        Text {
-                                                                            text: mainWindow.formatFileSize(modelData.fileSize)
-                                                                            color: bubble.accented ? theme.background : theme.lowAccent
-                                                                            opacity: 0.7
-                                                                            font.family: geologicaFont.name
-                                                                            font.pixelSize: 11
-                                                                        }
-                                                                    }
-                                                                }
-                                                                MouseArea {
-                                                                    anchors.fill: parent
-                                                                    hoverEnabled: true
-                                                                    cursorShape: Qt.PointingHandCursor
-                                                                    onClicked: albumRoot.activateItem(modelData)
-                                                                }
+                                                                document: delegateItem.documentFor(modelData)
+                                                                details: mainWindow.documentDetails(document.name, document.size)
+                                                                fileIcon: mainWindow.fileTypeIcon(document.name)
+                                                                foreground: bubble.foreground
+                                                                iconColor: bubble.accented ? theme.accent : theme.background
+                                                                secondary: bubble.secondaryForeground
+                                                                busy: albumRoot.itemDownloading(modelData.index)
+                                                                progress: albumRoot.progressList[modelData.index]?.progress ?? 0
+                                                                onActivated: openDocumentDialog.ask(document)
+                                                                onCancelRequested: fileTransferManager.cancelDownload(
+                                                                    document.server, document.contact, document.mid, document.index)
+                                                                onMenuRequested: (x, y) => delegateItem.openMessageMenu(x, y, document, albumFile)
                                                             }
                                                         }
                                                     }
@@ -7139,7 +7330,7 @@ Window {
                                                     width: contentColumn.width
                                                     spacing: 8
 
-                                                    Rectangle {
+                                                        ChatMediaTile {
                                                         id: mediaPreview
                                                         width: parent.width
                                                         readonly property real previewAspectRatio: {
@@ -7154,10 +7345,7 @@ Window {
                                                             const fittedHeight = width / ratio
                                                             return Math.max(180, Math.min(360, fittedHeight))
                                                         }
-                                                        radius: 0
-                                                        clip: true
-                                                        smooth: true
-                                                        antialiasing: true
+                                                            radius: bubble.previewRadius
                                                         color: Qt.alpha(bubble.foreground, 0.08)
 
                                                         readonly property bool canPreviewImage: isImage && fileDownloaded && fileLocalPath.length > 0
@@ -7229,84 +7417,36 @@ Window {
                                                             anchors.fill: parent
                                                             visible: !mediaPreview.canPreviewImage && !mediaPreview.canPreviewVideo
                                                             color: Qt.rgba(0, 0, 0, 0.14)
-                                                            radius: 0
-
-                                                            ColorImage {
-                                                                anchors.centerIn: parent
-                                                                width: 30
-                                                                height: 30
-                                                                source: "resources/photo.svg"
-                                                                accentColor: bubble.foreground
-                                                            }
                                                         }
 
                                                         Rectangle {
                                                             anchors.left: parent.left
                                                             anchors.right: parent.right
                                                             anchors.bottom: parent.bottom
-                                                            z: 1
+                                                            visible: !fileDownloaded
                                                             height: 52
                                                             color: Qt.rgba(0, 0, 0, 0.40)
-                                                            topLeftRadius: 0
-                                                            topRightRadius: 0
-                                                            bottomRightRadius: 0
-                                                            bottomLeftRadius: 0
-                                                            antialiasing: true
 
                                                             Column {
                                                                 anchors.fill: parent
                                                                 anchors.margins: 10
                                                                 spacing: 2
 
-                                                                Row {
+                                                                Text {
                                                                     width: parent.width
-                                                                    spacing: 6
-
-                                                                    Text {
-                                                                        width: parent.width - (mediaFolderButton.visible ? (mediaFolderButton.width + 6) : 0)
-                                                                        text: fileName.length > 0 ? fileName : model.text
-                                                                        color: "white"
-                                                                        font.pixelSize: 12
-                                                                        font.family: geologicaFont.name
-                                                                        font.weight: Font.DemiBold
-                                                                        elide: Text.ElideMiddle
-                                                                    }
-
-                                                                    Item {
-                                                                        id: mediaFolderButton
-                                                                        width: 16
-                                                                        height: 16
-                                                                        visible: fileDownloaded && fileLocalPath.length > 0 && !isOwn
-
-                                                                        ColorImage {
-                                                                            anchors.centerIn: parent
-                                                                            width: 14
-                                                                            height: 14
-                                                                            source: Platform.isMobile ? "resources/download.svg" : "resources/folder.svg"
-                                                                            accentColor: "white"
-                                                                        }
-
-                                                                        MouseArea {
-                                                                            anchors.fill: parent
-                                                                            cursorShape: Qt.PointingHandCursor
-                                                                            onClicked: {
-                                                                                mouse.accepted = true
-                                                                                if (Platform.isMobile)
-                                                                                    mainWindow.saveFileToMobileDownloads(fileLocalPath, fileName.length > 0 ? fileName : model.text)
-                                                                                else
-                                                                                    fileTransferManager.openContainingFolder(fileLocalPath)
-                                                                            }
-                                                                        }
-                                                                    }
+                                                                    text: fileName.length > 0 ? fileName : model.text
+                                                                    textFormat: Text.PlainText
+                                                                    color: "white"
+                                                                    font.pixelSize: 12
+                                                                    font.family: geologicaFont.name
+                                                                    font.weight: Font.DemiBold
+                                                                    elide: Text.ElideMiddle
                                                                 }
 
                                                                 Text {
                                                                     width: parent.width
-                                                                    text: fileTransferPending
-                                                                        ? fileTransferStatusText
-                                                                        : (fileDownloaded
-                                                                           ? ((isVideo ? qsTr("Video") : qsTr("Photo")) + " • " + mainWindow.formatFileSize(fileSize))
-                                                                           : qsTr("Download media"))
+                                                                    text: (fileTransferPending ? fileTransferStatusText : qsTr("Download media"))
+                                                                          + (fileSize > 0 ? " • " + mainWindow.formatFileSize(fileSize) : "")
                                                                     color: Qt.rgba(1, 1, 1, 0.82)
                                                                     font.pixelSize: 11
                                                                     font.family: geologicaFont.name
@@ -7387,156 +7527,26 @@ Window {
                                             Component {
                                                 id: fileContentComponent
 
-                                                Column {
+                                                ChatFileRow {
+                                                    id: standaloneFile
                                                     width: contentColumn.width
-                                                    spacing: 6
-
-                                                    Row {
-                                                        width: parent.width
-                                                        spacing: 12
-
-                                                        Item {
-                                                            id: fileCircleItem
-                                                            width: 52
-                                                            height: 52
-                                                            readonly property color actionColor: bubble.foreground
-                                                            readonly property color actionFillColor: Qt.alpha(bubble.foreground, 0.12)
-
-                                                            Shape {
-                                                                anchors.fill: parent
-                                                                visible: fileTransferPending
-                                                                layer.enabled: true
-                                                                layer.samples: 4
-                                                                ShapePath {
-                                                                    strokeWidth: 3
-                                                                    strokeColor: Qt.alpha(bubble.foreground, 0.18)
-                                                                    fillColor: "transparent"
-                                                                    capStyle: ShapePath.RoundCap
-                                                                    startX: fileCircleItem.width / 2
-                                                                    startY: 4
-                                                                    PathAngleArc {
-                                                                        centerX: fileCircleItem.width / 2
-                                                                        centerY: fileCircleItem.height / 2
-                                                                        radiusX: fileCircleItem.width / 2 - 4
-                                                                        radiusY: fileCircleItem.height / 2 - 4
-                                                                        startAngle: -90
-                                                                        sweepAngle: 360
-                                                                    }
-                                                                }
-                                                                ShapePath {
-                                                                    strokeWidth: 3
-                                                                    strokeColor: fileCircleItem.actionColor
-                                                                    fillColor: "transparent"
-                                                                    capStyle: ShapePath.RoundCap
-                                                                    startX: fileCircleItem.width / 2
-                                                                    startY: 4
-                                                                    PathAngleArc {
-                                                                        centerX: fileCircleItem.width / 2
-                                                                        centerY: fileCircleItem.height / 2
-                                                                        radiusX: fileCircleItem.width / 2 - 4
-                                                                        radiusY: fileCircleItem.height / 2 - 4
-                                                                        startAngle: -90
-                                                                        sweepAngle: Math.max(6, 360 * Math.max(0.02, fileTransferProgress))
-                                                                    }
-                                                                }
-                                                            }
-
-                                                            Rectangle {
-                                                                anchors.centerIn: parent
-                                                                width: 40
-                                                                height: 40
-                                                                radius: 20
-                                                                readonly property bool staticOwnFileIcon: isOwn && fileDownloaded && !fileTransferPending
-                                                                visible: fileTransferPending || !fileDownloaded || !isOwn || staticOwnFileIcon
-                                                                color: "transparent"
-
-                                                                ColorImage {
-                                                                    anchors.centerIn: parent
-                                                                    width: 25
-                                                                    height: 25
-                                                                    source: fileTransferPending
-                                                                            ? "resources/cancel.svg"
-                                                                                : (parent.staticOwnFileIcon
-                                                                                   ? mainWindow.fileTypeIcon(fileName.length > 0 ? fileName : model.text)
-                                                                                   : (fileDownloaded
-                                                                                   ? (Platform.isMobile ? "resources/download.svg" : "resources/folder.svg")
-                                                                                   : "resources/download.svg"))
-                                                                    accentColor: parent.parent.actionColor
-                                                                }
-
-                                                                MouseArea {
-                                                                    anchors.fill: parent
-                                                                    cursorShape: Qt.PointingHandCursor
-                                                                    enabled: parent.visible && !parent.staticOwnFileIcon
-                                                                    onClicked: {
-                                                                        if (fileTransferPending) {
-                                                                            if (!isOwn) {
-                                                                                fileTransferManager.cancelDownload(
-                                                                                    contactsModel.getServer(chats.currentIndex),
-                                                                                    contactsModel.getPubKeyFingerprint(chats.currentIndex),
-                                                                                    messageId
-                                                                                )
-                                                                            } else {
-                                                                                fileTransferManager.cancelUpload(
-                                                                                    contactsModel.getServer(chats.currentIndex),
-                                                                                    contactsModel.getPubKeyFingerprint(chats.currentIndex),
-                                                                                    messageId
-                                                                                )
-                                                                            }
-                                                                        } else if (fileDownloaded) {
-                                                                            if (Platform.isMobile)
-                                                                                mainWindow.saveFileToMobileDownloads(fileLocalPath, fileName.length > 0 ? fileName : model.text)
-                                                                            else
-                                                                                fileTransferManager.openContainingFolder(fileLocalPath)
-                                                                        } else {
-                                                                            fileTransferManager.downloadFile(
-                                                                                contactsModel.getServer(chats.currentIndex),
-                                                                                contactsModel.getPubKeyFingerprint(chats.currentIndex),
-                                                                                messageId
-                                                                            )
-                                                                        }
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-
-                                                        Column {
-                                                            width: parent.width - 64
-                                                            spacing: 4
-
-                                                            Text {
-                                                                text: fileName.length > 0 ? fileName : model.text
-                                                                color: bubble.foreground
-                                                                font.pixelSize: 12
-                                                                font.family: geologicaFont.name
-                                                                font.weight: Font.DemiBold
-                                                                elide: Text.ElideMiddle
-                                                                width: parent.width
-                                                            }
-                                                            Text {
-                                                                text: mainWindow.formatFileSize(fileSize)
-                                                                color: bubble.secondaryForeground
-                                                                opacity: 0.75
-                                                                font.pixelSize: 11
-                                                                font.family: geologicaFont.name
-                                                            }
-                                                            Text {
-                                                                width: parent.width
-                                                                text: fileTransferPending
-                                                                    ? fileTransferStatusText
-                                                                    : ((isOwn && fileDownloaded)
-                                                                       ? ""
-                                                                       : (fileDownloaded
-                                                                       ? (Platform.isMobile ? qsTr("Save to Downloads") : qsTr("Open folder"))
-                                                                       : qsTr("Download")))
-                                                                color: bubble.secondaryForeground
-                                                                opacity: 0.8
-                                                                font.pixelSize: 11
-                                                                font.family: geologicaFont.name
-                                                                elide: Text.ElideRight
-                                                            }
-                                                        }
+                                                    document: delegateItem.documentFor(null)
+                                                    details: mainWindow.documentDetails(document.name, document.size)
+                                                    fileIcon: mainWindow.fileTypeIcon(document.name)
+                                                    foreground: bubble.foreground
+                                                    iconColor: bubble.accented ? theme.accent : theme.background
+                                                    secondary: bubble.secondaryForeground
+                                                    busy: fileTransferPending
+                                                    progress: fileTransferProgress
+                                                    status: fileTransferStatusText
+                                                    onActivated: openDocumentDialog.ask(document)
+                                                    onCancelRequested: {
+                                                        if (isOwn)
+                                                            fileTransferManager.cancelUpload(document.server, document.contact, document.mid)
+                                                        else
+                                                            fileTransferManager.cancelDownload(document.server, document.contact, document.mid)
                                                     }
+                                                    onMenuRequested: (x, y) => delegateItem.openMessageMenu(x, y, document, standaloneFile)
                                                 }
                                             }
                                             Component {
@@ -7706,29 +7716,47 @@ Window {
                             }
                         }
 
-                        // Files chosen but not yet sent. They preview above the
-                        // input; the caption typed in the input is attached to the
-                        // album on send.
-                        ListModel {
-                            id: attachmentStaging
+                        DesktopAttachments {
+                            id: desktopAttachments
+                            host: mainWindow
+                            glass: glassPreferences
+                            font.family: geologicaFont.name
+                            onAddRequested: chatInputBar.pickAttachments(mediaMode)
+                            onSendRequested: (paths, asFiles, caption) => {
+                                if (chats.currentIndex < 0 || mainChatContainer.currentContactRevoked
+                                        || server !== contactsModel.getServer(chats.currentIndex)
+                                        || contact !== contactsModel.getPubKeyFingerprint(chats.currentIndex)) {
+                                    close()
+                                    return
+                                }
+                                const reply = replyDraft.active
+                                if (!fileTransferManager.sendFilesSeparately(server, contact, paths, asFiles, caption,
+                                        reply ? replyDraft.replyToId : 0, reply ? replyDraft.preview : "",
+                                        reply ? replyDraft.kind : "", reply && replyDraft.isOwn)) {
+                                    showMissingFile()
+                                    return
+                                }
+                                replyDraft.clear()
+                                messageInput.clear()
+                                close()
+                                mainChatContainer.followBottomAfterOpen()
+                            }
+                            onClosed: if (chatInputBar.visible) messageInput.forceActiveFocus()
                         }
                         Connections {
                             target: fileTransferManager
-                            function onFilesPicked(serverId, contactPubKey, items) {
-                                if (serverId !== contactsModel.getServer(chats.currentIndex)
+                            function onFilesPicked(serverId, contactPubKey, items, mediaOnly) {
+                                if (chats.currentIndex < 0 || mainChatContainer.currentContactRevoked
+                                        || serverId !== contactsModel.getServer(chats.currentIndex)
                                         || contactPubKey !== contactsModel.getPubKeyFingerprint(chats.currentIndex))
                                     return
-                                for (var i = 0; i < items.length; i++)
-                                    attachmentStaging.append(items[i])
+                                desktopAttachments.present(serverId, contactPubKey, items, mediaOnly, view.visibleEditorText)
                             }
                             function onSaveToDownloadsRequested(localPath, fileName) {
                                 mainWindow.saveToDownloads(localPath, fileName)
                             }
                         }
 
-                        // Strips shown above the input bar: the reply quote and
-                        // (added later) the attachment staging area. Height is 0
-                        // when nothing is active, so the input sits flush as before.
                         Column {
                             id: composeExtras
                             readonly property bool floating: mainChatContainer.floatingPanels
@@ -7741,122 +7769,6 @@ Window {
                             // floating cards instead of fusing with the composer.
                             anchors.bottomMargin: floating ? 8 : 0
                             spacing: floating ? 6 : 0
-
-                            Rectangle {
-                                id: stagingStrip
-                                width: parent.width
-                                visible: attachmentStaging.count > 0
-                                height: visible ? 88 : 0
-                                radius: composeExtras.floating ? 18 : 0
-                                color: composeExtras.floating ? mainWindow.chatPanelSurface : theme.background
-
-                                PanelBorder {
-                                    visible: composeExtras.floating
-                                    edgeColor: mainWindow.chatPanelBorderColor
-                                }
-
-                                ToolButton {
-                                    id: sendAttachmentsButton
-                                    visible: stagingStrip.visible && !chatInputBar.hasText && !voiceMessageManager.recording
-                                    anchors.right: parent.right
-                                    anchors.rightMargin: 6
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    icon.source: "resources/send.svg"
-                                    icon.color: theme.accent
-                                    Accessible.name: qsTr("Send")
-                                    onClicked: chatInputBar.sendCurrentMessage()
-                                }
-
-                                ListView {
-                                    id: stagingList
-                                    anchors.fill: parent
-                                    anchors.margins: 6
-                                    anchors.rightMargin: sendAttachmentsButton.visible ? sendAttachmentsButton.width + 12 : 6
-                                    orientation: ListView.Horizontal
-                                    spacing: 8
-                                    clip: true
-                                    model: attachmentStaging
-                                    delegate: Item {
-                                        width: (model.isImage || model.isVideo) ? 72 : 184
-                                        height: 72
-
-                                        Rectangle {
-                                            anchors.fill: parent
-                                            radius: 8
-                                            color: theme.minimumAccent
-                                            clip: true
-
-                                            Image {
-                                                anchors.fill: parent
-                                                visible: model.isImage
-                                                source: model.isImage ? mainWindow.toLocalFileUrl(model.path) : ""
-                                                fillMode: Image.PreserveAspectCrop
-                                                asynchronous: true
-                                                cache: false
-                                            }
-                                            ColorImage {
-                                                anchors.centerIn: parent
-                                                visible: model.isVideo
-                                                source: "resources/video.svg"
-                                                accentColor: theme.accent
-                                                width: 26
-                                                height: 26
-                                            }
-                                            Row {
-                                                visible: !model.isImage && !model.isVideo
-                                                anchors.fill: parent
-                                                anchors.margins: 8
-                                                spacing: 8
-                                                ColorImage {
-                                                    source: "resources/file.svg"
-                                                    accentColor: theme.accent
-                                                    width: 24
-                                                    height: 24
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                }
-                                                Column {
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                    width: parent.width - 32
-                                                    Text {
-                                                        text: model.name
-                                                        elide: Text.ElideRight
-                                                        width: parent.width
-                                                        color: theme.accent
-                                                        font.family: geologicaFont.name
-                                                        font.pixelSize: 12
-                                                    }
-                                                    Text {
-                                                        text: mainWindow.formatFileSize(model.size)
-                                                        color: theme.halfAccent
-                                                        font.family: geologicaFont.name
-                                                        font.pixelSize: 10
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        Rectangle {
-                                            width: 20
-                                            height: 20
-                                            radius: 10
-                                            color: theme.background
-                                            border.color: theme.aroundZeroAccent
-                                            anchors.top: parent.top
-                                            anchors.right: parent.right
-                                            MouseArea {
-                                                anchors.fill: parent
-                                                onClicked: attachmentStaging.remove(index)
-                                            }
-                                            ColorImage {
-                                                source: "resources/close.svg"
-                                                accentColor: theme.accent
-                                                width: 10
-                                                height: 10
-                                                anchors.centerIn: parent
-                                            }
-                                        }
-                                    }
-                                }
-                            }
 
                             Rectangle {
                                 id: replyStrip
@@ -7995,20 +7907,11 @@ Window {
                                 mainChatContainer.followBottomAfterOpen()
                             }
 
-                            background: Rectangle {
-                                radius: width / 2
-                                color: glassPreferences.active ? "transparent" : theme.background
-                                WallpaperGlass {
-                                    anchors.fill: parent
-                                    visible: glassPreferences.active && jumpToLatest.visible
-                                    preferences: glassPreferences
-                                    backdropItem: messagesContainer
-                                    sampleOrigin: Qt.point(jumpToLatest.x - messagesContainer.x,
-                                                           jumpToLatest.y - messagesContainer.y)
-                                    cornerRadius: parent.radius
-                                    backdrop: theme.background
-                                }
-                                PanelBorder { edgeColor: mainWindow.messageBubbleRim }
+                            background: MediaBubble {
+                                host: mainWindow
+                                glass: glassPreferences
+                                backdrop: messagesContainer
+                                roundButton: true
                             }
                             contentItem: Item {
                                 Shape {
@@ -8090,10 +7993,9 @@ Window {
                                 // committing can transiently empty visibleEditorText (pre-edit
                                 // cleared before `text` catches up), which on mobile made a
                                 // send tap dismiss the keyboard yet drop the message.
-                                const hasAttachments = attachmentStaging.count > 0
                                 const oldText = messageInput.finishEmoticon(view.visibleEditorText.trim())
                                 Qt.inputMethod.commit()
-                                if (!hasAttachments && oldText.length === 0)
+                                if (oldText.length === 0)
                                     return
 
                                 const contactPubKey = contactsModel.getPubKeyFingerprint(chats.currentIndex)
@@ -8105,25 +8007,6 @@ Window {
                                 const rPreview = rActive ? replyDraft.preview : ""
                                 const rKind = rActive ? replyDraft.kind : ""
                                 const rIsOwn = rActive ? replyDraft.isOwn : false
-
-                                // Staged files go as one album; the input text (if
-                                // any) becomes the album's caption.
-                                if (hasAttachments) {
-                                    var paths = []
-                                    var documents = []
-                                    for (var i = 0; i < attachmentStaging.count; i++) {
-                                        const staged = attachmentStaging.get(i)
-                                        paths.push(staged.path)
-                                        if (staged.mediaType === "file")
-                                            documents.push(staged.path)
-                                    }
-                                    messageInput.clear()
-                                    attachmentStaging.clear()
-                                    replyDraft.clear()
-                                    fileTransferManager.sendAlbum(contactServer, contactPubKey, paths, oldText, rTo, rPreview, rKind, rIsOwn, documents)
-                                    messagesList.positionViewAtEnd()
-                                    return
-                                }
 
                                 messageInput.clear()
                                 const mid = messageModel.uniqId()
@@ -8193,36 +8076,34 @@ Window {
                             anchors.leftMargin: mainChatContainer.floatingPanels ? 14 : mainChatContainer.desktopContentInset
                             anchors.rightMargin: mainChatContainer.floatingPanels ? 8 : mainChatContainer.desktopContentInset
 
-                            // Rectangle {
-                            //     id: bottomBorder
-                            //     anchors {
-                            //         bottom: parent.bottom
-                            //         left: parent.left
-                            //         right: parent.right
-                            //     }
-                            //     height: 1
-                            //     radius: 10
-                            //     color: theme.lowestAccent
-                            // }
+                            function pickAttachments(mediaOnly) {
+                                attachOptionsPopup.close()
+                                if (chats.currentIndex < 0 || voiceMessageManager.recording || mainChatContainer.currentContactRevoked)
+                                    return
+                                emojiPicker.close()
+                                Qt.inputMethod.commit()
+                                fileTransferManager.pickFilesForStaging(contactsModel.getServer(chats.currentIndex),
+                                    contactsModel.getPubKeyFingerprint(chats.currentIndex), mediaOnly)
+                            }
 
-                            BottomButton { // emoji picker toggle
-                                id: emojiButton
-                                Layout.leftMargin: Platform.isMobile ? 2 : 0
+                            // The two platforms put the same controls on opposite sides of the editor.
+                            component ComposerSlot: Item {
                                 visible: !voiceMessageManager.recording
                                 Layout.preferredWidth: Platform.isMobile ? 34 : 38
-                                Layout.minimumWidth: Platform.isMobile ? 34 : 38
-                                Layout.maximumWidth: Platform.isMobile ? 34 : 38
                                 Layout.preferredHeight: chatInputBar.singleLineHeight
-                                Layout.minimumHeight: chatInputBar.singleLineHeight
-                                Layout.maximumHeight: chatInputBar.singleLineHeight
                                 Layout.alignment: Qt.AlignBottom
-                                // Mobile: the panel replaces the keyboard, so while it's open
-                                // the button swaps to a keyboard glyph — a tap on it closes the
-                                // panel and brings the real keyboard back. Desktop keeps the smile
-                                // (the picker floats above, there's no keyboard to return to).
+                            }
+                            ComposerSlot {
+                                id: leadingSlot
+                                Layout.leftMargin: Platform.isMobile ? 2 : 0
+                            }
+
+                            BottomButton {
+                                id: emojiButton
+                                parent: Platform.isMobile ? leadingSlot : trailingSlot
+                                anchors.fill: parent
+                                focusPolicy: Qt.NoFocus
                                 icon.source: (Platform.isMobile && emojiPicker.visible) ? "resources/keyboard.svg" : "resources/smile.svg"
-                                // Always available (unlike attach, which disables while typing),
-                                // so it always reads as active/accent-colored.
                                 icon.color: theme.accent
                                 icon.width: Platform.isMobile ? 26 : 24
                                 icon.height: Platform.isMobile ? 26 : 24
@@ -8277,7 +8158,7 @@ Window {
                                     // Mobile: inset 8px from the left edge (paired with the
                                     // width below) so the docked panel doesn't sit flush to
                                     // the screen and matches the right-side gutter.
-                                    x: Platform.isMobile ? 8 : 0
+                                    x: Platform.isMobile ? 8 : parent.width - width
                                     // Mobile: shift up by safeBottomInset so the panel's bottom
                                     // edge lands where the nav bar starts, mirroring the real
                                     // keyboard (a system surface that always sits above the nav
@@ -8305,6 +8186,7 @@ Window {
                                                 messageInput.requestAndroidKeyboardAfterTap()
                                         }
                                     }
+                                    onBackspace: emoteEditor.pickerBackspace()
                                 }
                             }
 
@@ -8946,53 +8828,45 @@ Window {
                                     fileTransferManager.sendAlbum(server, contact, paths, caption,
                                         reply ? replyDraft.replyToId : 0, reply ? replyDraft.preview : "",
                                         reply ? replyDraft.kind : "", reply && replyDraft.isOwn,
-                                        asFiles ? paths : [])
+                                        paths.map(() => asFiles))
+                                    messageInput.clear()
                                     replyDraft.clear()
                                     mainChatContainer.followBottomAfterOpen()
                                     target.close()
                                 }
                             }
+                            ComposerSlot { id: trailingSlot }
                             BottomButton {
                                 id: attachButton
-                                Layout.preferredWidth: Platform.isMobile ? 34 : 38
-                                Layout.minimumWidth: Platform.isMobile ? 34 : 38
-                                Layout.maximumWidth: Platform.isMobile ? 34 : 38
-                                Layout.preferredHeight: chatInputBar.singleLineHeight
-                                Layout.minimumHeight: chatInputBar.singleLineHeight
-                                Layout.maximumHeight: chatInputBar.singleLineHeight
-                                Layout.alignment: Qt.AlignBottom // bottom button
-                                visible: !voiceMessageManager.recording
+                                parent: Platform.isMobile ? trailingSlot : leadingSlot
+                                anchors.fill: parent
+                                focusPolicy: Qt.NoFocus
                                 icon.source: "resources/attach.svg"
-                                icon.color: (view.visibleEditorText.trim().length === 0 || attachmentStaging.count > 0) ? theme.accent : theme.lowAccent
+                                icon.color: theme.accent
                                 icon.width: Platform.isMobile ? 32 : 30
                                 icon.height: Platform.isMobile ? 32 : 30
-                                enabled: attachmentStaging.count > 0 || view.visibleEditorText.trim().length === 0
-
                                 onClicked: {
-                                    if (chats.currentIndex === -1)
-                                        return
-
+                                    if (chats.currentIndex < 0) return
                                     if (Platform.isAndroid) {
+                                        // Snapshot pre-edit and expanded emotes before dismissing the IME.
+                                        const draft = view.visibleEditorText
+                                        Qt.inputMethod.commit()
                                         emojiPicker.close()
                                         messageInput.focus = false
                                         Qt.inputMethod.hide()
-                                        attachmentSheet.item.openGallery(false)
-                                        return
+                                        attachmentSheet.item.openGallery(false, draft)
+                                    } else {
+                                        chatInputBar.pickAttachments(false)
                                     }
-                                    if (attachOptionsPopup.visible)
-                                        attachOptionsPopup.close()
-                                    else
-                                        attachOptionsPopup.open()
                                 }
 
-                                // Desktop: open the attach menu on hover. Mobile has no hover
-                                // events, so it only opens via onClicked above.
+                                // Hover exposes both send modes. A direct click picks documents.
                                 HoverHandler {
                                     id: attachButtonHover
                                     enabled: !Platform.isMobile
                                     onHoveredChanged: {
                                         if (hovered) {
-                                            if (chats.currentIndex !== -1 && !voiceMessageManager.recording)
+                                            if (chats.currentIndex !== -1 && !voiceMessageManager.recording && !desktopAttachments.visible)
                                                 attachOptionsPopup.open()
                                         } else {
                                             attachHoverCloseTimer.restart()
@@ -9014,9 +8888,9 @@ Window {
                                 Popup {
                                     id: attachOptionsPopup
                                     parent: attachButton
-                                    x: parent.width - width
+                                    x: 0
                                     y: -height - 6
-                                    width: 180
+                                    width: Math.max(180, attachOptionsColumn.implicitWidth)
                                     height: attachOptionsColumn.implicitHeight
                                     padding: 0
                                     modal: false
@@ -9056,89 +8930,25 @@ Window {
                                         id: attachOptionsColumn
                                         spacing: 0
 
-                                        ItemDelegate {
-                                            id: attachFileItem
+                                        MyMenuItem {
                                             Layout.fillWidth: true
-                                            Layout.preferredHeight: 42
-                                            padding: 0
-                                            HoverHandler { cursorShape: Qt.PointingHandCursor }
-                                            background: Rectangle {
-                                                radius: 8
-                                                color: attachFileItem.hovered ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
-                                            }
-                                            contentItem: RowLayout {
-                                                spacing: 10
-                                                anchors.fill: parent
-                                                anchors.leftMargin: 14
-                                                anchors.rightMargin: 14
-                                                ColorImage {
-                                                    source: "resources/attach.svg"
-                                                    accentColor: theme.accent
-                                                    Layout.preferredWidth: 18
-                                                    Layout.preferredHeight: 18
-                                                    Layout.alignment: Qt.AlignVCenter
-                                                }
-                                                Text {
-                                                    text: qsTr("Attach file")
-                                                    font.family: geologicaFont.name
-                                                    font.pixelSize: 12
-                                                    color: theme.accent
-                                                    Layout.fillWidth: true
-                                                    Layout.alignment: Qt.AlignVCenter
-                                                    horizontalAlignment: Text.AlignLeft
-                                                    elide: Text.ElideRight
-                                                }
-                                            }
-                                            onClicked: {
-                                                attachOptionsPopup.close()
-                                                fileTransferManager.pickFilesForStaging(
-                                                    contactsModel.getServer(chats.currentIndex),
-                                                    contactsModel.getPubKeyFingerprint(chats.currentIndex),
-                                                    false
-                                                )
-                                            }
+                                            leftAlign: true
+                                            text: qsTr("Photos and videos")
+                                            iconSource: "resources/photo.svg"
+                                            colorAccent: theme.accent
+                                            colorBackground: theme.background
+                                            colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
+                                            onTriggered: chatInputBar.pickAttachments(true)
                                         }
-                                        ItemDelegate {
-                                            id: attachMediaItem
+                                        MyMenuItem {
                                             Layout.fillWidth: true
-                                            Layout.preferredHeight: 42
-                                            padding: 0
-                                            HoverHandler { cursorShape: Qt.PointingHandCursor }
-                                            background: Rectangle {
-                                                radius: 8
-                                                color: attachMediaItem.hovered ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
-                                            }
-                                            contentItem: RowLayout {
-                                                spacing: 10
-                                                anchors.fill: parent
-                                                anchors.leftMargin: 14
-                                                anchors.rightMargin: 14
-                                                ColorImage {
-                                                    source: "resources/photo.svg"
-                                                    accentColor: theme.accent
-                                                    Layout.preferredWidth: 18
-                                                    Layout.preferredHeight: 18
-                                                    Layout.alignment: Qt.AlignVCenter
-                                                }
-                                                Text {
-                                                    text: qsTr("Attach media")
-                                                    font.family: geologicaFont.name
-                                                    font.pixelSize: 12
-                                                    color: theme.accent
-                                                    Layout.fillWidth: true
-                                                    Layout.alignment: Qt.AlignVCenter
-                                                    horizontalAlignment: Text.AlignLeft
-                                                    elide: Text.ElideRight
-                                                }
-                                            }
-                                            onClicked: {
-                                                attachOptionsPopup.close()
-                                                fileTransferManager.pickFilesForStaging(
-                                                    contactsModel.getServer(chats.currentIndex),
-                                                    contactsModel.getPubKeyFingerprint(chats.currentIndex),
-                                                    true
-                                                )
-                                            }
+                                            leftAlign: true
+                                            text: qsTr("File")
+                                            iconSource: "resources/file.svg"
+                                            colorAccent: theme.accent
+                                            colorBackground: theme.background
+                                            colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
+                                            onTriggered: chatInputBar.pickAttachments(false)
                                         }
                                     }
                                 }
@@ -10059,13 +9869,8 @@ Window {
             // persisted. Bool toggles, theme and language save themselves the
             // instant they change, so they are deliberately not tracked here —
             // only the fields that wait for the Save button can be "unsaved".
-            readonly property bool hasUnsavedChanges:
-                   firstNameInput.inputText !== Settings.getTextSetting("firstName")
-                || lastNameInput.inputText !== Settings.getTextSetting("lastName")
-                || aboutMeInput.inputText !== Settings.getTextSetting("aboutMe")
-                || nameStyleField.styleCss !== Settings.getTextSetting("nameStyle")
-                || serverAddressInput.inputText !== Settings.getTextSetting("serverAddress")
-                || updatesRepositoryInput.inputText !== Settings.getTextSetting("updatesRepository", updatesRepositoryInput.defaultValue)
+            readonly property bool hasUnsavedChanges: !!profileSection.item?.dirty || !!generalSection.item?.dirty
+            property bool showServerValidation: false
 
             // Navigation deferred until the user answers the unsaved-changes
             // dialog (set by requestLeaveConfirmation, run on Save / Don't save).
@@ -10079,15 +9884,12 @@ Window {
                 // (Android keyboards don't commit the last chars until a word
                 // boundary, so "443" would be missing without this).
                 Qt.inputMethod.commit()
-                const cleanServer = mainWindow.sanitizeServerAddress(serverAddressInput.inputText)
+                const address = generalSection.item?.address ?? Settings.getTextSetting("serverAddress")
+                const cleanServer = mainWindow.sanitizeServerAddress(address)
                 if (!mainWindow.isValidServerAddress(cleanServer))
                     return false
-                Settings.setTextSetting("firstName", firstNameInput.inputText)
-                Settings.setTextSetting("lastName", lastNameInput.inputText)
-                Settings.setTextSetting("aboutMe", aboutMeInput.inputText)
-                Settings.setTextSetting("nameStyle", nameStyleField.styleCss)
-                Settings.setTextSetting("serverAddress", cleanServer)
-                Settings.setTextSetting("updatesRepository", updatesRepositoryInput.inputText.trim() || updatesRepositoryInput.defaultValue)
+                profileSection.item?.save()
+                generalSection.item?.save(cleanServer)
                 connections.addServer(cleanServer)
                 connections.translateAccountInfo()
                 return true
@@ -10272,7 +10074,7 @@ Window {
                                     stack.pop()
                                 } else {
                                     settingsPageRoot.selectSection("general")
-                                    serverError.showValidation = true
+                                    settingsPageRoot.showServerValidation = true
                                 }
                             }
                         }
@@ -10304,8 +10106,64 @@ Window {
                         id: columnLayout
                         width: scrollArea1.width
                         spacing: 14
+                        SettingsSection {
+                            id: profileSection
+                            selected: settingsPageRoot.section === "profile"
+                            sourceComponent: profileContent
+                        }
+                        SettingsSection {
+                            id: generalSection
+                            selected: settingsPageRoot.section === "general"
+                            sourceComponent: generalContent
+                        }
+                        SettingsSection {
+                            id: appearanceSection
+                            selected: settingsPageRoot.section === "appearance"
+                            asynchronous: true
+                            sourceComponent: appearanceContent
+                        }
+                        SettingsSection {
+                            selected: settingsPageRoot.section === "notifications"
+                            sourceComponent: notificationsContent
+                        }
+                        SettingsSection {
+                            selected: settingsPageRoot.section === "behavior"
+                            sourceComponent: behaviorContent
+                        }
+                        SettingsSection {
+                            selected: settingsPageRoot.section === "io"
+                            sourceComponent: ioContent
+                        }
+                        BusyIndicator {
+                            Layout.alignment: Qt.AlignHCenter
+                            running: appearanceSection.selected && appearanceSection.status === Loader.Loading
+                            visible: running
+                        }
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 30
+                            color: "transparent"
+                        }
+                    }
+                }
+
+                Component {
+                    id: profileContent
+                    ColumnLayout {
+                        spacing: 14
+                        readonly property bool dirty: firstNameInput.inputText !== Settings.getTextSetting("firstName")
+                            || lastNameInput.inputText !== Settings.getTextSetting("lastName")
+                            || aboutMeInput.inputText !== Settings.getTextSetting("aboutMe")
+                            || nameStyleField.styleCss !== Settings.getTextSetting("nameStyle")
+
+                        function save() {
+                            Settings.setTextSetting("firstName", firstNameInput.inputText)
+                            Settings.setTextSetting("lastName", lastNameInput.inputText)
+                            Settings.setTextSetting("aboutMe", aboutMeInput.inputText)
+                            Settings.setTextSetting("nameStyle", nameStyleField.styleCss)
+                        }
+
                         SettingsPanel {
-                            visible: settingsPageRoot.section === "profile"
                             heading: qsTr("Account")
                             GridLayout {
                                 id: accountLayout
@@ -10514,7 +10372,6 @@ Window {
                             }
                         }
                         SettingsPanel {
-                            visible: settingsPageRoot.section === "profile"
                             heading: qsTr("Unique name style")
                             NameStyleField {
                                 id: nameStyleField
@@ -10529,13 +10386,100 @@ Window {
                                 previewLastName: lastNameInput.inputText
                             }
                         }
+                    }
+                }
+
+                Component {
+                    id: generalContent
+                    ColumnLayout {
+                        spacing: 14
+                        readonly property string address: serverAddressInput.inputText
+                        readonly property bool dirty: address !== Settings.getTextSetting("serverAddress")
+                            || updatesRepositoryInput.inputText !== Settings.getTextSetting("updatesRepository", updatesRepositoryInput.defaultValue)
+
+                        function save(cleanServer) {
+                            Settings.setTextSetting("serverAddress", cleanServer)
+                            Settings.setTextSetting("updatesRepository", updatesRepositoryInput.inputText.trim() || updatesRepositoryInput.defaultValue)
+                        }
+
                         SettingsPanel {
-                            visible: settingsPageRoot.section === "general"
                             heading: qsTr("Language")
                             LanguagePicker {}
                         }
                         SettingsPanel {
-                            visible: settingsPageRoot.section === "appearance"
+                            heading: qsTr("For advanced users")
+                            TextSetting {
+                                id: serverAddressInput
+                                textWeight: Font.Normal
+                                Layout.topMargin: 0
+                                accentColor: theme.accent
+                                lowAccentColor: theme.lowAccent
+                                lowestAccentColor: theme.lowestAccent
+                                backgroundColor: theme.background
+                                settingText: qsTr("Server Address")
+                                settingName: "serverAddress"
+                                placeholderText: "example.org:443"
+                            }
+                            Text {
+                                visible: settingsPageRoot.showServerValidation && !mainWindow.isValidServerAddress(
+                                    mainWindow.sanitizeServerAddress(serverAddressInput.inputText))
+                                Layout.fillWidth: true
+                                text: qsTr("Invalid server address")
+                                color: theme.redAccent
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                        SettingsPanel {
+                            heading: qsTr("Updates")
+                            TextSetting {
+                                id: updatesRepositoryInput
+                                textWeight: Font.Normal
+                                Layout.topMargin: 0
+                                accentColor: theme.accent
+                                lowAccentColor: theme.lowAccent
+                                lowestAccentColor: theme.lowestAccent
+                                backgroundColor: theme.background
+                                settingText: qsTr("Repository")
+                                settingName: "updatesRepository"
+                                defaultValue: "cathxrsys/patronus"
+                                placeholderText: defaultValue
+                            }
+                            BoolSetting {
+                                settingName: "autoCheckUpdates"
+                                settingText: qsTr("Automatically check for updates")
+                                accentColor: theme.accent
+                                defaultValue: true
+                                onToggled: checked => {
+                                    if (checked) Qt.callLater(UpdateManager.checkAutomatically)
+                                }
+                            }
+                        }
+                        SettingsPanel {
+                            heading: qsTr("Danger Zone")
+                            headingColor: theme.redAccent
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+                                DangerAction {
+                                    icon.source: "resources/hacker.svg"
+                                    text: qsTr("I've been hacked")
+                                    onClicked: stack.push(hackedPage)
+                                }
+                                DangerAction {
+                                    icon.source: "resources/remove.svg"
+                                    text: qsTr("Reset app & delete account")
+                                    onClicked: stack.push(resetPage)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Component {
+                    id: appearanceContent
+                    ColumnLayout {
+                        spacing: 14
+                        SettingsPanel {
                             heading: qsTr("Theme")
                             PreviewGrid {
                                 minimumCardWidth: 78
@@ -10568,7 +10512,7 @@ Window {
                             }
                         }
                         SettingsPanel {
-                            visible: settingsPageRoot.section === "appearance" && Platform.isDesktop
+                            visible: Platform.isDesktop
                             heading: qsTr("Chats")
                             BoolSetting {
                                 accentColor: theme.accent
@@ -10588,7 +10532,6 @@ Window {
                             }
                         }
                         SettingsPanel {
-                            visible: settingsPageRoot.section === "appearance"
                             heading: qsTr("Chat wallpaper")
                             WallpaperControls {
                                 id: wallpaperControls
@@ -10614,7 +10557,6 @@ Window {
 
                         }
                         SettingsPanel {
-                            visible: settingsPageRoot.section === "appearance"
                             heading: qsTr("Liquid glass")
                             GridLayout {
                                 Layout.fillWidth: true
@@ -10704,8 +10646,14 @@ Window {
                                 sourceComponent: GlassPreview {}
                             }
                         }
+                    }
+                }
+
+                Component {
+                    id: notificationsContent
+                    ColumnLayout {
+                        spacing: 14
                         SettingsPanel {
-                            visible: settingsPageRoot.section === "notifications"
                             BoolSetting {
                                 accentColor: theme.accent
                                 settingText: qsTr("Enable Notifications")
@@ -10722,9 +10670,15 @@ Window {
                                 settingName: "soundFromActiveChatEnabled"
                             }
                         }
+                    }
+                }
+
+                Component {
+                    id: behaviorContent
+                    ColumnLayout {
+                        spacing: 14
                         GridLayout {
                             Layout.fillWidth: true
-                            visible: settingsPageRoot.section === "behavior"
                             columns: width >= 600 ? 2 : 1
                             uniformCellWidths: true
                             columnSpacing: 14
@@ -10779,8 +10733,14 @@ Window {
                                 }
                             }
                         }
+                    }
+                }
+
+                Component {
+                    id: ioContent
+                    ColumnLayout {
+                        spacing: 14
                         SettingsPanel {
-                            visible: settingsPageRoot.section === "io"
                             heading: qsTr("Audio")
                             RowLayout {
                                 Layout.fillWidth: true
@@ -10821,82 +10781,6 @@ Window {
                                 }
 
                             }
-                        }
-                        SettingsPanel {
-                            visible: settingsPageRoot.section === "general"
-                            heading: qsTr("For advanced users")
-                            TextSetting {
-                                id: serverAddressInput
-                                textWeight: Font.Normal
-                                Layout.topMargin: 0
-                                accentColor: theme.accent
-                                lowAccentColor: theme.lowAccent
-                                lowestAccentColor: theme.lowestAccent
-                                backgroundColor: theme.background
-                                settingText: qsTr("Server Address")
-                                settingName: "serverAddress"
-                                placeholderText: "example.org:443"
-                            }
-                            Text {
-                                id: serverError
-                                property bool showValidation: false
-                                visible: showValidation && !mainWindow.isValidServerAddress(
-                                    mainWindow.sanitizeServerAddress(serverAddressInput.inputText))
-                                Layout.fillWidth: true
-                                text: qsTr("Invalid server address")
-                                color: theme.redAccent
-                                wrapMode: Text.Wrap
-                            }
-                        }
-                        SettingsPanel {
-                            visible: settingsPageRoot.section === "general"
-                            heading: qsTr("Updates")
-                            TextSetting {
-                                id: updatesRepositoryInput
-                                textWeight: Font.Normal
-                                Layout.topMargin: 0
-                                accentColor: theme.accent
-                                lowAccentColor: theme.lowAccent
-                                lowestAccentColor: theme.lowestAccent
-                                backgroundColor: theme.background
-                                settingText: qsTr("Repository")
-                                settingName: "updatesRepository"
-                                defaultValue: "cathxrsys/patronus"
-                                placeholderText: defaultValue
-                            }
-                            BoolSetting {
-                                settingName: "autoCheckUpdates"
-                                settingText: qsTr("Automatically check for updates")
-                                accentColor: theme.accent
-                                defaultValue: true
-                                onToggled: checked => {
-                                    if (checked) Qt.callLater(UpdateManager.checkAutomatically)
-                                }
-                            }
-                        }
-                        SettingsPanel {
-                            visible: settingsPageRoot.section === "general"
-                            heading: qsTr("Danger Zone")
-                            headingColor: theme.redAccent
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 10
-                                DangerAction {
-                                    icon.source: "resources/hacker.svg"
-                                    text: qsTr("I've been hacked")
-                                    onClicked: stack.push(hackedPage)
-                                }
-                                DangerAction {
-                                    icon.source: "resources/remove.svg"
-                                    text: qsTr("Reset app & delete account")
-                                    onClicked: stack.push(resetPage)
-                                }
-                            }
-                        }
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 30
-                            color: "transparent"
                         }
                     }
                 }

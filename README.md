@@ -14,7 +14,7 @@ English: [Overview](#overview) | [Quick Start](#quick-start) | [Screenshots](#sc
 
 Русский: [Обзор](#обзор) | [Быстрый старт](#быстрый-старт) | [Скриншоты](#screenshots) | [Сравнение](#сравнение) | [Структура репозитория](#структура-репозитория) | [Сборка из исходников](#сборка-из-исходников) | [Собственный сервер](#собственный-сервер) | [Модель безопасности](#модель-безопасности) | [Обновления](UPDATES.md) | [Бета-статус](#бета-статус) | [Дисклеймер](#дисклеймер) | [Дорожная карта](#дорожная-карта) | [Донаты](DONATE.md)
 
-<a href="screenshots/desktop-chat.png"><img src="screenshots/desktop-chat.png" width="640" alt="Desktop chat with pinned conversations, a photo and a voice message"></a>
+<a href="screenshots/desktop-chat.png"><img src="screenshots/desktop-chat.png" width="640" alt="Desktop chat with pinned conversations, a photo, a ZIP archive and a voice message"></a>
 
 ## Overview
 
@@ -58,15 +58,18 @@ If you already know why this project exists and just want the right entry point:
 
 <a href="screenshots/desktop-chat-media.png"><img src="screenshots/desktop-chat-media.png" width="640" alt="Video and photo album in a desktop conversation"></a>
 
+<a href="screenshots/desktop-chat-files.png"><img src="screenshots/desktop-chat-files.png" width="640" alt="A talk schedule and photo credits shared as TXT and CSV files on desktop"></a>
+
 <a href="screenshots/desktop-call.png"><img src="screenshots/desktop-call.png" width="240" alt="Incoming call on desktop"></a>
 
 ### Mobile · Мобильная версия
 
 <p>
-<a href="screenshots/mobile-chats.png"><img src="screenshots/mobile-chats.png" width="162" title="Chats · Чаты" alt="Chat list with two pinned conversations"></a>
-<a href="screenshots/mobile-chat.png"><img src="screenshots/mobile-chat.png" width="162" title="Conversation · Переписка" alt="Open chat with a photo and a voice message"></a>
-<a href="screenshots/mobile-chat-media.png"><img src="screenshots/mobile-chat-media.png" width="162" title="Media · Медиа" alt="Video preview and a two-photo album"></a>
-<a href="screenshots/mobile-call.png"><img src="screenshots/mobile-call.png" width="162" title="Call · Звонок" alt="Incoming call on mobile"></a>
+<a href="screenshots/mobile-chats.png"><img src="screenshots/mobile-chats.png" width="150" title="Chats · Чаты" alt="Chat list with two pinned conversations"></a>
+<a href="screenshots/mobile-chat.png"><img src="screenshots/mobile-chat.png" width="150" title="Conversation · Переписка" alt="Open chat with a photo, a ZIP archive and a voice message"></a>
+<a href="screenshots/mobile-chat-media.png"><img src="screenshots/mobile-chat-media.png" width="150" title="Media · Медиа" alt="Video preview and a two-photo album"></a>
+<a href="screenshots/mobile-chat-files.png"><img src="screenshots/mobile-chat-files.png" width="150" title="Files · Файлы" alt="TXT and CSV attachments in a mobile conversation"></a>
+<a href="screenshots/mobile-call.png"><img src="screenshots/mobile-call.png" width="150" title="Call · Звонок" alt="Incoming call on mobile"></a>
 </p>
 
 ## Comparison

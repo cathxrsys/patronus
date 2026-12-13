@@ -320,6 +320,10 @@
 <context>
     <name>EmojiPicker</name>
     <message>
+        <source>Backspace</source>
+        <translation>Өшіру</translation>
+    </message>
+    <message>
         <location filename="../EmojiPicker.qml" line="+131"/>
         <source>No recent emoji yet</source>
         <translation>Соңғы эмодзи әлі жоқ</translation>
@@ -1929,6 +1933,26 @@ We cannot guarantee the confidentiality of correspondence if the device on which
         <source>Enter your recovery words in their original order.</source>
         <translation>Сөздерді бастапқы ретімен енгізіңіз.</translation>
     </message>
+    <message>
+        <source>Open</source>
+        <translation>Ашу</translation>
+    </message>
+    <message>
+        <source>Do you want to open this file?</source>
+        <translation>Бұл файлды ашқыңыз келе ме?</translation>
+    </message>
+    <message>
+        <source>Could not open file</source>
+        <translation>Файлды ашу мүмкін болмады</translation>
+    </message>
+    <message>
+        <source>Could not download file</source>
+        <translation>Файлды жүктеп алу мүмкін болмады</translation>
+    </message>
+    <message>
+        <source>Save as…</source>
+        <translation>Басқаша сақтау…</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>
@@ -2341,6 +2365,96 @@ We cannot guarantee the confidentiality of correspondence if the device on which
         <location line="+25"/>
         <source>Voice message file is unavailable</source>
         <translation>Дыбыс хабарламасы файлы қолжетімді емес</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentSheet</name>
+    <message>
+        <source>Recent files</source>
+        <translation>Соңғы файлдар</translation>
+    </message>
+    <message>
+        <source>Selected files</source>
+        <translation>Таңдалған файлдар</translation>
+    </message>
+    <message>
+        <source>Add more</source>
+        <translation>Тағы қосу</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentCaption</name>
+    <message>
+        <source>Add a caption…</source>
+        <translation>Сипаттама қосу…</translation>
+    </message>
+</context>
+<context>
+    <name>DesktopAttachments</name>
+    <message>
+        <source>1 image selected</source>
+        <translation>1 сурет таңдалды</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n images selected</source>
+        <translation>
+            <numerusform>%n сурет таңдалды</numerusform>
+            <numerusform>%n сурет таңдалды</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 video selected</source>
+        <translation>1 бейне таңдалды</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n videos selected</source>
+        <translation>
+            <numerusform>%n бейне таңдалды</numerusform>
+            <numerusform>%n бейне таңдалды</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 file selected</source>
+        <translation>1 файл таңдалды</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n files selected</source>
+        <translation>
+            <numerusform>%n файл таңдалды</numerusform>
+            <numerusform>%n файл таңдалды</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Кідірту</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Ойнату</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>%1 алып тастау</translation>
+    </message>
+    <message>
+        <source>Send as files</source>
+        <translation>Файл ретінде жіберу</translation>
+    </message>
+    <message>
+        <source>A selected file is no longer available.</source>
+        <translation>Таңдалған файлдардың бірі енді қолжетімсіз.</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Қосу</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Бас тарту</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Жіберу</translation>
     </message>
 </context>
 </TS>

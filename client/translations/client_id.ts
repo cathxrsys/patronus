@@ -320,6 +320,10 @@
 <context>
     <name>EmojiPicker</name>
     <message>
+        <source>Backspace</source>
+        <translation>Hapus</translation>
+    </message>
+    <message>
         <location filename="../EmojiPicker.qml" line="+131" />
         <source>No recent emoji yet</source>
         <translation>Belum ada emoji terbaru</translation>
@@ -1984,6 +1988,26 @@ Kami tidak dapat menjamin kerahasiaan percakapan jika perangkat yang menyimpan d
         <source>Invalid mnemonic phrase, try again</source>
         <translation>Frasa pemulihan tidak valid, coba lagi</translation>
     </message>
+    <message>
+        <source>Open</source>
+        <translation>Buka</translation>
+    </message>
+    <message>
+        <source>Do you want to open this file?</source>
+        <translation>Apakah Anda ingin membuka file ini?</translation>
+    </message>
+    <message>
+        <source>Could not open file</source>
+        <translation>Tidak dapat membuka file</translation>
+    </message>
+    <message>
+        <source>Could not download file</source>
+        <translation>Tidak dapat mengunduh file</translation>
+    </message>
+    <message>
+        <source>Save as…</source>
+        <translation>Simpan sebagai…</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>
@@ -2545,6 +2569,93 @@ Kami tidak dapat menjamin kerahasiaan percakapan jika perangkat yang menyimpan d
         <location line="+1" />
         <source>Density</source>
         <translation>Kerapatan</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentSheet</name>
+    <message>
+        <source>Recent files</source>
+        <translation>File terbaru</translation>
+    </message>
+    <message>
+        <source>Selected files</source>
+        <translation>File terpilih</translation>
+    </message>
+    <message>
+        <source>Add more</source>
+        <translation>Tambah lagi</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentCaption</name>
+    <message>
+        <source>Add a caption…</source>
+        <translation>Tambahkan keterangan…</translation>
+    </message>
+</context>
+<context>
+    <name>DesktopAttachments</name>
+    <message>
+        <source>1 image selected</source>
+        <translation>1 gambar dipilih</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n images selected</source>
+        <translation>
+            <numerusform>%n gambar dipilih</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 video selected</source>
+        <translation>1 video dipilih</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n videos selected</source>
+        <translation>
+            <numerusform>%n video dipilih</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 file selected</source>
+        <translation>1 berkas dipilih</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n files selected</source>
+        <translation>
+            <numerusform>%n berkas dipilih</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Jeda</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Putar</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Hapus %1</translation>
+    </message>
+    <message>
+        <source>Send as files</source>
+        <translation>Kirim sebagai berkas</translation>
+    </message>
+    <message>
+        <source>A selected file is no longer available.</source>
+        <translation>Salah satu berkas yang dipilih tidak lagi tersedia.</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Tambah</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Batal</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Kirim</translation>
     </message>
 </context>
 </TS>

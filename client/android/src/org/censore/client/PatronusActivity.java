@@ -950,6 +950,22 @@ public class PatronusActivity extends QtActivity {
         }
     }
 
+    public boolean openDocument(String path) {
+        File file = new File(path);
+        if (!file.isFile()) return false;
+        try {
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
+            String type = getContentResolver().getType(uri);
+            Intent view = new Intent(Intent.ACTION_VIEW);
+            view.setDataAndType(uri, type != null ? type : resolveMimeType(file.getName()));
+            view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(view);
+            return true;
+        } catch (android.content.ActivityNotFoundException | IllegalArgumentException | SecurityException e) {
+            return false;
+        }
+    }
+
     public boolean installApk(String apkPath) {
         if (apkPath == null || apkPath.isEmpty()) {
             return false;

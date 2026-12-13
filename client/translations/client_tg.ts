@@ -320,6 +320,10 @@
 <context>
     <name>EmojiPicker</name>
     <message>
+        <source>Backspace</source>
+        <translation>Пок кардан</translation>
+    </message>
+    <message>
         <location filename="../EmojiPicker.qml" line="+131"/>
         <source>No recent emoji yet</source>
         <translation>Ҳанӯз эмодзиҳои охирин нест</translation>
@@ -1929,6 +1933,26 @@ We cannot guarantee the confidentiality of correspondence if the device on which
         <source>Enter your recovery words in their original order.</source>
         <translation>Калимаҳоро бо тартиби аслиашон ворид кунед.</translation>
     </message>
+    <message>
+        <source>Open</source>
+        <translation>Кушодан</translation>
+    </message>
+    <message>
+        <source>Do you want to open this file?</source>
+        <translation>Мехоҳед ин файлро кушоед?</translation>
+    </message>
+    <message>
+        <source>Could not open file</source>
+        <translation>Кушодани файл имконнопазир аст</translation>
+    </message>
+    <message>
+        <source>Could not download file</source>
+        <translation>Боргирии файл имконнопазир аст</translation>
+    </message>
+    <message>
+        <source>Save as…</source>
+        <translation>Сабт кардан ҳамчун…</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>
@@ -2341,6 +2365,96 @@ We cannot guarantee the confidentiality of correspondence if the device on which
         <location line="+25"/>
         <source>Voice message file is unavailable</source>
         <translation>Файли паёми дароғ­закир дастрас нест</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentSheet</name>
+    <message>
+        <source>Recent files</source>
+        <translation>Файлҳои охирин</translation>
+    </message>
+    <message>
+        <source>Selected files</source>
+        <translation>Файлҳои интихобшуда</translation>
+    </message>
+    <message>
+        <source>Add more</source>
+        <translation>Боз илова кардан</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentCaption</name>
+    <message>
+        <source>Add a caption…</source>
+        <translation>Иловаи шарҳ…</translation>
+    </message>
+</context>
+<context>
+    <name>DesktopAttachments</name>
+    <message>
+        <source>1 image selected</source>
+        <translation>1 тасвир интихоб шуд</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n images selected</source>
+        <translation>
+            <numerusform>%n тасвир интихоб шуд</numerusform>
+            <numerusform>%n тасвир интихоб шуд</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 video selected</source>
+        <translation>1 видео интихоб шуд</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n videos selected</source>
+        <translation>
+            <numerusform>%n видео интихоб шуд</numerusform>
+            <numerusform>%n видео интихоб шуд</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 file selected</source>
+        <translation>1 файл интихоб шуд</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n files selected</source>
+        <translation>
+            <numerusform>%n файл интихоб шуд</numerusform>
+            <numerusform>%n файл интихоб шуд</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Таваққуф</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Пахш кардан</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Хориҷ кардани %1</translation>
+    </message>
+    <message>
+        <source>Send as files</source>
+        <translation>Ҳамчун файл фиристодан</translation>
+    </message>
+    <message>
+        <source>A selected file is no longer available.</source>
+        <translation>Яке аз файлҳои интихобшуда дигар дастрас нест.</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Илова</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Бекор</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Фиристодан</translation>
     </message>
 </context>
 </TS>

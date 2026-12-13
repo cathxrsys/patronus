@@ -19,6 +19,7 @@ Popup {
     required property bool keyboardInMotion
 
     signal picked(string emoji)
+    signal backspace()
     property TextEdit keyboardTarget: null
 
     // close() starts the popup's exit transition. Only return focus once
@@ -148,87 +149,122 @@ Popup {
         spacing: 6
 
         // ---- grid ----
-        GridView {
-            id: grid
+        Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.topMargin: root.pad
             Layout.bottomMargin: root.filtered ? root.pad : 0
             Layout.leftMargin: root.pad
             Layout.rightMargin: root.pad
-            clip: true
-            model: root.currentList
+            GridView {
+                id: grid
+                anchors.fill: parent
+                // Let the last row scroll completely past the floating button.
+                bottomMargin: erase.visible ? erase.height + 8 : 0
+                clip: true
+                model: root.currentList
 
-            // Show stills first, then start one visible row at a time.
-            readonly property bool canAnimate: root.opened && !root.keyboardInMotion
-                                               && !moving && Application.state === Qt.ApplicationActive
-            property int activeRows: 0
-            onCanAnimateChanged: activeRows = 0
-            onModelChanged: activeRows = 0
-            Timer {
-                interval: grid.activeRows === 0 ? 90 : 40
-                repeat: true
-                running: grid.canAnimate && grid.activeRows < Math.ceil(grid.height / grid.cellHeight)
-                onTriggered: ++grid.activeRows
-            }
-
-            readonly property int columns: Math.max(6, Math.floor(width / root.minCell))
-            cellWidth: Math.floor(width / columns)
-            cellHeight: cellWidth
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: PatronusScrollBar { thumbColor: theme.accent }
-
-            // Empty state (mostly: recents tab before anything was picked).
-            Text {
-                anchors.centerIn: parent
-                width: parent.width - 24
-                visible: grid.count === 0
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: qsTr("No recent emoji yet")
-                color: theme.lowAccent
-                font.family: geologicaFont.name
-                font.pixelSize: 12
-            }
-
-            delegate: Item {
-                width: grid.cellWidth
-                height: grid.cellHeight
-
-                Rectangle {
-                    anchors.fill: parent
-                    anchors.margins: 2
-                    radius: root.filtered ? 0 : 7
-                    color: cellHover.hovered ? mainWindow.mixColors(theme.background, theme.accent, 0.14)
-                                             : "transparent"
+                // Show stills first, then start one visible row at a time.
+                readonly property bool canAnimate: root.opened && !root.keyboardInMotion
+                                                   && !moving && Application.state === Qt.ApplicationActive
+                property int activeRows: 0
+                onCanAnimateChanged: activeRows = 0
+                onModelChanged: activeRows = 0
+                Timer {
+                    interval: grid.activeRows === 0 ? 90 : 40
+                    repeat: true
+                    running: grid.canAnimate && grid.activeRows < Math.ceil(grid.height / grid.cellHeight)
+                    onTriggered: ++grid.activeRows
                 }
-                readonly property bool inView: y + height > grid.contentY
-                                               && y < grid.contentY + grid.height
-                PickerEmote {
-                    anchors.centerIn: parent
-                    width: parent.width - 8
-                    height: parent.height - 8
-                    source: root.visible && parent.inView && modelData.source
-                            ? modelData.source : ""
-                    playing: parent.inView && grid.canAnimate && grid.activeRows > 0
-                             && parent.y < grid.contentY + grid.activeRows * grid.cellHeight
-                }
+
+                readonly property int columns: Math.max(6, Math.floor(width / root.minCell))
+                cellWidth: Math.floor(width / columns)
+                cellHeight: cellWidth
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: PatronusScrollBar { thumbColor: theme.accent }
+
+                // Empty state (mostly: recents tab before anything was picked).
                 Text {
                     anchors.centerIn: parent
-                    visible: !modelData.source
-                    text: modelData.source ? "" : modelData.e
-                    font.family: Fonts.emojiFamily
-                    font.pixelSize: Math.round(grid.cellWidth * 0.44)
+                    width: parent.width - 24
+                    visible: grid.count === 0
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: qsTr("No recent emoji yet")
+                    color: theme.lowAccent
+                    font.family: geologicaFont.name
+                    font.pixelSize: 12
                 }
-                ToolTip.visible: cellHover.hovered && !!modelData.source
-                ToolTip.text: modelData.code || modelData.e || ""
-                ToolTip.delay: 450
-                Accessible.name: modelData.code || modelData.n || modelData.e || ""
-                HoverHandler { id: cellHover; enabled: !Platform.isMobile }
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.pickEntry(modelData.code || modelData.e)
+
+                delegate: Item {
+                    width: grid.cellWidth
+                    height: grid.cellHeight
+
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        radius: root.filtered ? 0 : 7
+                        color: cellHover.hovered ? mainWindow.mixColors(theme.background, theme.accent, 0.14)
+                                                 : "transparent"
+                    }
+                    readonly property bool inView: y + height > grid.contentY
+                                                   && y < grid.contentY + grid.height
+                    PickerEmote {
+                        anchors.centerIn: parent
+                        width: parent.width - 8
+                        height: parent.height - 8
+                        source: root.visible && parent.inView && modelData.source
+                                ? modelData.source : ""
+                        playing: parent.inView && grid.canAnimate && grid.activeRows > 0
+                                 && parent.y < grid.contentY + grid.activeRows * grid.cellHeight
+                    }
+                    Text {
+                        anchors.centerIn: parent
+                        visible: !modelData.source
+                        text: modelData.source ? "" : modelData.e
+                        font.family: Fonts.emojiFamily
+                        font.pixelSize: Math.round(grid.cellWidth * 0.44)
+                    }
+                    ToolTip.visible: cellHover.hovered && !!modelData.source
+                    ToolTip.text: modelData.code || modelData.e || ""
+                    ToolTip.delay: 450
+                    Accessible.name: modelData.code || modelData.n || modelData.e || ""
+                    HoverHandler { id: cellHover; enabled: !Platform.isMobile }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.pickEntry(modelData.code || modelData.e)
+                    }
+                }
+            }
+
+            AbstractButton {
+                id: erase
+                visible: Platform.isMobile && !root.filtered
+                width: 44
+                height: width
+                anchors.right: parent.right
+                anchors.rightMargin: 2
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 2
+                focusPolicy: Qt.NoFocus
+                Accessible.name: qsTr("Backspace")
+                onClicked: root.backspace()
+                background: MediaBubble {
+                    host: mainWindow
+                    glass: glassPreferences
+                    backdrop: grid
+                    roundButton: true
+                }
+                contentItem: Item {
+                    ColorImage {
+                        anchors.centerIn: parent
+                        width: 23
+                        height: width
+                        source: "resources/backspace.svg"
+                        accentColor: theme.accent
+                        opacity: erase.down ? 0.6 : 1
+                    }
                 }
             }
         }

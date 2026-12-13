@@ -431,6 +431,7 @@ file(GLOB EMOTE_IMAGES RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS 
 qt_add_resources(patronus "bundled_emotes" PREFIX "/" FILES resources/emotes/catalog.json ${EMOTE_IMAGES})
 
 file(GLOB WALLPAPER_ICONS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS "resources/wallpapers/*.svg")
+file(GLOB CHAT_FILE_ICONS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS "resources/file-icons/*.svg")
 
 qt_add_qml_module(patronus
     ${PATRONUS_QML_MODULE_ARGS}
@@ -443,6 +444,8 @@ qt_add_qml_module(patronus
         KeyboardResizer.qml
 
         ChatWallpaper.qml
+        ChatFileRow.qml
+        DesktopAttachments.qml
         WallpaperPreferences.qml
         SettingsComboBox.qml
         WallpaperControls.qml
@@ -533,6 +536,7 @@ qt_add_qml_module(patronus
         resources/fonts/Emoji-LICENSE.md
         resources/smile.svg
         resources/keyboard.svg
+        resources/backspace.svg
         resources/avatars/anonymous.svg
         resources/checked.svg
         resources/double_checked.svg
@@ -573,16 +577,9 @@ qt_add_qml_module(patronus
         resources/pause.svg
         resources/folder.svg
         resources/file.svg
-        resources/music.svg
-        resources/image.svg
         resources/video.svg
-        resources/db.svg
-        resources/txt.svg
-        resources/xlsx.svg
-        resources/docx.svg
-        resources/pdf.svg
-        resources/apk.svg
-        resources/code.svg
+        ${CHAT_FILE_ICONS}
+        resources/file-icons/LICENSE.txt
         resources/cancel.svg
         resources/reply.svg
         resources/download.svg

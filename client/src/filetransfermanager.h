@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QFutureWatcher>
 #include <QHash>
+#include <QJSValue>
 #include <QNetworkAccessManager>
 #include <QObject>
 #include <QSet>
@@ -102,15 +103,19 @@ class FileTransferManager : public QObject {
   Q_INVOKABLE void selectAndSendMedia(const QString& serverId,
                                       const QString& contactPubKey);
   // Opens the native multi-select picker and, once files are chosen, emits
-  // filesPicked() with a classified descriptor per file so QML can stage them
-  // above the input instead of sending immediately. mediaOnly restricts the
-  // filter to images/videos.
+  // filesPicked() with preview metadata and the requested send mode.
   Q_INVOKABLE void pickFilesForStaging(const QString& serverId,
                                        const QString& contactPubKey,
                                        bool mediaOnly);
   // Lightweight classification (name, size, media/mime type, kind flags) of a
   // local path, used to build staging descriptors.
-  Q_INVOKABLE QVariantMap classifyFile(const QString& filePath) const;
+  Q_INVOKABLE QVariantMap classifyFile(const QString& filePath,
+                                        bool asDocument = false) const;
+  Q_INVOKABLE bool sendFilesSeparately(
+      const QString& serverId, const QString& contactPubKey,
+      const QStringList& paths, bool asDocuments, const QString& caption,
+      quint64 replyTo, const QString& replyPreview, const QString& replyKind,
+      bool replyIsOwn);
   // Sends one or more staged files as a single album message with an optional
   // caption. Each file is encrypted and uploaded independently; the album
   // message is emitted once every item has uploaded.
@@ -120,11 +125,7 @@ class FileTransferManager : public QObject {
                              const QString& caption, quint64 replyTo,
                              const QString& replyPreview,
                              const QString& replyKind, bool replyIsOwn,
-                             const QStringList& documentPaths);
-  // Downloads a single item of a received album message.
-  Q_INVOKABLE void downloadAlbumItem(const QString& serverId,
-                                     const QString& contactPubKey,
-                                     quint64 messageId, int itemIndex);
+                             const QList<bool>& asDocuments);
   // Saves a message's file(s) to the user's Downloads folder, downloading first
   // if needed. For each file it ultimately emits saveToDownloadsRequested with a
   // ready local path (QML performs the platform-specific copy into Downloads).
@@ -144,18 +145,21 @@ class FileTransferManager : public QObject {
                                     const QString& filePath, quint64 durationMs,
                                     const QList<int>& waveform,
                                     const ReplyInfo& reply = {});
-  Q_INVOKABLE void downloadFile(const QString& serverId,
-                                const QString& contactPubKey,
-                                quint64 messageId);
+  // An item index of -1 means a standalone file. Explicit document actions
+  // can join an in-flight download and run only on successful completion.
+  Q_INVOKABLE bool downloadFile(const QString& serverId,
+                                const QString& contactPubKey, quint64 messageId,
+                                int itemIndex = -1,
+                                const QJSValue& onReady = QJSValue());
   Q_INVOKABLE QString localFileUrl(const QString& localPath) const;
-  Q_INVOKABLE void openLocalFile(const QString& localPath);
+  Q_INVOKABLE bool openLocalFile(const QString& localPath);
   Q_INVOKABLE void openContainingFolder(const QString& localPath);
   Q_INVOKABLE void cancelUpload(const QString& serverId,
                                 const QString& contactPubKey,
                                 quint64 messageId);
   Q_INVOKABLE void cancelDownload(const QString& serverId,
                                   const QString& contactPubKey,
-                                  quint64 messageId);
+                                  quint64 messageId, int itemIndex = -1);
 
   void retryPendingFileUploads(const QString& serverId);
   // Resends own album messages still marked isSended = 0 (never delivered:
@@ -180,7 +184,7 @@ class FileTransferManager : public QObject {
   // Emitted after pickFilesForStaging resolves; `items` is a list of QVariantMap
   // descriptors (as produced by classifyFile plus a "path" key).
   void filesPicked(const QString& serverId, const QString& contactPubKey,
-                   const QVariantList& items);
+                   const QVariantList& items, bool mediaOnly);
   // A file is ready on disk and should be copied into the Downloads folder.
   void saveToDownloadsRequested(const QString& localPath,
                                 const QString& fileName);
@@ -249,6 +253,8 @@ class FileTransferManager : public QObject {
     // download.
     int albumIndex = -1;
     QString downloadKey;
+    bool saveToDownloads = false;
+    QList<QJSValue> readyCallbacks;
   };
 
   struct PendingMessageStatus {
@@ -322,6 +328,10 @@ class FileTransferManager : public QObject {
   void postInfoMessage(const QString& serverId, const QString& contactPubKey,
                        const QString& text);
 
+  bool startDownload(const QString& serverId, const QString& contactPubKey,
+                     quint64 messageId, int itemIndex, const FileMessageData& file,
+                     const QJSValue& onReady, bool saveToDownloads);
+  void updateDownloadProgress(PendingBlobDownload* download, qreal progress);
   void cleanupDownload(PendingBlobDownload* download);
   void failDownload(PendingBlobDownload* download, const QString& errorText);
   void finishDownload(PendingBlobDownload* download);
@@ -342,6 +352,4 @@ class FileTransferManager : public QObject {
   // Guards retryPendingAlbumMessages against re-sending the same row twice if
   // two reconnects happen before the first resend's delivery ack arrives.
   QSet<quint64> m_pendingRetryAlbumMessageIds;
-  // Download keys whose file should be copied to Downloads once fetched.
-  QSet<QString> m_saveAfterDownload;
 };

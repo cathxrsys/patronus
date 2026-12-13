@@ -320,6 +320,10 @@
 <context>
     <name>EmojiPicker</name>
     <message>
+        <source>Backspace</source>
+        <translation>Стереть</translation>
+    </message>
+    <message>
         <location filename="../EmojiPicker.qml" line="+131"/>
         <source>No recent emoji yet</source>
         <translation>Пока нет недавних эмодзи</translation>
@@ -2025,6 +2029,22 @@ We cannot guarantee the confidentiality of correspondence if the device on which
         <source>Enter your recovery words in their original order.</source>
         <translation>Введите слова фразы восстановления в исходном порядке.</translation>
     </message>
+    <message>
+        <source>Open</source>
+        <translation>Открыть</translation>
+    </message>
+    <message>
+        <source>Do you want to open this file?</source>
+        <translation>Вы действительно хотите открыть этот файл?</translation>
+    </message>
+    <message>
+        <source>Could not open file</source>
+        <translation>Не удалось открыть файл</translation>
+    </message>
+    <message>
+        <source>Could not download file</source>
+        <translation>Не удалось загрузить файл</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>
@@ -2652,6 +2672,14 @@ We cannot guarantee the confidentiality of correspondence if the device on which
         <translation>Недавние файлы</translation>
     </message>
     <message>
+        <source>Selected files</source>
+        <translation>Выбранные файлы</translation>
+    </message>
+    <message>
+        <source>Add more</source>
+        <translation>Добавить ещё</translation>
+    </message>
+    <message>
         <source>No recent files available</source>
         <translation>Нет доступных недавних файлов</translation>
     </message>
@@ -2700,6 +2728,77 @@ We cannot guarantee the confidentiality of correspondence if the device on which
     <message>
         <source>Add a caption…</source>
         <translation>Добавить подпись…</translation>
+    </message>
+</context>
+<context>
+    <name>DesktopAttachments</name>
+    <message>
+        <source>1 image selected</source>
+        <translation>Выбрано 1 изображение</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n images selected</source>
+        <translation>
+            <numerusform>Выбрано %n изображение</numerusform>
+            <numerusform>Выбрано %n изображения</numerusform>
+            <numerusform>Выбрано %n изображений</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 video selected</source>
+        <translation>Выбрано 1 видео</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n videos selected</source>
+        <translation>
+            <numerusform>Выбрано %n видео</numerusform>
+            <numerusform>Выбрано %n видео</numerusform>
+            <numerusform>Выбрано %n видео</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 file selected</source>
+        <translation>Выбран 1 файл</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n files selected</source>
+        <translation>
+            <numerusform>Выбран %n файл</numerusform>
+            <numerusform>Выбрано %n файла</numerusform>
+            <numerusform>Выбрано %n файлов</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Пауза</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Воспроизвести</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Убрать %1</translation>
+    </message>
+    <message>
+        <source>Send as files</source>
+        <translation>Отправить как файлы</translation>
+    </message>
+    <message>
+        <source>A selected file is no longer available.</source>
+        <translation>Один из выбранных файлов больше недоступен.</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Добавить</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Отправить</translation>
     </message>
 </context>
 </TS>

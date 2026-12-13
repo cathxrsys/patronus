@@ -51,6 +51,7 @@ Popup {
     property var localPaths: ({})
     property bool imported: false
     property string pendingCaption: ""
+    property string initialCaption: ""
     property int pendingCount: 0
     property bool sendingPreview: false
     property string warning: ""
@@ -69,9 +70,10 @@ Popup {
     property bool previewFailed: false
     ListModel { id: library }
 
-    function openGallery(forAvatar) {
+    function openGallery(forAvatar, draft = "") {
         if (visible) return
         avatarMode = forAvatar
+        initialCaption = forAvatar ? "" : draft
         open()
     }
 
@@ -178,7 +180,7 @@ Popup {
     function clearSelection() {
         selected = []
         selectionInfo = {}
-        caption.clear()
+        caption.hideInput()
     }
     function showPage(fileTab, originalMode) {
         clearSelection()
@@ -236,13 +238,13 @@ Popup {
         if (i < 0) {
             copy.push(uri)
             // Snapshot names before switching folders invalidates ListModel rows.
-            selectionInfo[uri] = {uri: uri, name: item.name, media: item.image || item.video}
+            selectionInfo[uri] = {uri: uri, name: item.name}
         } else {
             copy.splice(i, 1)
             delete selectionInfo[uri]
         }
         selected = copy
-        if (!copy.length) caption.clear()
+        if (!copy.length) caption.hideInput()
     }
 
     // Camera and system picker already returned private local copies. Give
@@ -250,15 +252,22 @@ Popup {
     function showImported(paths) {
         if (!paths.length) return
         generation++
-        clearSelection()
-        imported = true
-        more = loading = false
-        resetRows()
-        let map = {}
+        warning = ""
+        // Only a second visit to the document picker extends the current list.
+        // The camera and the gallery fallback start their own selection.
+        const append = files && imported
+        if (!append) {
+            clearSelection()
+            imported = true
+            more = loading = false
+            resetRows()
+        }
+        const map = append ? Object.assign({}, localPaths) : {}
         for (const path of paths) {
             const info = fileTransferManager.classifyFile(path)
             const item = {uri: host.toLocalFileUrl(path).toString(), name: info.name,
                           bytes: Number(info.size), modified: 0, image: info.isImage, video: info.isVideo}
+            if (map[item.uri]) continue
             map[item.uri] = path
             library.append(item)
             toggle(item)
@@ -295,11 +304,14 @@ Popup {
     }
 
     function browse() {
+        if (busy) return
         if (avatarMode) {
             // Single-photo system fallback for limited library access.
             Account.selectAvatar()
             return
         }
+        Qt.inputMethod.commit()
+        caption.hideInput()
         browsing = true
         bridge.browse(!files, generation)
     }
@@ -320,6 +332,7 @@ Popup {
         foldersOpen = false
         access = bridge.access(avatarMode)
         showPage(false, false)
+        caption.setDraft(initialCaption)
         if (access === 0) request()
         else if (access < 0) permissionPoll.start()
     }
@@ -334,6 +347,8 @@ Popup {
         more = false
         requestingCamera = cameraOpen = copying = browsing = false
         clearSelection()
+        caption.clear()
+        initialCaption = pendingCaption = ""
         foldersOpen = false
         localPaths = {}
         resetRows()
@@ -502,6 +517,7 @@ Popup {
             enabled: !sheet.foldersOpen
             anchors.fill: parent
             Rectangle {
+                id: panelBackground
                 anchors.fill: parent
                 anchors.bottomMargin: -22
                 radius: 22
@@ -716,13 +732,51 @@ Popup {
                             onTapped: index ? sheet.showPage(false, true) : sheet.browse()
                         }
                     }
-                    LabelText {
+                    Item {
                         width: parent.width
-                        height: 44
-                        leftPadding: 18
-                        text: qsTr("Recent files")
-                        font.bold: true
-                        color: sheet.accent
+                        height: sheet.imported ? 52 : 44
+                        LabelText {
+                            anchors.fill: parent
+                            leftPadding: 18
+                            rightPadding: addMore.visible ? addMore.width + 24 : 18
+                            text: sheet.imported ? qsTr("Selected files") : qsTr("Recent files")
+                            font.bold: true
+                            color: sheet.accent
+                        }
+                        AbstractButton {
+                            id: addMore
+                            anchors.right: parent.right
+                            anchors.rightMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 44
+                            height: width
+                            visible: sheet.imported
+                            enabled: !sheet.busy
+                            Accessible.name: qsTr("Add more")
+                            background: Bubble {
+                                // The button is inside sheetSurface, so sample only its background.
+                                backdrop: panelBackground
+                                roundButton: true
+                            }
+                            contentItem: Item {
+                                Shape {
+                                    anchors.centerIn: parent
+                                    width: 18
+                                    height: 18
+                                    ShapePath {
+                                        strokeColor: sheet.accent
+                                        strokeWidth: 2
+                                        capStyle: ShapePath.RoundCap
+                                        fillColor: "transparent"
+                                        startX: 0; startY: 9
+                                        PathLine { x: 18; y: 9 }
+                                        PathMove { x: 9; y: 0 }
+                                        PathLine { x: 9; y: 18 }
+                                    }
+                                }
+                            }
+                            onClicked: sheet.browse()
+                        }
                     }
                 }
                 delegate: FileRow {
@@ -1012,7 +1066,6 @@ Popup {
             backdrop: sheetSurface
             count: sheet.selected.length
             visible: sheet.choosing && !sheet.foldersOpen
-            immediate: !sheet.files || sheet.selected.some(uri => sheet.selectionInfo[uri]?.media)
             onSend: text => sheet.attach(text)
         }
     }
@@ -1108,6 +1161,7 @@ Popup {
     }
 
     function openCamera() {
+        caption.hideInput()
         if (permission.status === Qt.PermissionStatus.Granted) cameraOpen = true
         else if (permission.status === Qt.PermissionStatus.Denied)
             warning = qsTr("Allow camera access in Android settings")

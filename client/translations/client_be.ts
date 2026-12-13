@@ -320,6 +320,10 @@
 <context>
     <name>EmojiPicker</name>
     <message>
+        <source>Backspace</source>
+        <translation>Сцерці</translation>
+    </message>
+    <message>
         <location filename="../EmojiPicker.qml" line="+131"/>
         <source>No recent emoji yet</source>
         <translation>Пакуль няма нядаўніх эмодзі</translation>
@@ -1929,6 +1933,26 @@ We cannot guarantee the confidentiality of correspondence if the device on which
         <source>Enter your recovery words in their original order.</source>
         <translation>Увядзіце словы фразы аднаўлення ў зыходным парадку.</translation>
     </message>
+    <message>
+        <source>Open</source>
+        <translation>Адкрыць</translation>
+    </message>
+    <message>
+        <source>Do you want to open this file?</source>
+        <translation>Вы сапраўды хочаце адкрыць гэты файл?</translation>
+    </message>
+    <message>
+        <source>Could not open file</source>
+        <translation>Не ўдалося адкрыць файл</translation>
+    </message>
+    <message>
+        <source>Could not download file</source>
+        <translation>Не ўдалося спампаваць файл</translation>
+    </message>
+    <message>
+        <source>Save as…</source>
+        <translation>Захаваць як…</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>
@@ -2341,6 +2365,99 @@ We cannot guarantee the confidentiality of correspondence if the device on which
         <location line="+25"/>
         <source>Voice message file is unavailable</source>
         <translation>Файл голасавога паведамлення недаступны</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentSheet</name>
+    <message>
+        <source>Recent files</source>
+        <translation>Нядаўнія файлы</translation>
+    </message>
+    <message>
+        <source>Selected files</source>
+        <translation>Выбраныя файлы</translation>
+    </message>
+    <message>
+        <source>Add more</source>
+        <translation>Дадаць яшчэ</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentCaption</name>
+    <message>
+        <source>Add a caption…</source>
+        <translation>Дадаць подпіс…</translation>
+    </message>
+</context>
+<context>
+    <name>DesktopAttachments</name>
+    <message>
+        <source>1 image selected</source>
+        <translation>Выбрана 1 выява</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n images selected</source>
+        <translation>
+            <numerusform>Выбрана %n выява</numerusform>
+            <numerusform>Выбрана %n выявы</numerusform>
+            <numerusform>Выбрана %n выяў</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 video selected</source>
+        <translation>Выбрана 1 відэа</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n videos selected</source>
+        <translation>
+            <numerusform>Выбрана %n відэа</numerusform>
+            <numerusform>Выбрана %n відэа</numerusform>
+            <numerusform>Выбрана %n відэа</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 file selected</source>
+        <translation>Выбраны 1 файл</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n files selected</source>
+        <translation>
+            <numerusform>Выбраны %n файл</numerusform>
+            <numerusform>Выбрана %n файлы</numerusform>
+            <numerusform>Выбрана %n файлаў</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Паўза</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Прайграць</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Прыбраць %1</translation>
+    </message>
+    <message>
+        <source>Send as files</source>
+        <translation>Адправіць як файлы</translation>
+    </message>
+    <message>
+        <source>A selected file is no longer available.</source>
+        <translation>Адзін з выбраных файлаў больш недаступны.</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Дадаць</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасаваць</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Адправіць</translation>
     </message>
 </context>
 </TS>

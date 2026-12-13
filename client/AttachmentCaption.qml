@@ -8,22 +8,24 @@ Item {
     required property var host
     required property var glass
     required property Item backdrop
-    required property bool immediate
     required property int count
     signal send(string caption)
 
     readonly property bool emojiOpen: picker.visible
     readonly property real keyboard: AndroidSystemUi.animatedKeyboardInsets ? AndroidSystemUi.keyboardHeight : 0
-    readonly property real inset: Math.max(keyboard, emojiOpen
+    readonly property real inset: Platform.isDesktop ? 0 : Math.max(keyboard, emojiOpen
         ? picker.height + host.emojiPanelBottom + host.emojiPanelGap - host.bottomInsetTrim : 0)
-    property real reveal: immediate || captionInput.activeFocus || emojiOpen || captionInput.length ? 1 : 0
-    Behavior on reveal { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-    height: Math.max(46, Math.min(120, captionInput.implicitHeight + 8))
+    implicitHeight: Math.max(46, Math.min(120, captionInput.implicitHeight + 8))
+
+    function setDraft(text) {
+        captionInput.text = text
+        captionInput.cursorPosition = captionInput.length
+    }
 
     function hideInput() {
         if (picker.visible) picker.close()
         captionInput.focus = false
-        Qt.inputMethod.hide()
+        if (Platform.isMobile) Qt.inputMethod.hide()
     }
     function clear() {
         hideInput()
@@ -39,9 +41,10 @@ Item {
         hideInput()
         send(caption.trim())
     }
-    function showKeyboard() {
-        if (picker.visible) return
+    function focusEditor() {
+        if (Platform.isMobile && picker.visible) return
         captionInput.forceActiveFocus()
+        if (Platform.isDesktop) return
         Qt.callLater(() => {
             if (!captionInput.activeFocus || !bar.visible) return
             bar.host.lastKeyboardTarget = captionInput
@@ -65,23 +68,26 @@ Item {
         edgeColor: bar.host.glassBorderColor
         color: bar.glass.active ? "transparent" : baseColor
     }
-    MouseArea { anchors.fill: parent; onClicked: bar.showKeyboard() }
+    MouseArea { anchors.fill: parent; onClicked: bar.focusEditor() }
     Item {
         anchors.fill: parent
         clip: true
         BottomButton {
-            x: 2 - 46 * (1 - bar.reveal)
-            opacity: bar.reveal
+            id: smile
+            x: 2
             width: 42
             height: 46
             anchors.bottom: parent.bottom
-            icon.source: bar.emojiOpen ? "resources/keyboard.svg" : "resources/smile.svg"
+            icon.source: Platform.isMobile && bar.emojiOpen ? "resources/keyboard.svg" : "resources/smile.svg"
             icon.width: 26
             icon.height: 26
             icon.color: bar.host.theme.accent
             focusPolicy: Qt.NoFocus
             onClicked: {
-                if (picker.visible) {
+                if (Platform.isDesktop) {
+                    bar.focusEditor()
+                    picker.visible ? picker.close() : picker.open()
+                } else if (picker.visible) {
                     picker.switchToKeyboard(captionInput)
                 } else {
                     Qt.inputMethod.commit()
@@ -95,18 +101,26 @@ Item {
         ScrollView {
             id: scroll
             anchors.fill: parent
-            anchors.leftMargin: 16 + 28 * bar.reveal
-            anchors.rightMargin: 16 + 34 * bar.reveal
+            anchors.leftMargin: 44
+            anchors.rightMargin: 50
             anchors.topMargin: 4
             anchors.bottomMargin: 4
             contentWidth: width
             clip: true
+            ScrollBar.vertical: PatronusScrollBar {
+                parent: scroll
+                x: scroll.mirrored ? 0 : scroll.width - width
+                y: scroll.topPadding
+                height: scroll.availableHeight
+                thumbColor: bar.host.theme.accent
+            }
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             TextArea {
                 id: captionInput
                 width: scroll.width
                 padding: 0
                 leftPadding: 0
-                rightPadding: 0
+                rightPadding: Platform.isDesktop ? 8 : 0
                 topPadding: 9
                 bottomPadding: 9
                 wrapMode: TextEdit.Wrap
@@ -116,6 +130,20 @@ Item {
                 color: bar.host.theme.accent
                 cursorDelegate: captionCaret.cursorDelegate
                 background: null
+                Binding {
+                    when: Platform.isDesktop
+                    captionInput.selectByMouse: true
+                    captionInput.selectionColor: bar.host.theme.accent
+                    captionInput.selectedTextColor: bar.host.theme.background
+                }
+                Keys.onPressed: event => {
+                    if (Platform.isDesktop && !inputMethodComposing
+                            && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                            && !(event.modifiers & Qt.ShiftModifier)) {
+                        event.accepted = true
+                        bar.submit()
+                    }
+                }
                 // Material's floating placeholder is tied to its background.
                 // Keep the hint inline like the chat composer, even on focus.
                 Text {
@@ -129,8 +157,8 @@ Item {
                     elide: Text.ElideRight
                 }
                 onReleased: {
-                    if (!bar.emojiOpen && selectionStart === selectionEnd && !inputMethodComposing) {
-                        bar.showKeyboard()
+                    if (Platform.isMobile && !bar.emojiOpen && selectionStart === selectionEnd && !inputMethodComposing) {
+                        bar.focusEditor()
                     }
                 }
                 EmoteEditor {
@@ -145,31 +173,37 @@ Item {
         EmojiCaret {
             id: captionCaret
             anchors.fill: scroll
-            visible: bar.emojiOpen
+            visible: Platform.isMobile && bar.emojiOpen
             editor: captionInput
         }
-        Rectangle {
+        AbstractButton {
             anchors.right: parent.right
-            anchors.rightMargin: 3 - 46 * (1 - bar.reveal)
+            anchors.rightMargin: 3
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 3
             width: 40
             height: width
-            radius: 20
-            opacity: bar.reveal
-            color: bar.host.theme.accent
-            ColorImage {
-                anchors.centerIn: parent
-                width: 24
-                height: 24
-                accentColor: bar.host.theme.background
-                source: "resources/send.svg"
+            focusPolicy: Platform.isDesktop ? Qt.TabFocus : Qt.NoFocus
+            Accessible.name: qsTranslate("DesktopAttachments", "Send")
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            background: Rectangle {
+                radius: 20
+                color: bar.host.theme.accent
             }
-            MouseArea { anchors.fill: parent; onClicked: bar.submit() }
+            contentItem: Item {
+                ColorImage {
+                    anchors.centerIn: parent
+                    width: 24
+                    height: 24
+                    accentColor: bar.host.theme.background
+                    source: "resources/send.svg"
+                }
+            }
+            onClicked: bar.submit()
         }
     }
     Rectangle {
-        visible: bar.count > 1 && bar.reveal > 0
+        visible: bar.count > 1
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.topMargin: -5
@@ -189,17 +223,27 @@ Item {
     EmojiPicker {
         id: picker
         keyboardInMotion: AndroidSystemUi.keyboardAnimating
-        parent: bar.host.contentItem
-        x: 8
-        width: parent.width - 16
-        height: Math.min(parent.height * 0.55, Math.max(220, bar.host.lastKnownKeyboardHeight || 280))
-        y: parent.height - height - bar.host.safeBottomInset - bar.host.emojiPanelBottom
+        parent: Platform.isDesktop ? smile : bar.host.contentItem
+        x: Platform.isDesktop ? (bar.width - width) / 2 - smile.x : 8
+        y: Platform.isDesktop ? -height - smile.y - 6
+                              : parent.height - height - bar.host.safeBottomInset - bar.host.emojiPanelBottom
+        // Desktop uses the picker's native size. Mobile replaces the on-screen keyboard.
+        Binding on width {
+            when: Platform.isMobile
+            value: bar.host.contentItem.width - 16
+        }
+        Binding on height {
+            when: Platform.isMobile
+            value: Math.min(bar.host.contentItem.height * 0.55, Math.max(220, bar.host.lastKnownKeyboardHeight || 280))
+        }
+        onBackspace: emotes.pickerBackspace()
         onPicked: emoji => {
             const pos = captionInput.selectionStart
             if (captionInput.selectionEnd > pos) captionInput.remove(pos, captionInput.selectionEnd)
             captionInput.insert(pos, emoji)
             captionInput.cursorPosition = pos + emoji.length
-            captionInput.cursorVisible = true
+            if (Platform.isDesktop) bar.focusEditor()
+            else captionInput.cursorVisible = true
         }
     }
 }

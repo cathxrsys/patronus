@@ -497,8 +497,9 @@ void ConnectionPayloadProcessor::handleAlbumMessageJson(
         continue;
       }
       FileMessageData item;
-      // The wire carries no local_path, so it stays empty until downloaded.
       filemessage::fromJson(itemJson, &item);
+      // Only a completed local download may supply a path for opening a file.
+      item.localPath.clear();
       if (item.fileId.isEmpty() || item.fileKey.isEmpty()) {
         continue;
       }

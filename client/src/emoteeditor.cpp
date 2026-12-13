@@ -5,8 +5,10 @@
 #include <QGuiApplication>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
+#include <QRegularExpression>
 #include <QScopedValueRollback>
 #include <QTextBlock>
+#include <QTextBoundaryFinder>
 #include <QTimer>
 
 #include "emotecatalog.h"
@@ -148,6 +150,40 @@ void EmoteEditor::refresh() {
   frames_.setPlaying(playing_);
   frames_.setImages(images);
   if (!refs.isEmpty()) emit plainTextChanged();
+}
+
+// The picker removes one visible unit. Hardware/IME Backspace still goes
+// through unfoldPrevious() so a shortcode can be edited letter by letter.
+void EmoteEditor::pickerBackspace() {
+  if (!editor_ || !document_ || editor_->property("readOnly").toBool())
+    return;
+  int from = editor_->property("selectionStart").toInt();
+  const int to = editor_->property("selectionEnd").toInt();
+  if (to <= 0) return;
+  if (from == to) {
+    const auto text = document_->toPlainText();
+    // Inline emotes occupy a single object character. A newly inserted
+    // shortcode may still be plain text until the pending refresh runs.
+    if (text.at(to - 1) == QLatin1Char(':')) {
+      static const QRegularExpression code(QStringLiteral(":[A-Za-z0-9_]{1,64}:\\z"));
+      const auto match = code.matchView(QStringView(text).left(to), qMax(0, to - 66));
+      if (match.hasMatch()) from = match.capturedStart();
+    }
+    if (from == to) {
+      QTextBoundaryFinder graphemes(QTextBoundaryFinder::Grapheme, text);
+      graphemes.setPosition(to);
+      from = graphemes.toPreviousBoundary();
+      if (from < 0) return;
+    }
+    // The chat composer inserts a zero-width metrics anchor before an
+    // initial emoji. Do not leave an invisible character in an empty field.
+    if (from == 1 && text.front() == QChar(0x200B)) from = 0;
+  }
+  QTextCursor cursor(document_);
+  cursor.setPosition(from);
+  cursor.setPosition(to, QTextCursor::KeepAnchor);
+  cursor.removeSelectedText();
+  editor_->setProperty("cursorPosition", from);
 }
 
 bool EmoteEditor::unfoldPrevious() {

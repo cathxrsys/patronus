@@ -320,6 +320,10 @@
 <context>
     <name>EmojiPicker</name>
     <message>
+        <source>Backspace</source>
+        <translation>মুছুন</translation>
+    </message>
+    <message>
         <location filename="../EmojiPicker.qml" line="+131" />
         <source>No recent emoji yet</source>
         <translation>সম্প্রতি কোনো ইমোজি ব্যবহার করা হয়নি</translation>
@@ -1984,6 +1988,26 @@ We cannot guarantee the confidentiality of correspondence if the device on which
         <source>Invalid mnemonic phrase, try again</source>
         <translation>পুনরুদ্ধার বাক্যাংশ অবৈধ, আবার চেষ্টা করুন</translation>
     </message>
+    <message>
+        <source>Open</source>
+        <translation>খুলুন</translation>
+    </message>
+    <message>
+        <source>Do you want to open this file?</source>
+        <translation>আপনি কি এই ফাইলটি খুলতে চান?</translation>
+    </message>
+    <message>
+        <source>Could not open file</source>
+        <translation>ফাইলটি খোলা যায়নি</translation>
+    </message>
+    <message>
+        <source>Could not download file</source>
+        <translation>ফাইলটি ডাউনলোড করা যায়নি</translation>
+    </message>
+    <message>
+        <source>Save as…</source>
+        <translation>এই নামে সংরক্ষণ করুন…</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>
@@ -2545,6 +2569,96 @@ We cannot guarantee the confidentiality of correspondence if the device on which
         <location line="+1" />
         <source>Density</source>
         <translation>ঘনত্ব</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentSheet</name>
+    <message>
+        <source>Recent files</source>
+        <translation>সাম্প্রতিক ফাইল</translation>
+    </message>
+    <message>
+        <source>Selected files</source>
+        <translation>নির্বাচিত ফাইল</translation>
+    </message>
+    <message>
+        <source>Add more</source>
+        <translation>আরও যোগ করুন</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentCaption</name>
+    <message>
+        <source>Add a caption…</source>
+        <translation>ক্যাপশন যোগ করুন…</translation>
+    </message>
+</context>
+<context>
+    <name>DesktopAttachments</name>
+    <message>
+        <source>1 image selected</source>
+        <translation>1টি ছবি নির্বাচিত</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n images selected</source>
+        <translation>
+            <numerusform>%nটি ছবি নির্বাচিত</numerusform>
+            <numerusform>%nটি ছবি নির্বাচিত</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 video selected</source>
+        <translation>1টি ভিডিও নির্বাচিত</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n videos selected</source>
+        <translation>
+            <numerusform>%nটি ভিডিও নির্বাচিত</numerusform>
+            <numerusform>%nটি ভিডিও নির্বাচিত</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 file selected</source>
+        <translation>1টি ফাইল নির্বাচিত</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n files selected</source>
+        <translation>
+            <numerusform>%nটি ফাইল নির্বাচিত</numerusform>
+            <numerusform>%nটি ফাইল নির্বাচিত</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>বিরতি</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>চালান</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>%1 সরান</translation>
+    </message>
+    <message>
+        <source>Send as files</source>
+        <translation>ফাইল হিসেবে পাঠান</translation>
+    </message>
+    <message>
+        <source>A selected file is no longer available.</source>
+        <translation>নির্বাচিত একটি ফাইল আর পাওয়া যাচ্ছে না।</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>যোগ করুন</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>বাতিল</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>পাঠান</translation>
     </message>
 </context>
 </TS>

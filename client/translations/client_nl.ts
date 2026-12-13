@@ -320,6 +320,10 @@
 <context>
     <name>EmojiPicker</name>
     <message>
+        <source>Backspace</source>
+        <translation>Backspace</translation>
+    </message>
+    <message>
         <location filename="../EmojiPicker.qml" line="+131"/>
         <source>No recent emoji yet</source>
         <translation>Nog geen recente emoji</translation>
@@ -1929,6 +1933,26 @@ Wij kunnen de vertrouwelijkheid van correspondentie niet garanderen als het appa
         <source>Enter your recovery words in their original order.</source>
         <translation>Voer de woorden in hun oorspronkelijke volgorde in.</translation>
     </message>
+    <message>
+        <source>Open</source>
+        <translation>Openen</translation>
+    </message>
+    <message>
+        <source>Do you want to open this file?</source>
+        <translation>Wil je dit bestand openen?</translation>
+    </message>
+    <message>
+        <source>Could not open file</source>
+        <translation>Kan bestand niet openen</translation>
+    </message>
+    <message>
+        <source>Could not download file</source>
+        <translation>Kan bestand niet downloaden</translation>
+    </message>
+    <message>
+        <source>Save as…</source>
+        <translation>Opslaan als…</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>
@@ -2341,6 +2365,96 @@ Wij kunnen de vertrouwelijkheid van correspondentie niet garanderen als het appa
         <location line="+25"/>
         <source>Voice message file is unavailable</source>
         <translation>Spraakberichtbestand is niet beschikbaar</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentSheet</name>
+    <message>
+        <source>Recent files</source>
+        <translation>Recente bestanden</translation>
+    </message>
+    <message>
+        <source>Selected files</source>
+        <translation>Geselecteerde bestanden</translation>
+    </message>
+    <message>
+        <source>Add more</source>
+        <translation>Meer toevoegen</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentCaption</name>
+    <message>
+        <source>Add a caption…</source>
+        <translation>Bijschrift toevoegen…</translation>
+    </message>
+</context>
+<context>
+    <name>DesktopAttachments</name>
+    <message>
+        <source>1 image selected</source>
+        <translation>1 afbeelding geselecteerd</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n images selected</source>
+        <translation>
+            <numerusform>%n afbeelding geselecteerd</numerusform>
+            <numerusform>%n afbeeldingen geselecteerd</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 video selected</source>
+        <translation>1 video geselecteerd</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n videos selected</source>
+        <translation>
+            <numerusform>%n video geselecteerd</numerusform>
+            <numerusform>%n video's geselecteerd</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 file selected</source>
+        <translation>1 bestand geselecteerd</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n files selected</source>
+        <translation>
+            <numerusform>%n bestand geselecteerd</numerusform>
+            <numerusform>%n bestanden geselecteerd</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Pauzeren</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Afspelen</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>%1 verwijderen</translation>
+    </message>
+    <message>
+        <source>Send as files</source>
+        <translation>Als bestanden versturen</translation>
+    </message>
+    <message>
+        <source>A selected file is no longer available.</source>
+        <translation>Een geselecteerd bestand is niet meer beschikbaar.</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Toevoegen</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuleren</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Versturen</translation>
     </message>
 </context>
 </TS>

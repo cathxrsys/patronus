@@ -2,6 +2,8 @@
 
 #include <sodium.h>
 
+#include <utility>
+
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -567,7 +569,7 @@ void FileTransferManager::onMediaMessageReceived(const QString& serverId,
     for (int i = 0; i < album.items.size(); ++i) {
       if (!filemessage::hasLocalFile(album.items[i]) &&
           autoDownloadEnabledFor(album.items[i])) {
-        downloadAlbumItem(serverId, fromPubKey, messageId, i);
+        startDownload(serverId, fromPubKey, messageId, i, album.items[i], {}, false);
       }
     }
     return;
@@ -578,7 +580,7 @@ void FileTransferManager::onMediaMessageReceived(const QString& serverId,
     return;
   }
   if (!filemessage::hasLocalFile(fileData) && autoDownloadEnabledFor(fileData)) {
-    downloadFile(serverId, fromPubKey, messageId);
+    startDownload(serverId, fromPubKey, messageId, -1, fileData, {}, false);
   }
 }
 
@@ -669,21 +671,47 @@ void FileTransferManager::sendAudioMessage(const QString& serverId,
                   reply);
 }
 
-void FileTransferManager::downloadFile(const QString& serverId,
+bool FileTransferManager::downloadFile(const QString& serverId,
                                        const QString& contactPubKey,
-                                       quint64 messageId) {
+                                       quint64 messageId, int itemIndex,
+                                       const QJSValue& onReady) {
   const QByteArray content =
       m_db->getMessageContent(serverId, contactPubKey, messageId);
-
   FileMessageData fileData;
-  if (!filemessage::deserialize(content, &fileData)) {
+  if (itemIndex >= 0) {
+    AlbumMessageData album;
+    if (!filemessage::deserializeAlbum(content, &album) ||
+        itemIndex >= album.items.size()) {
+      postInfoMessage(serverId, contactPubKey, tr("Album metadata is corrupted"));
+      return false;
+    }
+    fileData = album.items[itemIndex];
+  } else if (!filemessage::deserialize(content, &fileData)) {
     postInfoMessage(serverId, contactPubKey, tr("File metadata is corrupted"));
-    return;
+    return false;
+  }
+  return startDownload(serverId, contactPubKey, messageId, itemIndex, fileData,
+                       onReady, false);
+}
+
+bool FileTransferManager::startDownload(
+    const QString& serverId, const QString& contactPubKey, quint64 messageId,
+    int itemIndex, const FileMessageData& fileData, const QJSValue& onReady,
+    bool saveToDownloads) {
+  if (filemessage::hasLocalFile(fileData)) {
+    if (saveToDownloads)
+      emit saveToDownloadsRequested(fileData.localPath, fileData.fileName);
+    if (onReady.isCallable()) onReady.call({fileData.localPath});
+    return true;
   }
 
-  if (filemessage::hasLocalFile(fileData)) {
-    openLocalFile(fileData.localPath);
-    return;
+  QString downloadKey = transferKey(serverId, contactPubKey, messageId);
+  if (itemIndex >= 0) downloadKey += '#' + QString::number(itemIndex);
+  if (auto* active = m_activeDownloads.value(downloadKey)) {
+    if (active->canceled) return false;
+    active->saveToDownloads |= saveToDownloads;
+    if (onReady.isCallable()) active->readyCallbacks.append(onReady);
+    return true;
   }
 
   const QString accessToken = m_connectionManager->getAccessToken(serverId);
@@ -697,14 +725,14 @@ void FileTransferManager::downloadFile(const QString& serverId,
     qWarning() << "[FileTransferManager] [downloadFile] File API not ready, "
                   "skipping download"
                << "serverId=" << serverId << "messageId=" << messageId;
-    return;
+    return false;
   }
 
   QByteArray key = QByteArray::fromBase64(fileData.fileKey.toUtf8(),
                                           QByteArray::Base64UrlEncoding);
   if (key.size() != kKeySize) {
     postInfoMessage(serverId, contactPubKey, tr("File key is invalid"));
-    return;
+    return false;
   }
 
   auto* download = new PendingBlobDownload();
@@ -712,6 +740,9 @@ void FileTransferManager::downloadFile(const QString& serverId,
   download->contactPubKey = contactPubKey;
   download->messageId = messageId;
   download->fileData = fileData;
+  download->albumIndex = itemIndex;
+  download->saveToDownloads = saveToDownloads;
+  if (onReady.isCallable()) download->readyCallbacks.append(onReady);
   download->finalPath = makeUniqueTargetPath(fileData.fileName);
   download->workerThread = new QThread();
 
@@ -727,11 +758,9 @@ void FileTransferManager::downloadFile(const QString& serverId,
   connect(download->workerThread, &QThread::finished, download->workerThread,
           &QObject::deleteLater);
 
-  const QString downloadKey = transferKey(serverId, contactPubKey, messageId);
   download->downloadKey = downloadKey;
   m_activeDownloads.insert(downloadKey, download);
-  setTransferProgress(serverId, contactPubKey, messageId, tr("Downloading"),
-                      0.0);
+  updateDownloadProgress(download, 0.0);
   qWarning() << "[FileTransferManager] [downloadFile] Started download"
              << "messageId=" << messageId << "serverId=" << serverId
              << "fileId=" << fileData.fileId;
@@ -749,9 +778,7 @@ void FileTransferManager::downloadFile(const QString& serverId,
                                        : static_cast<qreal>(processedBytes) /
                                              static_cast<qreal>(totalBytes);
 
-            setTransferProgress(
-                activeDownload->serverId, activeDownload->contactPubKey,
-                activeDownload->messageId, tr("Downloading"), progress);
+            updateDownloadProgress(activeDownload, progress);
           });
 
   connect(download->worker, &BlobDownloadWorker::failed, this,
@@ -784,15 +811,25 @@ void FileTransferManager::downloadFile(const QString& serverId,
               return;
             }
 
-            clearTransferState(activeDownload->serverId,
-                               activeDownload->contactPubKey,
-                               activeDownload->messageId);
-            cleanupDownload(activeDownload);
+            failDownload(activeDownload, {});
           });
 
   download->workerThread->start();
   QMetaObject::invokeMethod(download->worker, "initialize",
                             Qt::QueuedConnection);
+  return true;
+}
+
+void FileTransferManager::updateDownloadProgress(PendingBlobDownload* download,
+                                                 qreal progress) {
+  if (download->albumIndex >= 0) {
+    m_messageModel->setAlbumItemDownloading(
+        download->serverId, download->contactPubKey, download->messageId,
+        download->albumIndex, true, progress);
+  } else {
+    setTransferProgress(download->serverId, download->contactPubKey,
+                        download->messageId, tr("Downloading"), progress);
+  }
 }
 
 QString FileTransferManager::localFileUrl(const QString& localPath) const {
@@ -807,8 +844,8 @@ QString FileTransferManager::localFileUrl(const QString& localPath) const {
   return QUrl::fromLocalFile(localPath).toString();
 }
 
-void FileTransferManager::openLocalFile(const QString& localPath) {
-  fileopener::openLocalFile(localPath);
+bool FileTransferManager::openLocalFile(const QString& localPath) {
+  return fileopener::openLocalFile(localPath);
 }
 
 void FileTransferManager::openContainingFolder(const QString& localPath) {
@@ -850,9 +887,10 @@ void FileTransferManager::cancelUpload(const QString& serverId,
 
 void FileTransferManager::cancelDownload(const QString& serverId,
                                          const QString& contactPubKey,
-                                         quint64 messageId) {
-  auto* download = m_activeDownloads.value(
-      transferKey(serverId, contactPubKey, messageId), nullptr);
+                                         quint64 messageId, int itemIndex) {
+  QString key = transferKey(serverId, contactPubKey, messageId);
+  if (itemIndex >= 0) key += '#' + QString::number(itemIndex);
+  auto* download = m_activeDownloads.value(key);
   if (download == nullptr) {
     qWarning() << "[FileTransferManager] [cancelDownload] No active download "
                   "for messageId="
@@ -872,8 +910,10 @@ void FileTransferManager::cancelDownload(const QString& serverId,
 void FileTransferManager::sendFile(const QString& serverId,
                                    const QString& contactPubKey,
                                    const QString& filePath) {
+  FileMessageData document;
+  document.mediaType = QStringLiteral("file");
   sendBlobMessage(serverId, contactPubKey, filePath,
-                  MessageModel::MESSAGE_TYPE::FILE, FileMessageData());
+                  MessageModel::MESSAGE_TYPE::FILE, document);
 }
 
 void FileTransferManager::sendBlobMessage(
@@ -1265,14 +1305,16 @@ void FileTransferManager::albumItemDone(AlbumUpload* album) {
   // completedItems == totalItems) owns the coordinator, so nothing to do here.
 }
 
-QVariantMap FileTransferManager::classifyFile(const QString& filePath) const {
+QVariantMap FileTransferManager::classifyFile(const QString& filePath,
+                                               bool asDocument) const {
   QVariantMap map;
   const QFileInfo info(filePath);
   const QMimeDatabase mimeDatabase;
   const QString mimeType =
       mimeDatabase.mimeTypeForFile(filePath, QMimeDatabase::MatchContent).name();
-  QString mediaType = detectMediaType(filePath, mimeType);  // image/video/""
-  const bool isAudio = mimeType.startsWith(QStringLiteral("audio/"));
+  QString mediaType = asDocument ? QStringLiteral("file")
+                                 : detectMediaType(filePath, mimeType);
+  const bool isAudio = !asDocument && mimeType.startsWith(QStringLiteral("audio/"));
   if (mediaType.isEmpty() && isAudio) {
     mediaType = QStringLiteral("audio");
   }
@@ -1319,16 +1361,50 @@ void FileTransferManager::pickFilesForStaging(const QString& serverId,
           if (path.isEmpty()) {
             continue;
           }
-          QVariantMap item = classifyFile(path);
+          // Even a document can have a photo, video or audio preview.
+          const QVariantMap item = classifyFile(path);
           if (mediaOnly && !item.value("isMedia").toBool()) {
             continue;  // drop non-media when the media picker was used
           }
           items.append(item);
         }
         if (!items.isEmpty()) {
-          emit filesPicked(serverId, contactPubKey, items);
+          emit filesPicked(serverId, contactPubKey, items, mediaOnly);
         }
       });
+}
+
+bool FileTransferManager::sendFilesSeparately(
+    const QString& serverId, const QString& contactPubKey,
+    const QStringList& paths, bool asDocuments, const QString& caption,
+    quint64 replyTo, const QString& replyPreview, const QString& replyKind,
+    bool replyIsOwn) {
+  if (paths.isEmpty() || serverId.isEmpty() || contactPubKey.isEmpty())
+    return false;
+  // Validate the entire selection before consuming its caption or reply.
+  for (const auto& path : paths) {
+    const QFileInfo file(path);
+    if (!file.isFile() || !file.isReadable()) return false;
+  }
+  ReplyInfo reply{replyTo, replyPreview, replyKind, replyIsOwn};
+  for (int i = 0; i < paths.size(); ++i) {
+    const QString& path = paths.at(i);
+    if (i == 0 && !caption.isEmpty()) {
+      // Only the album wire format carries a caption. Keep it on a single
+      // attachment, compatible with the mobile client's captioned sends.
+      sendAlbum(serverId, contactPubKey, {path}, caption, replyTo, replyPreview,
+                replyKind, replyIsOwn, {asDocuments});
+    } else {
+      const auto info = classifyFile(path, asDocuments);
+      FileMessageData file;
+      file.mediaType = info.value("mediaType").toString();
+      file.mimeType = info.value("mimeType").toString();
+      sendBlobMessage(serverId, contactPubKey, path, MessageModel::MESSAGE_TYPE::FILE,
+                      file, nullptr, -1, reply);
+    }
+    reply = {};
+  }
+  return true;
 }
 
 void FileTransferManager::sendAlbum(const QString& serverId,
@@ -1337,15 +1413,25 @@ void FileTransferManager::sendAlbum(const QString& serverId,
                                     const QString& caption, quint64 replyTo,
                                     const QString& replyPreview,
                                     const QString& replyKind, bool replyIsOwn,
-                                    const QStringList& documentPaths) {
-  QStringList validPaths;
-  for (const QString& path : filePaths) {
-    const QFileInfo info(path);
-    if (info.exists() && info.isFile()) {
-      validPaths.append(path);
-    }
+                                    const QList<bool>& asDocuments) {
+  // The same local path can be staged twice with different send modes.
+  // Classify each entry once and use it for both the bubble and the upload.
+  AlbumMessageData previewAlbum;
+  previewAlbum.caption = caption;
+  for (int i = 0; i < filePaths.size(); ++i) {
+    const QString& path = filePaths[i];
+    if (!QFileInfo(path).isFile()) continue;
+
+    const QVariantMap info = classifyFile(path, asDocuments.value(i));
+    FileMessageData item;
+    item.fileName = info.value("name").toString();
+    item.localPath = path;
+    item.fileSize = info.value("size").toULongLong();
+    item.mediaType = info.value("mediaType").toString();
+    item.mimeType = info.value("mimeType").toString();
+    previewAlbum.items.append(item);
   }
-  if (validPaths.isEmpty()) {
+  if (previewAlbum.items.isEmpty()) {
     postInfoMessage(serverId, contactPubKey, tr("No files to send"));
     return;
   }
@@ -1358,32 +1444,11 @@ void FileTransferManager::sendAlbum(const QString& serverId,
       static_cast<quint64>(QDateTime::currentDateTimeUtc().toSecsSinceEpoch());
   album->caption = caption;
   album->reply = ReplyInfo{replyTo, replyPreview, replyKind, replyIsOwn};
-  album->totalItems = validPaths.size();
-  album->outstanding = validPaths.size();
-  album->items.resize(validPaths.size());
-  album->deferredPaths.resize(validPaths.size());
-  album->itemMessageIds.resize(validPaths.size());
-
-  // Keep the explicit document choice even for paths with media suffixes.
-  const auto albumInfo = [this, &documentPaths](const QString& path) {
-    auto info = classifyFile(path);
-    if (documentPaths.contains(path)) info["mediaType"] = QStringLiteral("file");
-    return info;
-  };
-
-  // Optimistic bubble: preview the local originals right away.
-  AlbumMessageData previewAlbum;
-  previewAlbum.caption = caption;
-  for (const QString& path : validPaths) {
-    const QVariantMap info = albumInfo(path);
-    FileMessageData item;
-    item.fileName = info.value("name").toString();
-    item.localPath = path;
-    item.fileSize = info.value("size").toULongLong();
-    item.mediaType = info.value("mediaType").toString();
-    item.mimeType = info.value("mimeType").toString();
-    previewAlbum.items.append(item);
-  }
+  album->totalItems = previewAlbum.items.size();
+  album->outstanding = album->totalItems;
+  album->items.resize(album->totalItems);
+  album->deferredPaths.resize(album->totalItems);
+  album->itemMessageIds.resize(album->totalItems);
 
   m_activeAlbums.insert(album->messageId, album);
   m_messageModel->addPendingAlbumMessage(
@@ -1394,15 +1459,10 @@ void FileTransferManager::sendAlbum(const QString& serverId,
       serverId, contactPubKey, album->messageId, true, false, 0.0,
       tr("Uploading 0/%1").arg(album->totalItems));
 
-  for (int i = 0; i < validPaths.size(); ++i) {
-    const QVariantMap info = albumInfo(validPaths[i]);
-    FileMessageData fileData;
-    fileData.fileName = info.value("name").toString();
-    fileData.localPath = validPaths[i];
-    fileData.mediaType = info.value("mediaType").toString();
-    fileData.mimeType = info.value("mimeType").toString();
-    sendBlobMessage(serverId, contactPubKey, validPaths[i],
-                    MessageModel::MESSAGE_TYPE::FILE, fileData, album, i);
+  for (int i = 0; i < previewAlbum.items.size(); ++i) {
+    const auto& item = previewAlbum.items.at(i);
+    sendBlobMessage(serverId, contactPubKey, item.localPath,
+                    MessageModel::MESSAGE_TYPE::FILE, item, album, i);
   }
 }
 
@@ -1745,130 +1805,6 @@ void FileTransferManager::retryPendingAlbumUploads(const QString& serverId) {
   }
 }
 
-void FileTransferManager::downloadAlbumItem(const QString& serverId,
-                                            const QString& contactPubKey,
-                                            quint64 messageId, int itemIndex) {
-  const QByteArray content =
-      m_db->getMessageContent(serverId, contactPubKey, messageId);
-  AlbumMessageData album;
-  if (!filemessage::deserializeAlbum(content, &album)) {
-    postInfoMessage(serverId, contactPubKey, tr("Album metadata is corrupted"));
-    return;
-  }
-  if (itemIndex < 0 || itemIndex >= album.items.size()) {
-    return;
-  }
-
-  const FileMessageData& fileData = album.items[itemIndex];
-  if (filemessage::hasLocalFile(fileData)) {
-    openLocalFile(fileData.localPath);
-    return;
-  }
-
-  const QString albumItemKey =
-      transferKey(serverId, contactPubKey, messageId) + QStringLiteral("#") +
-      QString::number(itemIndex);
-  if (m_activeDownloads.contains(albumItemKey)) {
-    return;  // already downloading this item
-  }
-
-  const QString accessToken = m_connectionManager->getAccessToken(serverId);
-  const QString urlString = buildFilesUrl(serverId, fileData.fileId);
-  if (accessToken.isEmpty() || urlString.isEmpty()) {
-    // Not ready yet (auto-download racing the connection); abort quietly rather
-    // than spamming the chat -- it retries once the file API is available.
-    qWarning() << "[FileTransferManager] [downloadAlbumItem] File API not "
-                  "ready, skipping download"
-               << "serverId=" << serverId << "messageId=" << messageId
-               << "itemIndex=" << itemIndex;
-    return;
-  }
-
-  QByteArray key = QByteArray::fromBase64(fileData.fileKey.toUtf8(),
-                                          QByteArray::Base64UrlEncoding);
-  if (key.size() != kKeySize) {
-    postInfoMessage(serverId, contactPubKey, tr("File key is invalid"));
-    return;
-  }
-
-  auto* download = new PendingBlobDownload();
-  download->serverId = serverId;
-  download->contactPubKey = contactPubKey;
-  download->messageId = messageId;
-  download->albumIndex = itemIndex;
-  download->downloadKey = albumItemKey;
-  download->fileData = fileData;
-  download->finalPath = makeUniqueTargetPath(fileData.fileName);
-  download->workerThread = new QThread();
-
-  const bool ignoreSslErrors =
-      m_settingsManager != nullptr &&
-      m_settingsManager->getBoolSetting("ignoreSslErrors", false);
-  download->worker =
-      new BlobDownloadWorker(urlString, accessToken, ignoreSslErrors,
-                             download->finalPath, key, fileData.fileSize);
-  download->worker->moveToThread(download->workerThread);
-  connect(download->workerThread, &QThread::finished, download->worker,
-          &QObject::deleteLater);
-  connect(download->workerThread, &QThread::finished, download->workerThread,
-          &QObject::deleteLater);
-
-  m_activeDownloads.insert(albumItemKey, download);
-  m_messageModel->setAlbumItemDownloading(serverId, contactPubKey, messageId,
-                                          itemIndex, true, 0.0);
-
-  connect(download->worker, &BlobDownloadWorker::progressUpdated, this,
-          [this, albumItemKey](quint64 processedBytes, quint64 totalBytes) {
-            auto* activeDownload = m_activeDownloads.value(albumItemKey, nullptr);
-            if (activeDownload == nullptr) {
-              return;
-            }
-            const qreal progress = totalBytes == 0
-                                       ? 0.0
-                                       : static_cast<qreal>(processedBytes) /
-                                             static_cast<qreal>(totalBytes);
-            m_messageModel->setAlbumItemDownloading(
-                activeDownload->serverId, activeDownload->contactPubKey,
-                activeDownload->messageId, activeDownload->albumIndex, true,
-                progress);
-          });
-
-  connect(download->worker, &BlobDownloadWorker::failed, this,
-          [this, albumItemKey](const QString& errorText) {
-            auto* activeDownload = m_activeDownloads.value(albumItemKey, nullptr);
-            if (activeDownload == nullptr) {
-              return;
-            }
-            failDownload(activeDownload, errorText);
-          });
-
-  connect(download->worker, &BlobDownloadWorker::completed, this,
-          [this, albumItemKey]() {
-            auto* activeDownload = m_activeDownloads.value(albumItemKey, nullptr);
-            if (activeDownload == nullptr) {
-              return;
-            }
-            finishDownload(activeDownload);
-          });
-
-  connect(download->worker, &BlobDownloadWorker::canceled, this,
-          [this, albumItemKey]() {
-            auto* activeDownload = m_activeDownloads.value(albumItemKey, nullptr);
-            if (activeDownload == nullptr) {
-              return;
-            }
-            m_messageModel->setAlbumItemDownloading(
-                activeDownload->serverId, activeDownload->contactPubKey,
-                activeDownload->messageId, activeDownload->albumIndex, false,
-                0.0);
-            cleanupDownload(activeDownload);
-          });
-
-  download->workerThread->start();
-  QMetaObject::invokeMethod(download->worker, "initialize",
-                            Qt::QueuedConnection);
-}
-
 void FileTransferManager::startUploadRequest(PendingUpload* upload) {
   QFile* device = new QFile(upload->encryptedPath);
   if (!device->open(QIODevice::ReadOnly)) {
@@ -2184,6 +2120,14 @@ void FileTransferManager::onChatOpened(const QString& serverId,
 
 void FileTransferManager::onMessageDeleteRequested(
     quint64 messageId, const QString& serverId, const QString& contactPubKey) {
+  // A deleted message must never trigger a deferred open or save.
+  for (auto* download : std::as_const(m_activeDownloads)) {
+    if (download->messageId == messageId && download->serverId == serverId &&
+        download->contactPubKey == contactPubKey) {
+      cancelDownload(serverId, contactPubKey, messageId, download->albumIndex);
+    }
+  }
+
   // Cancel active upload (if uploading right now)
   cancelUpload(serverId, contactPubKey, messageId);
 
@@ -2207,10 +2151,19 @@ QString FileTransferManager::makeUniqueTargetPath(
   const QString baseName = info.completeBaseName().isEmpty()
                                ? QStringLiteral("file")
                                : info.completeBaseName();
-  const QString suffix = info.completeSuffix();
+  const QString suffix = info.suffix();
+  // QSaveFile does not create its final path until commit. Two simultaneous
+  // downloads named alike must still have distinct files for open/save.
+  const auto available = [this](const QString& path) {
+    if (QFileInfo::exists(path)) return false;
+    for (const auto* download : m_activeDownloads) {
+      if (download->finalPath == path) return false;
+    }
+    return true;
+  };
 
   QString candidate = directory + QLatin1Char('/') + info.fileName();
-  if (!QFileInfo::exists(candidate)) {
+  if (available(candidate)) {
     return candidate;
   }
 
@@ -2220,7 +2173,7 @@ QString FileTransferManager::makeUniqueTargetPath(
             ? QStringLiteral("%1_%2").arg(baseName).arg(index)
             : QStringLiteral("%1_%2.%3").arg(baseName).arg(index).arg(suffix);
     candidate = directory + QLatin1Char('/') + numberedName;
-    if (!QFileInfo::exists(candidate)) {
+    if (available(candidate)) {
       return candidate;
     }
   }
@@ -2332,29 +2285,14 @@ void FileTransferManager::downloadToDownloads(const QString& serverId,
   AlbumMessageData album;
   if (filemessage::deserializeAlbum(content, &album) && !album.items.isEmpty()) {
     for (int i = 0; i < album.items.size(); ++i) {
-      const FileMessageData& item = album.items[i];
-      if (filemessage::hasLocalFile(item)) {
-        emit saveToDownloadsRequested(item.localPath, item.fileName);
-      } else {
-        const QString key = transferKey(serverId, contactPubKey, messageId) +
-                            QStringLiteral("#") + QString::number(i);
-        m_saveAfterDownload.insert(key);
-        downloadAlbumItem(serverId, contactPubKey, messageId, i);
-      }
+      startDownload(serverId, contactPubKey, messageId, i, album.items[i], {}, true);
     }
     return;
   }
 
   FileMessageData fileData;
-  if (!filemessage::deserialize(content, &fileData)) {
-    return;
-  }
-  if (filemessage::hasLocalFile(fileData)) {
-    emit saveToDownloadsRequested(fileData.localPath, fileData.fileName);
-    return;
-  }
-  m_saveAfterDownload.insert(transferKey(serverId, contactPubKey, messageId));
-  downloadFile(serverId, contactPubKey, messageId);
+  if (filemessage::deserialize(content, &fileData))
+    startDownload(serverId, contactPubKey, messageId, -1, fileData, {}, true);
 }
 
 QUrl FileTransferManager::suggestedSaveUrl(const QString& displayName) const {
@@ -2541,11 +2479,14 @@ void FileTransferManager::finishDownload(PendingBlobDownload* download) {
     clearTransferState(download->serverId, download->contactPubKey,
                        download->messageId);
   }
-  if (m_saveAfterDownload.remove(download->downloadKey)) {
-    emit saveToDownloadsRequested(download->finalPath,
-                                  download->fileData.fileName);
-  }
+  const QString path = download->finalPath;
+  const QString name = download->fileData.fileName;
+  const bool save = download->saveToDownloads && !download->canceled;
+  const auto callbacks = download->canceled ? QList<QJSValue>()
+                                            : std::move(download->readyCallbacks);
   cleanupDownload(download);
+  if (save) emit saveToDownloadsRequested(path, name);
+  for (const auto& callback : callbacks) callback.call({path});
 }
 
 void FileTransferManager::clearTransferState(const QString& serverId,

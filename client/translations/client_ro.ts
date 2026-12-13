@@ -320,6 +320,10 @@
 <context>
     <name>EmojiPicker</name>
     <message>
+        <source>Backspace</source>
+        <translation>Șterge</translation>
+    </message>
+    <message>
         <location filename="../EmojiPicker.qml" line="+131"/>
         <source>No recent emoji yet</source>
         <translation>Niciun emoji recent</translation>
@@ -1929,6 +1933,26 @@ Nu putem garanta confidențialitatea corespondenței dacă dispozitivul pe care 
         <source>Enter your recovery words in their original order.</source>
         <translation>Introdu cuvintele în ordinea inițială.</translation>
     </message>
+    <message>
+        <source>Open</source>
+        <translation>Deschide</translation>
+    </message>
+    <message>
+        <source>Do you want to open this file?</source>
+        <translation>Vrei să deschizi acest fișier?</translation>
+    </message>
+    <message>
+        <source>Could not open file</source>
+        <translation>Fișierul nu a putut fi deschis</translation>
+    </message>
+    <message>
+        <source>Could not download file</source>
+        <translation>Fișierul nu a putut fi descărcat</translation>
+    </message>
+    <message>
+        <source>Save as…</source>
+        <translation>Salvează ca…</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>
@@ -2341,6 +2365,99 @@ Nu putem garanta confidențialitatea corespondenței dacă dispozitivul pe care 
         <location line="+25"/>
         <source>Voice message file is unavailable</source>
         <translation>Fișierul de mesaj vocal nu este disponibil</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentSheet</name>
+    <message>
+        <source>Recent files</source>
+        <translation>Fișiere recente</translation>
+    </message>
+    <message>
+        <source>Selected files</source>
+        <translation>Fișiere selectate</translation>
+    </message>
+    <message>
+        <source>Add more</source>
+        <translation>Adaugă altele</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentCaption</name>
+    <message>
+        <source>Add a caption…</source>
+        <translation>Adaugă o descriere…</translation>
+    </message>
+</context>
+<context>
+    <name>DesktopAttachments</name>
+    <message>
+        <source>1 image selected</source>
+        <translation>O imagine selectată</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n images selected</source>
+        <translation>
+            <numerusform>%n imagine selectată</numerusform>
+            <numerusform>%n imagini selectate</numerusform>
+            <numerusform>%n de imagini selectate</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 video selected</source>
+        <translation>Un videoclip selectat</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n videos selected</source>
+        <translation>
+            <numerusform>%n videoclip selectat</numerusform>
+            <numerusform>%n videoclipuri selectate</numerusform>
+            <numerusform>%n de videoclipuri selectate</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 file selected</source>
+        <translation>Un fișier selectat</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n files selected</source>
+        <translation>
+            <numerusform>%n fișier selectat</numerusform>
+            <numerusform>%n fișiere selectate</numerusform>
+            <numerusform>%n de fișiere selectate</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Pauză</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Redă</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Elimină %1</translation>
+    </message>
+    <message>
+        <source>Send as files</source>
+        <translation>Trimite ca fișiere</translation>
+    </message>
+    <message>
+        <source>A selected file is no longer available.</source>
+        <translation>Un fișier selectat nu mai este disponibil.</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Adaugă</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Anulează</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Trimite</translation>
     </message>
 </context>
 </TS>

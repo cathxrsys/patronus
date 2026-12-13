@@ -22,6 +22,7 @@ class EmoteEditor : public QObject {
   QString plainText() const;
   Q_INVOKABLE QString expandedText(int from, int to) const;
   Q_INVOKABLE bool copySelection(bool cut);
+  Q_INVOKABLE void pickerBackspace();
   Q_INVOKABLE void refresh();
 
  signals:

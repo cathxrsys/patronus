@@ -320,6 +320,10 @@
 <context>
     <name>EmojiPicker</name>
     <message>
+        <source>Backspace</source>
+        <translation>Backsteg</translation>
+    </message>
+    <message>
         <location filename="../EmojiPicker.qml" line="+131"/>
         <source>No recent emoji yet</source>
         <translation>Inga nyliga emojier än</translation>
@@ -1929,6 +1933,26 @@ Vi kan inte garantera konfidentialitet för korrespondens om enheten där klient
         <source>Enter your recovery words in their original order.</source>
         <translation>Ange orden i deras ursprungliga ordning.</translation>
     </message>
+    <message>
+        <source>Open</source>
+        <translation>Öppna</translation>
+    </message>
+    <message>
+        <source>Do you want to open this file?</source>
+        <translation>Vill du öppna den här filen?</translation>
+    </message>
+    <message>
+        <source>Could not open file</source>
+        <translation>Det gick inte att öppna filen</translation>
+    </message>
+    <message>
+        <source>Could not download file</source>
+        <translation>Det gick inte att ladda ner filen</translation>
+    </message>
+    <message>
+        <source>Save as…</source>
+        <translation>Spara som…</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>
@@ -2341,6 +2365,96 @@ Vi kan inte garantera konfidentialitet för korrespondens om enheten där klient
         <location line="+25"/>
         <source>Voice message file is unavailable</source>
         <translation>Röstmeddelandefilen är inte tillgänglig</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentSheet</name>
+    <message>
+        <source>Recent files</source>
+        <translation>Senaste filer</translation>
+    </message>
+    <message>
+        <source>Selected files</source>
+        <translation>Valda filer</translation>
+    </message>
+    <message>
+        <source>Add more</source>
+        <translation>Lägg till fler</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentCaption</name>
+    <message>
+        <source>Add a caption…</source>
+        <translation>Lägg till bildtext…</translation>
+    </message>
+</context>
+<context>
+    <name>DesktopAttachments</name>
+    <message>
+        <source>1 image selected</source>
+        <translation>1 bild vald</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n images selected</source>
+        <translation>
+            <numerusform>%n bild vald</numerusform>
+            <numerusform>%n bilder valda</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 video selected</source>
+        <translation>1 video vald</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n videos selected</source>
+        <translation>
+            <numerusform>%n video vald</numerusform>
+            <numerusform>%n videor valda</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 file selected</source>
+        <translation>1 fil vald</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n files selected</source>
+        <translation>
+            <numerusform>%n fil vald</numerusform>
+            <numerusform>%n filer valda</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Paus</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Spela upp</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Ta bort %1</translation>
+    </message>
+    <message>
+        <source>Send as files</source>
+        <translation>Skicka som filer</translation>
+    </message>
+    <message>
+        <source>A selected file is no longer available.</source>
+        <translation>En vald fil är inte längre tillgänglig.</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Lägg till</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Skicka</translation>
     </message>
 </context>
 </TS>
