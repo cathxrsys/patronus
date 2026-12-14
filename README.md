@@ -60,6 +60,8 @@ If you already know why this project exists and just want the right entry point:
 
 <a href="screenshots/desktop-chat-files.png"><img src="screenshots/desktop-chat-files.png" width="640" alt="A talk schedule and photo credits shared as TXT and CSV files on desktop"></a>
 
+<a href="screenshots/desktop-chat-formatting.png"><img src="screenshots/desktop-chat-formatting.png" width="640" alt="Bold, italic and monospace text with a syntax-highlighted C++ code block on desktop"></a>
+
 <a href="screenshots/desktop-call.png"><img src="screenshots/desktop-call.png" width="240" alt="Incoming call on desktop"></a>
 
 ### Mobile · Мобильная версия

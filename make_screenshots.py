@@ -27,27 +27,31 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent
 BUILD = ROOT / "client/build-debug"
-# Demo contacts use the numbered images in avatars-test/ in list order.
-CONTACTS = [
-    ("antfu", "Angel", ""),
-    ("sindresorhus", "Fire Smooth", "The library has a copy of the banned book."),
-    ("yyx990803", "Shadow", "Can we get captions for the panel?"),
-    ("mitsuhiko", "Ancient", "I'll bring the guide to digital privacy."),
-    ("tj", "Nebula", "Found a photo from the first Pride march here."),
-    ("kentcdodds", "Chill", "The wheelchair ramp is by the main door."),
-    ("gaearon", "Dead", "The press freedom exhibit opens Friday."),
-    ("addyosmani", "Aurora", "I've got the flyers in three languages."),
-    ("ThePrimeagen", "Glitch", "I can help set up the projector."),
-]
-PIN_RANKS = {"antfu": 2, "gaearon": 1}
-DIALOG = [
-    (0, "Coming to the human rights talk tonight?"),
-    (1, ":nodders: Yeah! Are they taking questions?"),
-    (0, "They are. You can leave one on a card."),
-    (1, "Do I have to put my name on it?"),
-    (0, "Nope. Some people can't speak freely at work."),
-    (1, "Glad I asked. I'll bring a pen. :noted:"),
-]
+# Message columns: isOwn, isSended, isReceived, isReaded.
+INCOMING = (0, 1, 1, 1)
+UNREAD = (0, 1, 1, 0)
+SENDING = (1, 0, 0, 0)
+SENT = (1, 1, 0, 0)
+DELIVERED = (1, 1, 1, 0)
+READ = (1, 1, 1, 1)
+
+PIN_RANKS = {"stfu": 2, "gaearon": 1}
+CALLER = "qwecloud"
+
+# Style bits from client/src/textformat.h.
+BOLD = 1
+ITALIC = 2
+MONO = 16
+
+ZERO_MEMORY_CODE = r"""```C++
+void CoreCrypto::secure_memory_zero(std::string& buf) {
+  // Zero memory without compiler optimization
+  volatile char* p = const_cast<volatile char*>(buf.data());
+  for (size_t i = 0; i < buf.size(); ++i) p[i] = '\0';
+  buf.clear();
+}
+```"""
+
 
 # Qt loads this driver via its -testability command line option. Drive the
 # real QML page and grab its rendered window, independent of focus or occlusion.
@@ -160,11 +164,16 @@ extern "C" Q_DECL_EXPORT void qt_testability_init() {
             if (!mobile) main->setHeight(720);
         } else if (stage == 3) {
             capture(main, mobile ? "mobile-chat-media" : "desktop-chat-media", mobile);
+        } else if (stage == 5) {
+            capture(main, mobile ? "mobile-chat-files" : "desktop-chat-files", mobile);
+            if (!mobile) main->setHeight(730);
         }
-        if (stage >= 1 && stage <= 4) {
+        const int callStage = mobile ? 5 : 7; // Only desktop scrolls to the code sample.
+        if (stage >= 1 && stage < callStage) {
             auto page = eval("currentMainPage()").value<QObject *>();
             // Repeat after the delegates have settled at their natural heights.
-            const auto anchor = qEnvironmentVariable(stage <= 2 ? "CAPTURE_VIDEO_ID" : "CAPTURE_FILE_ID");
+            const char *anchors[] = {"CAPTURE_VIDEO_ID", "CAPTURE_FILE_ID", "CAPTURE_FORMATTING_ID"};
+            const auto anchor = qEnvironmentVariable(anchors[(stage - 1) / 2]);
             QQmlExpression scroll(qmlContext(page), page,
                 "mainChatContainer.stopFollowingBottom(); messagesList.forceLayout(); "
                 "var idx = messageModel.indexOfMessageId(" + anchor + "); "
@@ -173,8 +182,19 @@ extern "C" Q_DECL_EXPORT void qt_testability_init() {
                 "var item = messagesList.itemAtIndex(idx); if (item) messagesList.contentY = item.y - 8");
             scroll.evaluate();
             if (scroll.hasError()) qFatal("%s", qPrintable(scroll.error().toString()));
-        } else if (stage == 5) {
-            capture(main, mobile ? "mobile-chat-files" : "desktop-chat-files", mobile);
+        } else if (stage == callStage) {
+            if (!mobile) capture(main, "desktop-chat-formatting", false);
+            const auto callerName = qEnvironmentVariable("CAPTURE_CALLER");
+            QVariantMap caller;
+            const auto contacts = eval("contactsModel.getContacts()").toMap();
+            for (const auto &contact : contacts) {
+                const auto data = contact.toMap();
+                if (data.value("firstName").toString() == callerName) {
+                    caller = data;
+                    break;
+                }
+            }
+            if (caller.isEmpty()) qFatal("Missing demo caller: %s", qPrintable(callerName));
             // The desktop binary's CallManager always opens a desktop window,
             // including in mobile preview. Mount the Android component exactly
             // where CallManager mounts it on a phone.
@@ -185,10 +205,10 @@ extern "C" Q_DECL_EXPORT void qt_testability_init() {
                 {"mainTitleText", QCoreApplication::translate("CallManager", "Incoming Call")},
                 {"mainCallInfo", QCoreApplication::translate("CallManager", "Incoming Call")},
                 {"descriptionCallVisible", false},
-                {"firstName", eval("contactsModel.getFirstName(0)")},
-                {"contactServer", eval("contactsModel.getServer(0)")},
-                {"contactPubKey", eval("contactsModel.getPubKeyFingerprint(0)")},
-                {"avatarSource", eval("contactsModel.getAvatarSource(0)")}
+                {"firstName", caller.value("firstName")},
+                {"contactServer", caller.value("server")},
+                {"contactPubKey", caller.value("pubkeyFingerprint")},
+                {"avatarSource", caller.value("avatarSource")}
             };
             call = component.createWithInitialProperties(props, ctx);
             if (!call) qFatal("%s", qPrintable(component.errorString()));
@@ -199,7 +219,7 @@ extern "C" Q_DECL_EXPORT void qt_testability_init() {
             } else {
                 qobject_cast<QQuickWindow *>(call)->show();
             }
-        } else if (stage == 6) {
+        } else if (stage == callStage + 1) {
             capture(mobile ? main : qobject_cast<QQuickWindow *>(call),
                     mobile ? "mobile-call" : "desktop-call", mobile);
             timer->stop();
@@ -236,8 +256,24 @@ def attachment(path, media_type, mime_type, duration=0):
             "media_type": media_type, "mime_type": mime_type, "duration_ms": duration}
 
 
-def document(own, path, mime_type):
-    return own, path.name, 3, attachment(path, "file", mime_type)
+def text(status, *parts):
+    """Combine plain strings and (string, style) pairs into a text message."""
+    body = []
+    spans = []
+    offset = 0
+    for part in parts:
+        fragment, style = (part, 0) if isinstance(part, str) else part
+        body.append(fragment)
+        # QString offsets and lengths count UTF-16 code units.
+        length = len(fragment.encode("utf-16-le")) // 2
+        if style:
+            spans.append((offset, length, style))
+        offset += length
+    return status, "".join(body), 0, spans or None
+
+
+def document(status, path, mime_type):
+    return status, path.name, 3, attachment(path, "file", mime_type)
 
 
 def make_voice(folder):
@@ -269,7 +305,7 @@ def make_voice(folder):
     return attachment(voice, "audio", "application/x-core-voice-opus", duration)
 
 
-def media_messages(folder):
+def demo_chats(folder):
     # Library of Congress, March on Washington, August 1963. The catalog URLs
     # are https://www.loc.gov/resource/ppmsca.<number>/ for these originals.
     sources = [("37229", "marchers"), ("37245", "placards"), ("03130", "reflecting-pool")]
@@ -307,30 +343,66 @@ def media_messages(folder):
     album = {"caption": album_caption,
              "items": [attachment(p, "image", "image/jpeg") for p in photos[1:]]}
     # MessageModel::MESSAGE_TYPE: FILE=3, AUDIO=4, ALBUM=5.
-    return [document(0, schedule, "text/plain"),
-            (0, "We have half an hour for questions.", 0, None),
-            (1, "Do you have the photo credits?", 0, None),
-            document(0, credits, "text/csv"),
-            (0, "The links go straight to the library catalog.", 0, None),
-            (1, "I'll put the credits on the last slide.", 0, None),
-            (0, "Can I see the slideshow?", 0, None),
-            (1, "Sure, here it is.", 0, None),
-            (1, "Video", 3, attachment(video, "video", "video/mp4", 6000)),
-            (0, album_caption, 5, album),
-            (0, "Here's the voting rights photo for tonight.", 0, None),
-            (0, "Photo", 3, attachment(photos[0], "image", "image/jpeg")),
-            document(1, archive, "application/zip"),
-            (1, "Voice message", 4, make_voice(folder)),
-            (0, "Thanks for bringing the photos! :peepolove:", 0, None)]
+    conversation = [
+        text(INCOMING, "Coming to the human rights talk tonight?"),
+        text(READ, ":nodders: Yeah! Are they taking questions?"),
+        text(INCOMING, "They are. You can leave one on a card."),
+        text(READ, "Do I have to put my name on it?"),
+        text(INCOMING, "Nope. Some people can't speak freely at work."),
+        text(READ, "Glad I asked. I'll bring a pen. :noted:"),
+        text(INCOMING, "did you push the ", ("password fix", BOLD), "? still seeing ", ("clear()", MONO), " here"),
+        text(READ, "I ", ("thought", ITALIC), " I did. this is what I've got locally"),
+        text(READ, ZERO_MEMORY_CODE),
+        text(READ, "ah, forgot to push :oopsie:"),
+        text(READ, "try now"),
+        text(INCOMING, "yep, got it"),
+        text(INCOMING, "I'll take a look on the train"),
+        document(INCOMING, schedule, "text/plain"),
+        text(INCOMING, "We have half an hour for questions."),
+        text(READ, "Do you have the photo credits?"),
+        document(INCOMING, credits, "text/csv"),
+        text(INCOMING, "The links go straight to the library catalog."),
+        text(READ, "I'll put the credits on the last slide."),
+        text(INCOMING, "Can I see the slideshow?"),
+        text(READ, "Sure, here it is."),
+        (READ, "Video", 3, attachment(video, "video", "video/mp4", 6000)),
+        (INCOMING, album_caption, 5, album),
+        text(INCOMING, "Here's the voting rights photo for tonight."),
+        (INCOMING, "Photo", 3, attachment(photos[0], "image", "image/jpeg")),
+        document(READ, archive, "application/zip"),
+        (READ, "Voice message", 4, make_voice(folder)),
+        text(INCOMING, "Thanks for bringing the photos! :peepolove:"),
+    ]
+
+    # Avatar order, not display order. Pinning keeps the week-old chat visible.
+    # Use a file for SENDING so reconnecting cannot retry an unsent text.
+    return [
+        ("stfu", "Angel", 0, "09:40", conversation),
+        ("sindresorhus", "Fire Smooth", 0, "09:38", [
+            document(SENDING, archive, "application/zip")]),
+        ("yyx990803", "Shadow", 0, "09:12", [
+            text(UNREAD, "I checked the room."),
+            text(UNREAD, "The projector works!"),
+            text(UNREAD, "Can we get captions for the panel?")]),
+        ("mitsuhiko", "Ancient", 1, "18:23", [
+            text(SENT, "I'll bring the guide to digital privacy.")]),
+        ("tj", "Nebula", 2, "14:35", [
+            text(UNREAD, "Found a photo from the first Pride march here.")]),
+        (CALLER, "Chill", 6, "11:08", [
+            text(DELIVERED, "The wheelchair ramp is by the main door.")]),
+        ("gaearon", "Dead", 7, "17:51", [
+            text(READ, "The press freedom exhibit opens Friday.")]),
+        ("addyosmani", "Aurora", 9, "16:04", [
+            text(READ, "I've got the flyers in three languages.")]),
+        ("ThePrimeagen", "Glitch", 14, "12:27", [
+            text(INCOMING, "I can help set up the projector.")]),
+    ]
 
 
 def seed(profile, *, oled=False, chat_bg=None, lg_border=None):
-    now = dt.datetime.now().astimezone()
-    morning = now.replace(hour=9, minute=40, second=0, microsecond=0)
-    if morning > now:
-        morning -= dt.timedelta(days=1)
-    end = int(morning.timestamp())
-    media = media_messages(profile)
+    chats = demo_chats(profile)
+    # The simulated phone clock always shows 09:41, even on early morning runs.
+    today = dt.date.today()
     anchors = {}
     catalog = (ROOT / "client/NameStylePresets.js").read_text()
     presets = dict(re.findall(r'name:\s*"([^"]+)"\s*,\s*css:\s*"([^"]+)"', catalog))
@@ -344,24 +416,25 @@ def seed(profile, *, oled=False, chat_bg=None, lg_border=None):
             db.execute("INSERT OR REPLACE INTO textsettings (name, value) VALUES ('liquidGlass', ?)",
                        (json.dumps({"borderOpacity": lg_border}),))
         server, = db.execute("SELECT value FROM textsettings WHERE name='serverAddress'").fetchone()
-        for index, (nick, preset, preview) in enumerate(CONTACTS):
+        for index, (nick, preset, days_ago, clock, messages) in enumerate(chats):
             key = hashlib.sha256(f"demo-{index}".encode()).hexdigest()
-            stamp = end - index * 1800
+            day = today - dt.timedelta(days=days_ago)
+            stamp = int(dt.datetime.combine(day, dt.time.fromisoformat(clock)).timestamp())
             seen = dt.datetime.fromtimestamp(stamp, dt.timezone.utc).isoformat()
             picture = ROOT / "avatars-test" / f"{index + 1}.jpg"
             db.execute("INSERT INTO contacts(serverAddress,pubKey,firstName,nameStyle,avatar,lastOnline,pinRank) "
                        "VALUES(?,?,?,?,?,?,?)",
                        (server, key, nick, presets[preset], picture.read_bytes(), seen, PIN_RANKS.get(nick, 0)))
-            messages = [(0, preview, 0, None)] if index else [
-                (own, body, 0, None) for own, body in DIALOG] + media
-            for i, (own, body, kind, content) in enumerate(messages):
+            for i, (status, body, kind, content) in enumerate(messages):
                 sent = stamp - (len(messages) - 1 - i) * 60
                 db.execute("INSERT INTO messages(id,serverAddress,fromPubKey,type,text,t,content,"
-                           "isOwn,isSended,isReceived,isReaded) VALUES(?,?,?,?,?,?,?,?,1,1,?)",
+                           "isOwn,isSended,isReceived,isReaded) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                            (sent, server, key, kind, body, sent,
-                            json.dumps(content).encode() if content else None, own, index not in (2, 4)))
-                if content and content.get("media_type") in ("video", "file"):
-                    anchors.setdefault(content["media_type"], sent)
+                            json.dumps(content).encode() if content else None, *status))
+                if index == 0 and content:
+                    anchor = "formatting" if kind == 0 else content.get("media_type")
+                    if anchor in ("video", "file", "formatting"):
+                        anchors.setdefault(anchor, sent)
     return anchors
 
 
@@ -439,7 +512,7 @@ def main():
                         source, "-o", work / "libqttestability.so", *shlex.split(flags)], check=True)
         profile = work / "PatronusData"
         profile.mkdir()
-        env.update(APPIMAGE=str(work / "patronus"), HOME=tmp, CAPTURE_DIR=tmp,
+        env.update(APPIMAGE=str(work / "patronus"), HOME=tmp, CAPTURE_DIR=tmp, CAPTURE_CALLER=CALLER,
                    XDG_CONFIG_HOME=str(work / "config"), XDG_DATA_HOME=str(work / "data"),
                    XDG_CACHE_HOME=str(work / "cache"),
                    QT_SCALE_FACTOR="2", PULSE_SERVER="unix:/dev/null",
@@ -460,13 +533,14 @@ def main():
         with hidden_display(work, env):
             run("--mobile_preview", init=True)
             anchors = seed(profile, **vars(args))
-            env["CAPTURE_VIDEO_ID"] = str(anchors["video"])
-            env["CAPTURE_FILE_ID"] = str(anchors["file"])
+            for name, message_id in anchors.items():
+                env[f"CAPTURE_{name.upper()}_ID"] = str(message_id)
             run()
             run("--mobile_preview")
         output = ROOT / "screenshots"
-        names = ("desktop-chat", "desktop-chat-media", "desktop-chat-files", "desktop-call",
-                 "mobile-chats", "mobile-chat", "mobile-chat-media", "mobile-chat-files", "mobile-call")
+        names = ("desktop-chat", "desktop-chat-media", "desktop-chat-files", "desktop-chat-formatting",
+                 "desktop-call", "mobile-chats", "mobile-chat", "mobile-chat-media", "mobile-chat-files",
+                 "mobile-call")
         for name in names:
             if not (work / f"{name}.png").is_file():
                 raise SystemExit(f"Отсутствует снимок {name}")
