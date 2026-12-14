@@ -170,7 +170,8 @@ QVariantMap EmoteCatalog::previewLayout(const QString& text, int pixels,
 QVariantMap EmoteCatalog::messageLayout(const QString& text, int pixels,
                                         FontHelper* fonts,
                                         const QVariantList& formats,
-                                        const QColor& linkColor) const {
+                                        const QColor& linkColor,
+                                        int codePixels) const {
   if (!fonts || text.isEmpty()) return {};
   QVariantList parts;
   qreal width = 0;
@@ -202,11 +203,17 @@ QVariantMap EmoteCatalog::messageLayout(const QString& text, int pixels,
     const auto code = text.mid(fence.body, fence.bodyEnd - fence.body);
     parts.append(QVariantMap{{"code", code}, {"language", fence.language}});
     QFont font(textformat::CodeFamily);
-    font.setPixelSize(12);
+    font.setPixelSize(codePixels);
     const QFontMetricsF metrics(font);
+    const auto lines = QStringView(code).split('\n');
+    const int digits = qMax(2, int(QString::number(lines.size()).size()));
+    // Match CodeBlock's line numbers, keeping the existing horizontal padding.
+    const auto gutter = 17 + qCeil(digits * metrics.horizontalAdvance('0'));
     width = qMax(width, 230.);
-    for (const auto& line : QStringView(code).split('\n'))
-      width = qMax(width, 62 + metrics.horizontalAdvance(line.toString()));
+    for (const auto& line : lines) {
+      const auto lineWidth = metrics.horizontalAdvance(line.toString());
+      width = qMax(width, gutter + 30 + lineWidth);
+    }
     pos = fence.end + 1;
   }
   prose(pos, text.size());

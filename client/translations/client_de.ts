@@ -604,6 +604,10 @@
         <translation>Scrollschritt</translation>
     </message>
     <message>
+        <source>Font size</source>
+        <translation>Schriftgröße</translation>
+    </message>
+    <message>
         <source>Use the active theme&apos;s background</source>
         <translation>Hintergrund des aktiven Designs verwenden</translation>
     </message>

@@ -604,6 +604,10 @@
         <translation>Pas de derulare</translation>
     </message>
     <message>
+        <source>Font size</source>
+        <translation>Dimensiunea fontului</translation>
+    </message>
+    <message>
         <source>Use the active theme&apos;s background</source>
         <translation>Folosește fundalul temei active</translation>
     </message>

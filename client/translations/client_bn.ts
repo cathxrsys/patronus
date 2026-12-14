@@ -1545,6 +1545,10 @@ You can compare it with the fingerprint shown on their device.</source>
         <translation>স্ক্রলের ধাপ</translation>
     </message>
     <message>
+        <source>Font size</source>
+        <translation>ফন্টের আকার</translation>
+    </message>
+    <message>
         <source>Use the active theme&apos;s background</source>
         <translation>সক্রিয় থিমের পটভূমি ব্যবহার করুন</translation>
     </message>

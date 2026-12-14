@@ -604,6 +604,10 @@
         <translation>Rullningssteg</translation>
     </message>
     <message>
+        <source>Font size</source>
+        <translation>Teckenstorlek</translation>
+    </message>
+    <message>
         <source>Use the active theme&apos;s background</source>
         <translation>Använd det aktiva temats bakgrund</translation>
     </message>

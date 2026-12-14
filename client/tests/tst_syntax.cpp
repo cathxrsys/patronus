@@ -1,8 +1,10 @@
+#include <QAbstractTextDocumentLayout>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTest>
+#include <QTextBlock>
 
 #include "../src/emoteeditor.h"
 #include "../syntax_highlight/highlighter.h"
@@ -129,6 +131,7 @@ class SyntaxTest : public QObject {
           property var violet: ThemeViolet {}
           property var theme: currentThemeKey === "violet" ? violet : terminal
           property bool useThemeCodeBackground: true
+          property int codePixelSize: 12
           property color messageBubbleRim: "gray"
           property color messageBubbleFill: "black"
           property var selectionGlass: GlassPreferences { active: false; docked: false }
@@ -138,7 +141,7 @@ class SyntaxTest : public QObject {
         backdrop: null
         mobile: false
         language: "py"
-        code: "def greet():\n    print('hello')"
+        code: "def greet():\n    print('hello')\n\ngreet()"
       })qml",
                       QUrl::fromLocalFile(QFINDTESTDATA("../CodeBlock.qml"))
                           .resolved(QUrl("Test.qml")));
@@ -164,7 +167,39 @@ class SyntaxTest : public QObject {
     QCOMPARE(document->toPlainText(), block->property("code").toString());
     auto* editor = block->property("editor").value<QQuickItem*>();
     QVERIFY(editor);
+    const auto numbersAligned = [editor, document] {
+      int count = 0;
+      for (auto* label : editor->parentItem()->childItems()) {
+        const auto index = label->property("index");
+        if (!index.isValid()) continue;
+        const auto line = document->findBlockByNumber(index.toInt());
+        if (!line.isValid()) return false;
+        const auto rect = document->documentLayout()->blockBoundingRect(line);
+        if (qAbs(label->y() - editor->y() - rect.top()) > 0.5) return false;
+        ++count;
+      }
+      return count == document->blockCount();
+    };
+    QTRY_VERIFY(numbersAligned());
+    auto* host = block->property("host").value<QObject*>();
+    QVERIFY(host);
     const auto original = document->toPlainText();
+    const auto initialHeight = editor->height();
+    const auto initialGutter = editor->x();
+    host->setProperty("codePixelSize", 20);
+    QTRY_COMPARE(editor->property("font").value<QFont>().pixelSize(), 20);
+    QTRY_VERIFY(editor->height() > initialHeight);
+    QTRY_VERIFY(numbersAligned());
+    QVERIFY(editor->x() > initialGutter);
+    QCOMPARE(document->toPlainText(), original);
+    QCOMPARE(formats().first().format.foreground().color(), QColor("#569cd6"));
+    host->setProperty("codePixelSize", 10);
+    QTRY_VERIFY(editor->height() < initialHeight);
+    QTRY_VERIFY(numbersAligned());
+    QVERIFY(editor->x() < initialGutter);
+    host->setProperty("codePixelSize", 12);
+    QTRY_COMPARE(editor->height(), initialHeight);
+    QTRY_VERIFY(numbersAligned());
     const auto longCode = QString("print('") + QString(125, 'x') + "')\nreturn";
     block->setProperty("code", longCode);
     QSignalSpy copies(block.data(), SIGNAL(copyCode(QString)));
@@ -172,6 +207,11 @@ class SyntaxTest : public QObject {
     QTRY_VERIFY(editor->property("lineCount").toInt() > 2);
     QCOMPARE(document->blockCount(), 2);
     QCOMPARE(document->toPlainText(), longCode);
+    QTRY_VERIFY(numbersAligned());
+    item->setWidth(230);
+    QTRY_VERIFY(numbersAligned());
+    item->setWidth(360);
+    QTRY_VERIFY(numbersAligned());
     QTest::mousePress(&window, Qt::LeftButton, {}, {55, 50});
     QTest::mouseMove(&window, {110, 50});
     QTest::mouseMove(&window, {160, 50});
@@ -192,8 +232,6 @@ class SyntaxTest : public QObject {
     QVERIFY(QMetaObject::invokeMethod(editor, "copyText",
                                       Q_RETURN_ARG(QVariant, selection)));
     QCOMPARE(selection.toString(), "greet");
-    auto* host = block->property("host").value<QObject*>();
-    QVERIFY(host);
     host->setProperty("useThemeCodeBackground", false);
     QCOMPARE(block->property("color").value<QColor>(), QColor("#000000"));
     host->setProperty("useThemeCodeBackground", true);
@@ -218,6 +256,7 @@ class SyntaxTest : public QObject {
     const auto code = QString("int x = 1; // 😀 <b>\n").repeated(11);
     block->setProperty("code", code);
     QCOMPARE(document->blockCount(), 7);
+    QTRY_VERIFY(numbersAligned());
     QTRY_VERIFY(!formats().isEmpty());
     QCOMPARE(formats().first().format.foreground().color(),
              color(Kind::Type, true));
@@ -226,6 +265,7 @@ class SyntaxTest : public QObject {
     QCOMPARE(copied.takeFirst().first().toString(), code);
     block->setProperty("expanded", true);
     QCOMPARE(document->toPlainText(), code);
+    QTRY_VERIFY(numbersAligned());
     QVERIFY(!document->findBlockByNumber(9).layout()->formats().isEmpty());
     block->setProperty("code", QString("return ") + QString(4096, '0'));
     QVERIFY(formats().isEmpty());

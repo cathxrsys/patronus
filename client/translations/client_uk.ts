@@ -604,6 +604,10 @@
         <translation>Крок прокручування</translation>
     </message>
     <message>
+        <source>Font size</source>
+        <translation>Розмір шрифту</translation>
+    </message>
+    <message>
         <source>Use the active theme&apos;s background</source>
         <translation>Використовувати фон активної теми</translation>
     </message>

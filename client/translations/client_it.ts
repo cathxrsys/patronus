@@ -604,6 +604,10 @@
         <translation>Passo di scorrimento</translation>
     </message>
     <message>
+        <source>Font size</source>
+        <translation>Dimensione carattere</translation>
+    </message>
+    <message>
         <source>Use the active theme&apos;s background</source>
         <translation>Usa lo sfondo del tema attivo</translation>
     </message>

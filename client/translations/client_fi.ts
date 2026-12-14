@@ -604,6 +604,10 @@
         <translation>Vieritysaskel</translation>
     </message>
     <message>
+        <source>Font size</source>
+        <translation>Fonttikoko</translation>
+    </message>
+    <message>
         <source>Use the active theme&apos;s background</source>
         <translation>Käytä aktiivisen teeman taustaa</translation>
     </message>

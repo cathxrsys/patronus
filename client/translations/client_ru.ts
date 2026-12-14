@@ -624,6 +624,10 @@
         <translation>Шаг прокрутки</translation>
     </message>
     <message>
+        <source>Font size</source>
+        <translation>Размер шрифта</translation>
+    </message>
+    <message>
         <source>Use the active theme&apos;s background</source>
         <translation>Взять активный фон темы</translation>
     </message>

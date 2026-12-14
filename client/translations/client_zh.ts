@@ -604,6 +604,10 @@
         <translation>滚动步长</translation>
     </message>
     <message>
+        <source>Font size</source>
+        <translation>字体大小</translation>
+    </message>
+    <message>
         <source>Use the active theme&apos;s background</source>
         <translation>使用当前主题的背景</translation>
     </message>

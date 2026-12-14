@@ -604,6 +604,10 @@
         <translation>Pas de défilement</translation>
     </message>
     <message>
+        <source>Font size</source>
+        <translation>Taille de la police</translation>
+    </message>
+    <message>
         <source>Use the active theme&apos;s background</source>
         <translation>Utiliser le fond du thème actif</translation>
     </message>

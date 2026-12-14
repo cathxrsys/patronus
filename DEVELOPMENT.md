@@ -79,6 +79,9 @@ For example, a small extension of Python in `example.json` could look like this.
   Code blocks use the active theme's `codeBackground` by default. In Appearance
   → Code, turn off “Use the active theme's background” for a black background
   on highlighted blocks. This leaves token colors unchanged.
+  The font size slider in the same panel updates the sample and message code
+  blocks, including line numbers. It stores `codeFontSize` in pixels (10–20,
+  default 12). Inline monospace text keeps the surrounding message size.
   High-contrast mode has its own palette. Unknown and
   unlabelled fences stay plain. The scanner skips individual lines longer
   than 4,096 UTF-16 units and displayed blocks longer than 65,536 units.

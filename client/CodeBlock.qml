@@ -99,18 +99,28 @@ Rectangle {
         anchors.top: header.bottom
         width: parent.width
         height: source.y + source.height
-        readonly property real gutter: 17 + Math.max(2, String(block.lines.length).length) * 7.3
+        TextMetrics {
+            id: numberMetrics
+            font: source.font
+            text: "0".repeat(Math.max(2, String(block.lines.length).length))
+        }
+        readonly property real gutter: 17 + Math.ceil(numberMetrics.advanceWidth)
         Repeater {
+            id: numbers
             model: block.starts
+            // positionToRectangle() doesn't notify bindings when the document
+            // reflows. Read all logical line starts once after layout settles.
+            function alignLines() {
+                for (let i = 0; i < count; ++i) {
+                    const label = itemAt(i)
+                    if (label)
+                        label.y = source.y + source.positionToRectangle(Math.min(label.modelData, source.length)).y
+                }
+            }
+            onModelChanged: Qt.callLater(numbers.alignLines)
             delegate: Text {
                 required property int index
                 required property int modelData
-                // Match logical lines even when long lines wrap.
-                y: {
-                    const layoutWidth = source.width
-                    const layoutHeight = source.contentHeight
-                    return source.y + source.positionToRectangle(Math.min(modelData, source.length)).y
-                }
                 width: listing.gutter - 10
                 horizontalAlignment: Text.AlignRight
                 text: index + 1
@@ -130,8 +140,12 @@ Rectangle {
             textFormat: TextEdit.PlainText
             text: block.folded ? block.lines.slice(0, block.visibleLineCount).join("\n") : block.code
             font.family: "JetBrains Mono"
-            font.pixelSize: 12
+            font.pixelSize: block.host.codePixelSize
             color: block.ink
+            onWidthChanged: Qt.callLater(numbers.alignLines)
+            onContentHeightChanged: Qt.callLater(numbers.alignLines)
+            onFontChanged: Qt.callLater(numbers.alignLines)
+            onTextChanged: Qt.callLater(numbers.alignLines)
             SyntaxHighlighter {
                 id: highlighter
                 textDocument: source.textDocument

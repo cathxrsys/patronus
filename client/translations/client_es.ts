@@ -604,6 +604,10 @@
         <translation>Paso de desplazamiento</translation>
     </message>
     <message>
+        <source>Font size</source>
+        <translation>Tamaño de fuente</translation>
+    </message>
+    <message>
         <source>Use the active theme&apos;s background</source>
         <translation>Usar el fondo del tema activo</translation>
     </message>
