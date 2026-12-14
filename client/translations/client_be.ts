@@ -500,6 +500,10 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Yesterday</source>
+        <translation>Учора</translation>
+    </message>
+    <message>
         <source>Mono</source>
         <translation>Монашырынны</translation>
     </message>

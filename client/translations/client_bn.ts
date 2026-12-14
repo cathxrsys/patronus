@@ -492,6 +492,10 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Yesterday</source>
+        <translation>গতকাল</translation>
+    </message>
+    <message>
         <source>Mono</source>
         <translation>মনোস্পেস</translation>
     </message>

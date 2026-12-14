@@ -644,7 +644,8 @@ void ConnectionManager::retryPendingTextMessages(const QString& serverId) {
     if (m_contactsModel != nullptr) {
       m_contactsModel->setLastMessageAt(serverId, pendingMessage.contactPubKey,
                                         pendingMessage.text, resendTimestamp,
-                                        textformat::decode(pendingMessage.text, pendingMessage.formats));
+                                        textformat::decode(pendingMessage.text, pendingMessage.formats),
+                                        pendingMessage.id);
     }
     m_storage->updateMessageTimestamp(serverId, pendingMessage.contactPubKey,
                                       pendingMessage.id, resendTimestamp);

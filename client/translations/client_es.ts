@@ -500,6 +500,10 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Yesterday</source>
+        <translation>Ayer</translation>
+    </message>
+    <message>
         <source>Mono</source>
         <translation>Monoespaciado</translation>
     </message>

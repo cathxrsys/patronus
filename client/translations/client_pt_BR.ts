@@ -492,6 +492,10 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Yesterday</source>
+        <translation>Ontem</translation>
+    </message>
+    <message>
         <source>Mono</source>
         <translation>Monoespaçado</translation>
     </message>

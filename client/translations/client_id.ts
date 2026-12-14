@@ -492,6 +492,10 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Yesterday</source>
+        <translation>Kemarin</translation>
+    </message>
+    <message>
         <source>Mono</source>
         <translation>Monospace</translation>
     </message>

@@ -110,7 +110,7 @@ MessageModel::MessageModel(QObject* parent, DatabaseManager* dbManager,
         contactPubKey == m_currentContactPubKey) {
       clear();
     }
-    m_contactsModel->setLastMessage(serverId, contactPubKey, "", "");
+    m_contactsModel->setLastMessage(serverId, contactPubKey, Message{});
     m_contactsModel->setUnreadedCount(serverId, contactPubKey, 0);
   };
 
@@ -484,6 +484,10 @@ void MessageModel::sendMessage(const quint64 id, const QString& serverId,
              false, MESSAGE_TYPE::TEXT, textformat::encode(formats),
              effectiveTimestamp,
              ReplyInfo{replyTo, replyPreview, replyKind, replyIsOwn});
+  if (m_contactsModel) {
+    m_contactsModel->setLastMessageAt(serverId, contactPubKey, text,
+                                       effectiveTimestamp, formats, id);
+  }
 }
 
 void MessageModel::receiveMessage(const quint64 id, const QString& serverId,
@@ -645,6 +649,10 @@ void MessageModel::updateMessageTimestamp(const QString& serverId,
 void MessageModel::updateMessageSendedStatus(const QString& serverId,
                                              const QString& contactPubKey,
                                              const quint64 id) {
+  if (m_contactsModel) {
+    m_contactsModel->updateLastMessageStatus(
+        serverId, contactPubKey, ContactsModel::Receipt::Sent, id);
+  }
   if (serverId != m_currentContactServer ||
       contactPubKey != m_currentContactPubKey) {
     return;
@@ -667,6 +675,10 @@ void MessageModel::updateMessageSentStatus(const QString& serverId,
 void MessageModel::updateMessageDeliveredStatus(const QString& serverId,
                                                 const QString& contactPubKey,
                                                 const quint64 id) {
+  if (m_contactsModel) {
+    m_contactsModel->updateLastMessageStatus(
+        serverId, contactPubKey, ContactsModel::Receipt::Delivered, id);
+  }
   if (serverId != m_currentContactServer ||
       contactPubKey != m_currentContactPubKey) {
     return;
@@ -954,6 +966,10 @@ void MessageModel::markMessagesAsRead(const QString& serverId,
 
 void MessageModel::markOwnMessagesAsReaded(const QString& serverId,
                                            const QString& contactPubKey) {
+  if (m_contactsModel) {
+    m_contactsModel->updateLastMessageStatus(
+        serverId, contactPubKey, ContactsModel::Receipt::Read, 0);
+  }
   if (serverId != m_currentContactServer ||
       contactPubKey != m_currentContactPubKey)
     return;
@@ -1042,16 +1058,14 @@ void MessageModel::deleteMessage(const QString& serverId,
   }
 
   if (m_messages.isEmpty()) {
-    m_contactsModel->setLastMessage(serverId, contactPubKey, "", "");
+    m_contactsModel->setLastMessage(serverId, contactPubKey, Message{});
     return;
   }
 
   const int lastMessageIndex = findLastNonDateMessageIndex();
   if (lastMessageIndex >= 0) {
     m_contactsModel->setLastMessage(serverId, contactPubKey,
-                                    m_messages[lastMessageIndex].text,
-                                    m_messages[lastMessageIndex].time,
-                                    m_messages[lastMessageIndex].formats);
+                                    m_messages.at(lastMessageIndex));
   }
 }
 

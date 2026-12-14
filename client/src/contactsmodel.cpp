@@ -85,8 +85,12 @@ QVariant ContactsModel::data(const QModelIndex& index, int role) const {
       return contact.lastMessage.length() > 0
                  ? contact.lastMessage
                  : tr("Contact added. Write your first message!");
-    case TimeRole:
-      return contact.time;
+    case LastActivityRole:
+      return contact.lastActivity;
+    case LastMessageOwnRole:
+      return contact.outgoingMessageId != 0;
+    case ReceivedRole:
+      return contact.received;
     case AvatarRole:
       return contact.avatar;
     case AvatarSourceRole:
@@ -132,7 +136,9 @@ QHash<int, QByteArray> ContactsModel::roleNames() const {
   roles[LastNameRole] = "lastName";
   roles[LastMessageFormatsRole] = "lastMessageFormats";
   roles[LastMessageRole] = "lastMessage";
-  roles[TimeRole] = "time";
+  roles[LastActivityRole] = "lastActivity";
+  roles[LastMessageOwnRole] = "lastMessageOwn";
+  roles[ReceivedRole] = "received";
   roles[AvatarRole] = "avatar";
   roles[AvatarSourceRole] = "avatarSource";
   roles[UnreadRole] = "unread";
@@ -190,7 +196,9 @@ QVariantMap ContactsModel::get(int index) const {
   map["lastName"] = "";
   map["lastMessage"] = "";
   map["lastMessageFormats"] = QVariantList{};
-  map["time"] = "";
+  map["lastActivity"] = 0;
+  map["lastMessageOwn"] = false;
+  map["received"] = false;
   map["avatar"] = "";
   map["avatarSource"] = "";
   map["unread"] = 0;
@@ -216,7 +224,9 @@ QVariantMap ContactsModel::get(int index) const {
     map["lastName"] = contact.lastName;
     map["lastMessage"] = contact.lastMessage;
     map["lastMessageFormats"] = contact.lastMessageFormats;
-    map["time"] = contact.time;
+    map["lastActivity"] = contact.lastActivity;
+    map["lastMessageOwn"] = contact.outgoingMessageId != 0;
+    map["received"] = contact.received;
     map["avatar"] = contact.avatar;
     map["avatarSource"] = contact.avatarSource;
     map["unread"] = contact.unread;
@@ -270,8 +280,6 @@ void ContactsModel::addContact(const QVariantMap& contactData) {
     contact.lastMessage = contactData["lastMessage"].toString();
     contact.lastMessageFormats = contactData.value("lastMessageFormats").toList();
   }
-
-  contact.time = QTime::currentTime().toString("HH:mm");
 
   contact.server = contactData["server"].toString();
   contact.pubkeyFingerprint = contactData["pubkeyFingerprint"].toString();
@@ -367,9 +375,7 @@ void ContactsModel::updateContact(const QString& serverId,
     contact.lastMessage = contactData["lastMessage"].toString();
     contact.lastMessageFormats = contactData.value("lastMessageFormats").toList();
   }
-  if (contactData.contains("time")) {
-    contact.time = contactData["time"].toString();
-  }
+
   if (contactData.contains("avatar")) {
     contact.avatar = contactData["avatar"].toString();
   }
@@ -552,44 +558,69 @@ Q_INVOKABLE void ContactsModel::setContactOnline(
   emit lastOnlineUpdated(contactIndex);
 }
 
-Q_INVOKABLE void ContactsModel::setLastMessage(const QString& serverId,
-                                               const QString& pubkeyFingerprint,
-                                               const QString& message,
-                                               const QString& time,
-                                               const QVariantList& formats) {
-  const int contactIndex = findContactIndex(serverId, pubkeyFingerprint);
-  if (contactIndex < 0) {
-    return;
+void Contact::setPreview(const Message& message) {
+  lastMessage = message.text;
+  if (!lastMessage.isEmpty() && !lastMessage.contains('\n')) {
+    lastMessage += '\n';
   }
+  lastMessageFormats = message.formats;
+  lastActivity = message.t;
+  outgoingMessageId = message.isOwn && !message.isCall && !message.isInfo
+                          ? message.id : 0;
+  sended = message.isSended;
+  received = message.isReceived;
+  readed = message.isReaded;
+}
 
-  Contact& contact = m_contacts[contactIndex];
-  contact.lastMessage = message;
-  contact.lastMessageFormats = formats;
-
-  if (contact.lastMessage.count("\n") == 0) {
-    contact.lastMessage += "\n";
-  }
-
-  contact.time = time;
-
-  const QModelIndex idx = index(contactIndex);
-
-  emit dataChanged(idx, idx);
-  emit contactUpdated(contactIndex);
+void ContactsModel::setLastMessage(const QString& serverId,
+                                   const QString& pubkeyFingerprint,
+                                   const Message& message) {
+  const int row = findContactIndex(serverId, pubkeyFingerprint);
+  if (row < 0) return;
+  m_contacts[row].setPreview(message);
+  emit dataChanged(index(row), index(row));
+  emit contactUpdated(row);
 }
 
 void ContactsModel::setLastMessageAt(const QString& serverId,
                                      const QString& pubkeyFingerprint,
                                      const QString& message,
                                      quint64 timestamp,
-                                     const QVariantList& formats) {
-  setLastMessage(serverId, pubkeyFingerprint, message,
-                 QDateTime::fromSecsSinceEpoch(static_cast<qint64>(timestamp))
-                     .toString(QStringLiteral("HH:mm")), formats);
+                                     const QVariantList& formats,
+                                     quint64 outgoingId) {
+  Message preview;
+  preview.text = message;
+  preview.formats = formats;
+  preview.t = timestamp;
+  preview.id = outgoingId;
+  preview.isOwn = outgoingId != 0;
+  setLastMessage(serverId, pubkeyFingerprint, preview);
   const int row = findContactIndex(serverId, pubkeyFingerprint);
+  if (row >= 0 && !m_contacts[row].pinRank) moveContact(row, pinnedCount());
+}
+
+void ContactsModel::updateLastMessageStatus(const QString& serverId,
+                                             const QString& pubkey,
+                                             Receipt receipt, quint64 messageId) {
+  const int row = findContactIndex(serverId, pubkey);
   if (row < 0) return;
-  m_contacts[row].lastActivity = timestamp;
-  if (!m_contacts[row].pinRank) moveContact(row, pinnedCount());
+  Contact& contact = m_contacts[row];
+  // Read receipts cover the conversation. Other acknowledgements are per message.
+  if (!contact.outgoingMessageId ||
+      (receipt != Receipt::Read && contact.outgoingMessageId != messageId)) return;
+
+  switch (receipt) {
+    case Receipt::Sent:
+      contact.sended = true;
+      break;
+    case Receipt::Delivered:
+      contact.received = true;
+      break;
+    case Receipt::Read:
+      contact.readed = true;
+      break;
+  }
+  emit dataChanged(index(row), index(row), {SendedRole, ReceivedRole, ReadedRole});
 }
 
 void ContactsModel::setLastMessageNow(const QString& serverId,
@@ -786,16 +817,11 @@ void ContactsModel::onSetTimer(const QString& serverId,
 
   Contact& contact = m_contacts[contactIndex];
   contact.timerValue = seconds;
-  contact.lastMessageFormats.clear();
-
-  if (seconds == 0) {
-    contact.lastMessage = tr("Timer is disabled") + "\n";
-  } else {
-    contact.lastMessage =
-        tr("Timer is set for %1").arg(m_db->getTimerValueS(seconds)) + "\n";
-  }
-
-  contact.time = QTime::currentTime().toString("HH:mm");
+  Message preview;
+  preview.text = seconds == 0 ? tr("Timer is disabled")
+                              : tr("Timer is set for %1").arg(m_db->getTimerValueS(seconds));
+  preview.t = QDateTime::currentSecsSinceEpoch();
+  contact.setPreview(preview);
 
   const QModelIndex idx = index(contactIndex);
 

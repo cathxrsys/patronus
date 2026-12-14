@@ -16,6 +16,7 @@ import App.Ui 1.0
 import Qr 1.0
 
 import "qrcode.js" as QRLib
+import "MessageDisplay.js" as MessageDisplay
 
 Window {
     id: mainWindow
@@ -5054,6 +5055,27 @@ Window {
                         }
                         ListView { // chats list
                             id: chats
+                            readonly property var dateLocale: Qt.locale(languageChanger.currentLocale)
+                            property date today: new Date()
+                            function refreshDay() {
+                                const now = new Date()
+                                today = now
+                                const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+                                dayTimer.interval = midnight.getTime() - now.getTime()
+                                dayTimer.restart()
+                            }
+                            Component.onCompleted: refreshDay()
+                            Timer {
+                                id: dayTimer
+                                onTriggered: chats.refreshDay()
+                            }
+                            Connections {
+                                target: Application
+                                function onStateChanged() {
+                                    if (Application.state === Qt.ApplicationActive)
+                                        chats.refreshDay()
+                                }
+                            }
                             visible: count > 0
                             Layout.fillWidth: true
                             Layout.fillHeight: true
@@ -5382,33 +5404,27 @@ Window {
                                                     font.weight: Font.Bold
                                                 }
                                             }
-                                            Image { // checked
-                                                source: "resources/checked.svg"
-                                                Layout.preferredHeight: 12
-                                                Layout.preferredWidth: height
-                                                mipmap: true
-                                                fillMode: Image.PreserveAspectFit
-                                                smooth: true
-                                                antialiasing: true
-                                                visible: false
-                                            }
-                                            Image { // double checked
-                                                source: "resources/double_checked.svg"
-                                                Layout.preferredHeight: 12
-                                                Layout.preferredWidth: height
-                                                mipmap: true
-                                                fillMode: Image.PreserveAspectFit
-                                                smooth: true
-                                                antialiasing: true
-                                                visible: false
-                                            }
-                                            Text { // time
-                                                text: time
-                                                color: theme.halfAccent
-                                                font.pixelSize: 10
-                                                font.family: "Roboto"
-                                                font.weight: Font.Normal
+                                            RowLayout {
+                                                spacing: 3
                                                 opacity: chatDelegate.selectedChat ? 1 : 0.6
+                                                visible: model.lastActivity > 0
+                                                ControlsImpl.IconImage {
+                                                    visible: model.lastMessageOwn
+                                                    Layout.preferredWidth: 14
+                                                    Layout.preferredHeight: 14
+                                                    source: MessageDisplay.statusIcon(model.sended, model.received, model.readed)
+                                                    sourceSize: Qt.size(48, 48)
+                                                    smooth: true
+                                                    mipmap: true
+                                                    color: theme.halfAccent
+                                                }
+                                                Text {
+                                                    text: MessageDisplay.chatDate(model.lastActivity, chats.today, chats.dateLocale, qsTr("Yesterday"))
+                                                    color: theme.halfAccent
+                                                    font.pixelSize: 10
+                                                    font.family: "Roboto"
+                                                    font.weight: Font.Normal
+                                                }
                                             }
                                         }
                                         RowLayout {
@@ -7821,9 +7837,8 @@ Window {
                                                     width: 12; height: 12
                                                     accentColor: theme.accent
                                                     anchors.verticalCenter: parent.verticalCenter
-                                                    source: isSended ? (isReaded ? "resources/double_checked.svg" : (isReceived ? "resources/checked.svg" : "resources/internet.svg"))
-                                                                    : "resources/sending.svg"
-                                                    
+                                                    source: MessageDisplay.statusIcon(isSended, isReceived, isReaded)
+
                                                     effectMaskSpreadAtMin: 1.2
                                                     effectMaskThresholdMin: 0.55
 
@@ -8183,7 +8198,6 @@ Window {
 
                                 messageModel.sendMessage(mid, contactServer, contactPubKey, oldText, messageTimestamp, rTo, rPreview, rKind, rIsOwn, formats)
                                 messagesList.positionViewAtEnd()
-                                contactsModel.setLastMessageAt(contactServer, contactPubKey, oldText, messageTimestamp, formats)
                                 chats.revealCurrentChat()
                                 MainSignals.emitMessageSended(mid, contactServer, contactPubKey, oldText, messageTimestamp, rTo, rPreview, rKind, rIsOwn, formats)
                                 Qt.callLater(function() {

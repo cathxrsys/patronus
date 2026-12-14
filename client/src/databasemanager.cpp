@@ -442,29 +442,17 @@ void DatabaseWorker::loadContacts() {
   for (Contact& contact : contacts) {
     const Message lastMessage = m_messageStore.loadLastMessage(
         contact.server, contact.pubkeyFingerprint);
-    quint64 sortKey = lastMessage.t;
-    contact.lastMessage = lastMessage.text;
-    contact.lastMessageFormats = lastMessage.formats;
-    if ((contact.lastMessage.count('\n') == 1 ||
-         contact.lastMessage.count('\n') == 0) &&
-        !contact.lastMessage.isEmpty()) {
-      contact.lastMessage += '\n';
-    }
-
-    contact.time = lastMessage.time;
+    contact.setPreview(lastMessage);
     if (!lastMessage.isReaded && !lastMessage.isOwn &&
         !lastMessage.text.isEmpty()) {
       contact.unread =
           m_messageStore.unreadCount(contact.server, contact.pubkeyFingerprint);
     }
 
-    contact.sended = lastMessage.isSended;
-    contact.readed = lastMessage.isReaded;
-
     // Check pending file uploads — may be newer than the last sent message
     QSqlQuery pq(m_database);
     pq.prepare(
-        QStringLiteral("SELECT preview_text, timestamp FROM pending_file_uploads "
+        QStringLiteral("SELECT preview_text, timestamp, message_id FROM pending_file_uploads "
                        "WHERE server_id = ? AND contact_pub_key = ? "
                        "ORDER BY timestamp DESC LIMIT 1"));
     pq.bindValue(0, contact.server);
@@ -472,21 +460,14 @@ void DatabaseWorker::loadContacts() {
     if (pq.exec() && pq.next()) {
       const quint64 pendingTs = pq.value(1).toULongLong();
       if (pendingTs >= lastMessage.t) {
-        QString pendingPreview = pq.value(0).toString();
-        if (!pendingPreview.contains('\n')) {
-          pendingPreview += '\n';
-        }
-        contact.lastMessage = pendingPreview;
-        contact.lastMessageFormats.clear();
-        contact.time = QDateTime::fromSecsSinceEpoch(static_cast<qint64>(pendingTs))
-                           .toString(QStringLiteral("HH:mm"));
-        contact.sended = false;
-        contact.readed = false;
-        sortKey = pendingTs;
+        Message pending;
+        pending.text = pq.value(0).toString();
+        pending.t = pendingTs;
+        pending.id = pq.value(2).toULongLong();
+        pending.isOwn = true;
+        contact.setPreview(pending);
       }
     }
-
-    contact.lastActivity = sortKey;
   }
 
   std::stable_sort(contacts.begin(), contacts.end(), [](const Contact& a, const Contact& b) {

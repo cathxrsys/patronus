@@ -443,6 +443,7 @@ qt_add_qml_module(patronus
     QML_FILES
         Platform.qml
         Main.qml
+        MessageDisplay.js
         VoicePlaybackControls.qml
         VoiceSeekArea.qml
 
