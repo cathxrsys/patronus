@@ -4865,33 +4865,14 @@ Window {
                                     color: "transparent"
                                     visible: Platform.isMobile
                                 }
-                                Menu {
+                                ChatContextMenu {
                                     id: chatsHeaderMenu
+                                    backdrop: chatColumns
                                     transformOrigin: Item.TopRight
-                                    enter: MenuTransition {}
-                                    exit: MenuTransition { closing: true }
-                                    topInset: 0
-                                    bottomInset: 0
-                                    padding: 0
-                                    margins: 0
-                                    background: Rectangle {
-                                        implicitWidth: 160
-                                        color: mainWindow.chatPanelSurface
-                                        border.color: mainWindow.chatPanelBorderColor
-                                        border.width: 1
-                                        radius: 14
-
-                                        PanelBorder {
-                                            edgeColor: mainWindow.chatPanelBorderColor
-                                        }
-                                    }
-                                    component ChatsMenuItem: MyMenuItem {
-                                        leftAlign: true
+                                    width: Math.max(160, rowsSize.width)
+                                    component ChatsMenuItem: BubbleMenu.Entry {
                                         iconLeftMargin: 8
                                         extraLabelMargin: 8
-                                        colorAccent: theme.accent
-                                        colorBackground: theme.background
-                                        colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
                                     }
                                     ChatsMenuItem {
                                         text: qsTr("Updates")
@@ -4911,7 +4892,6 @@ Window {
                                     ChatsMenuItem {
                                         text: qsTr("I've been hacked")
                                         isRed: true
-                                        colorRedAccent: theme.redAccent
                                         onTriggered: stack.push(hackedPage)
                                         iconSource: "resources/hacker.svg"
                                     }
