@@ -1,15 +1,43 @@
 #include "voiceclipplayer.h"
 
-#include <QAudioFormat>
-#include <QMediaDevices>
+#ifdef Q_OS_ANDROID
+#include <QJniEnvironment>
+#else
+#include <QDataStream>
+#endif
 #include <vector>
 
 #include "voicecliputils.h"
 
 VoiceClipPlayer::VoiceClipPlayer(QObject* parent) : QObject(parent) {
+#ifdef Q_OS_ANDROID
   m_positionTimer.setInterval(80);
   connect(&m_positionTimer, &QTimer::timeout, this,
           &VoiceClipPlayer::onPositionTimer);
+#else
+  m_mediaPlayer.setAudioOutput(&m_audioOutput);
+  connect(&m_mediaPlayer, &QMediaPlayer::positionChanged, this, [this] {
+    if (m_pendingSeekMs < 0) emit positionChanged(positionMs());
+  });
+  connect(&m_mediaPlayer, &QMediaPlayer::mediaStatusChanged, this,
+          [this](QMediaPlayer::MediaStatus status) {
+            if (status == QMediaPlayer::LoadedMedia) {
+              // Qt opens the buffer asynchronously. A first tap on the
+              // waveform can request a seek before the source is ready.
+              if (m_pendingSeekMs >= 0) {
+                m_mediaPlayer.setPosition(m_pendingSeekMs);
+                m_pendingSeekMs = -1;
+              }
+              if (m_playRequested) m_mediaPlayer.play();
+            } else if (status == QMediaPlayer::EndOfMedia && m_playRequested) {
+              emit playbackFinished();
+            }
+          });
+  connect(&m_mediaPlayer, &QMediaPlayer::errorOccurred, this,
+          [this](QMediaPlayer::Error, const QString& message) {
+            emit errorOccurred(message);
+          });
+#endif
 }
 
 VoiceClipPlayer::~VoiceClipPlayer() {
@@ -27,7 +55,7 @@ bool VoiceClipPlayer::loadClip(const QString& localPath, QString* errorText) {
   cleanupDecoder();
   m_pcmBufferDevice.close();
   m_pcmBufferDevice.setData({});
-  m_durationMs = static_cast<int>(clipData.durationMs);
+  m_durationMs = 0;
 
   int error = OPUS_OK;
   m_decoder = opus_decoder_create(SAMPLE_RATE, CHANNELS, &error);
@@ -37,12 +65,11 @@ bool VoiceClipPlayer::loadClip(const QString& localPath, QString* errorText) {
     if (errorText) {
       *errorText = message;
     }
-    emit errorOccurred(message);
     cleanupDecoder();
     return false;
   }
 
-  QByteArray playback(LEAD_IN_BYTES, '\0');
+  QByteArray playback;
   std::vector<qint16> pcmFrame(FRAME_SIZE * CHANNELS * 6);
   for (const QByteArray& opusFrame : clipData.frames) {
     const int samplesDecoded = opus_decode(
@@ -57,7 +84,6 @@ bool VoiceClipPlayer::loadClip(const QString& localPath, QString* errorText) {
       if (errorText) {
         *errorText = message;
       }
-      emit errorOccurred(message);
       stop();
       cleanupDecoder();
       m_durationMs = 0;
@@ -68,68 +94,35 @@ bool VoiceClipPlayer::loadClip(const QString& localPath, QString* errorText) {
                     samplesDecoded * CHANNELS * BYTES_PER_SAMPLE);
   }
 
+  cleanupDecoder();
+  // Derive the end from the samples we actually have, including a padded
+  // final frame. A stale duration in the file must not truncate playback.
+  m_durationMs = playback.size() / bytesPerMillisecond();
   if (m_durationMs <= 0) {
-    m_durationMs = static_cast<int>(
-        voiceclip::durationForFrameCount(clipData.frames.size()));
+    if (errorText) *errorText = tr("Voice message is empty");
+    return false;
   }
 
+#ifndef Q_OS_ANDROID
+  // Wrap the decoded samples in an in-memory PCM WAV so Qt's media backend
+  // can stretch speech at the requested rate without writing another file.
+  QByteArray header;
+  QDataStream wav(&header, QIODevice::WriteOnly);
+  wav.setByteOrder(QDataStream::LittleEndian);
+  wav.writeRawData("RIFF", 4);
+  wav << quint32(36 + playback.size());
+  wav.writeRawData("WAVEfmt ", 8);
+  wav << quint32(16) << quint16(1) << quint16(CHANNELS) << quint32(SAMPLE_RATE)
+      << quint32(SAMPLE_RATE * CHANNELS * BYTES_PER_SAMPLE)
+      << quint16(CHANNELS * BYTES_PER_SAMPLE) << quint16(BYTES_PER_SAMPLE * 8);
+  wav.writeRawData("data", 4);
+  wav << quint32(playback.size());
+  playback.prepend(header);
+#endif
   m_pcmBufferDevice.setData(playback);
   m_pcmBufferDevice.open(QIODevice::ReadOnly);
-  m_started = false;
   emit positionChanged(0);
   return true;
-}
-
-bool VoiceClipPlayer::play() {
-  if (!hasClip() || !ensureAudioSink()) {
-    return false;
-  }
-
-  if (m_started && m_audioSink->state() == QAudio::SuspendedState) {
-    m_audioSink->resume();
-  } else if (!m_started || m_audioSink->state() != QAudio::ActiveState) {
-    m_audioSink->stop();
-    m_playbackStartByte = m_pcmBufferDevice.pos();
-    m_idlePolls = 0;
-    m_audioSink->start(&m_pcmBufferDevice);
-    m_started = true;
-  }
-
-  if (m_audioSink->state() == QAudio::StoppedState) {
-    emit errorOccurred(tr("Audio output failed to start"));
-    return false;
-  }
-
-  m_positionTimer.start();
-  emit positionChanged(positionMs());
-  return true;
-}
-
-void VoiceClipPlayer::pause() {
-  if (!m_audioSink || m_audioSink->state() != QAudio::ActiveState) {
-    return;
-  }
-
-  m_audioSink->suspend();
-  m_positionTimer.stop();
-  emit positionChanged(positionMs());
-}
-
-void VoiceClipPlayer::stop() {
-  m_positionTimer.stop();
-  m_idlePolls = 0;
-
-  if (m_audioSink) {
-    m_audioSink->stop();
-    delete m_audioSink;
-    m_audioSink = nullptr;
-  }
-
-  if (m_pcmBufferDevice.isOpen()) {
-    m_pcmBufferDevice.seek(0);
-  }
-  m_started = false;
-  emit positionChanged(0);
 }
 
 void VoiceClipPlayer::seek(qreal positionRatio) {
@@ -137,95 +130,27 @@ void VoiceClipPlayer::seek(qreal positionRatio) {
     return;
   }
 
-  const qreal boundedRatio = qBound<qreal>(0.0, positionRatio, 1.0);
-  // alignedBytePosition works in clip-relative bytes; offset past the leading
-  // silence to address the actual playback buffer.
-  const int targetBytePosition = alignedBytePosition(
-      static_cast<int>(qRound(boundedRatio * clipBytes())));
-  stop();
-  m_pcmBufferDevice.seek(LEAD_IN_BYTES + targetBytePosition);
-  emit positionChanged(positionMs());
+  const int position =
+      qRound(qBound<qreal>(0, positionRatio, 1) * m_durationMs);
+#ifdef Q_OS_ANDROID
+  releaseOutput();
+  m_pcmBufferDevice.seek(qint64(position) * bytesPerMillisecond());
+#else
+  if (!m_mediaPlayer.sourceDevice() ||
+      m_mediaPlayer.mediaStatus() == QMediaPlayer::LoadingMedia) {
+    m_pendingSeekMs = position;
+  } else {
+    m_mediaPlayer.setPosition(position);
+  }
+#endif
+  emit positionChanged(position);
 }
 
 bool VoiceClipPlayer::hasClip() const {
-  return clipBytes() > 0 && m_durationMs > 0;
+  return m_pcmBufferDevice.isOpen() && m_durationMs > 0;
 }
 
 int VoiceClipPlayer::durationMs() const { return m_durationMs; }
-
-int VoiceClipPlayer::positionMs() const {
-  if (!hasClip()) {
-    return 0;
-  }
-
-  const int bytesPerMs = bytesPerMillisecond();
-  if (bytesPerMs <= 0) {
-    return 0;
-  }
-
-  // While the sink is running, derive the position from the audio actually
-  // processed (played) rather than from how far ahead the pull-mode buffer has
-  // been read. Otherwise the reported position — and the end-of-clip check —
-  // would lead real playback by the whole sink buffer, which on Android is
-  // large (see ensureAudioSink) and would race ahead and clip the tail. When
-  // not actively playing (paused/seeked/stopped) the buffer position is exact.
-  qint64 playedBytes;
-  if (m_audioSink != nullptr && m_started) {
-    const qint64 bytesPerSec =
-        static_cast<qint64>(SAMPLE_RATE) * CHANNELS * BYTES_PER_SAMPLE;
-    const qint64 processedBytes =
-        m_audioSink->processedUSecs() * bytesPerSec / 1000000;
-    playedBytes = m_playbackStartByte + processedBytes;
-  } else {
-    playedBytes = currentBufferPosition();
-  }
-
-  // playedBytes is in playback-buffer coordinates (which start with the leading
-  // silence); the clip-relative position drops that lead-in. It is negative
-  // while the silence is still playing, which qBound clamps back to 0.
-  const qint64 clipBytes = playedBytes - LEAD_IN_BYTES;
-  return qBound(0, static_cast<int>(clipBytes / bytesPerMs), m_durationMs);
-}
-
-void VoiceClipPlayer::onPositionTimer() {
-  emit positionChanged(positionMs());
-
-  if (m_audioSink == nullptr || !m_started || !hasClip()) {
-    return;
-  }
-
-  if (m_audioSink->state() == QAudio::StoppedState) {
-    m_positionTimer.stop();
-    emit errorOccurred(tr("Audio output stopped unexpectedly"));
-    return;
-  }
-
-  // The source has been fully pulled into the sink once the read cursor reaches
-  // the end (equivalently, the sink reports IdleState). At that point up to one
-  // sink buffer of audio is still draining to the speaker, so we must NOT finish
-  // immediately — finishPlayback stops the sink and would clip the tail (the
-  // larger Android buffer made this audible). Finish once the *played* position
-  // reaches the end; as a defensive fallback (should processedUSecs plateau on
-  // some backend), also finish after enough polls for the buffer to have drained.
-  const bool sourceDrained =
-      currentBufferPosition() >= static_cast<int>(m_pcmBufferDevice.size()) ||
-      m_audioSink->state() == QAudio::IdleState;
-  if (!sourceDrained) {
-    m_idlePolls = 0;
-    return;
-  }
-
-  ++m_idlePolls;
-  const int bytesPerMs = qMax(1, bytesPerMillisecond());
-  const int intervalMs = qMax(1, m_positionTimer.interval());
-  const int drainPolls = m_audioSink->bufferSize() / bytesPerMs / intervalMs + 3;
-  if (positionMs() >= m_durationMs || m_idlePolls >= drainPolls) {
-    m_positionTimer.stop();
-    m_idlePolls = 0;
-    emit positionChanged(m_durationMs);
-    emit playbackFinished();
-  }
-}
 
 void VoiceClipPlayer::cleanupDecoder() {
   if (m_decoder) {
@@ -234,53 +159,119 @@ void VoiceClipPlayer::cleanupDecoder() {
   }
 }
 
-bool VoiceClipPlayer::ensureAudioSink() {
-  if (m_audioSink) {
-    return true;
-  }
-
-  QAudioFormat format;
-  format.setSampleRate(SAMPLE_RATE);
-  format.setChannelCount(CHANNELS);
-  format.setSampleFormat(QAudioFormat::Int16);
-
-  const QAudioDevice outputDevice = QMediaDevices::defaultAudioOutput();
-  if (!outputDevice.isFormatSupported(format)) {
-    const QString message = tr("Audio output format not supported");
-    emit errorOccurred(message);
+#ifdef Q_OS_ANDROID
+bool VoiceClipPlayer::setPlaybackSpeed(qreal speed) {
+  if (m_output.isValid() &&
+      !m_output.callMethod<jboolean>("setSpeed", "(F)Z", jfloat(speed))) {
     return false;
   }
-
-  m_audioSink = new QAudioSink(outputDevice, format, this);
-  // A small pull-mode buffer is fine on desktop, but on Android the first
-  // playback after the sink is created cold-starts the underlying AudioTrack:
-  // with only ~100 ms buffered the pipeline under-runs during warm-up and the
-  // opening of the clip comes out silent (seeking back later plays it because
-  // the AudioTrack is warm by then). A larger buffer gives the cold start
-  // enough runway that the first samples are not dropped.
-#if defined(Q_OS_ANDROID)
-  m_audioSink->setBufferSize(BYTES_PER_FRAME * 25);  // ~500 ms
-#else
-  m_audioSink->setBufferSize(BYTES_PER_FRAME * 5);  // ~100 ms
-#endif
+  m_speed = speed;
   return true;
 }
 
+bool VoiceClipPlayer::play() {
+  if (!hasClip()) return false;
+  if (m_output.isValid()) return true;
+  if (m_pcmBufferDevice.atEnd()) {
+    emit playbackFinished();
+    return false;
+  }
+  m_output = QJniObject("org/patronus/client/VoiceClipOutput");
+  // Keep the decoded storage stable until releaseOutput() joins the writer.
+  QJniEnvironment env;
+  auto& pcm = m_pcmBufferDevice.buffer();
+  const auto offset = m_pcmBufferDevice.pos();
+  const auto buffer = QJniObject::fromLocalRef(
+      env->NewDirectByteBuffer(pcm.data() + offset, pcm.size() - offset));
+  if (!m_output.isValid() || !buffer.isValid() ||
+      !m_output.callMethod<jboolean>("start", "(Ljava/nio/ByteBuffer;F)Z",
+                                     buffer.object(), jfloat(m_speed))) {
+    releaseOutput();
+    emit errorOccurred(tr("Audio output failed to start"));
+    return false;
+  }
+  m_positionTimer.start();
+  return true;
+}
+
+void VoiceClipPlayer::releaseOutput() {
+  m_positionTimer.stop();
+  if (m_output.isValid()) {
+    m_output.callMethod<void>("release");
+    m_output = QJniObject();
+  }
+}
+
+void VoiceClipPlayer::pause() {
+  const int position = positionMs();
+  releaseOutput();
+  m_pcmBufferDevice.seek(position * bytesPerMillisecond());
+  emit positionChanged(position);
+}
+
+void VoiceClipPlayer::stop() {
+  releaseOutput();
+  if (m_pcmBufferDevice.isOpen()) m_pcmBufferDevice.seek(0);
+  emit positionChanged(0);
+}
+
+int VoiceClipPlayer::positionMs() const {
+  const int elapsed =
+      m_output.isValid() ? m_output.callMethod<jint>("positionMs") : 0;
+  return qMin(
+      m_durationMs,
+      int(m_pcmBufferDevice.pos() / bytesPerMillisecond()) + qMax(0, elapsed));
+}
+
+void VoiceClipPlayer::onPositionTimer() {
+  if (!m_output.isValid()) return;
+  const int elapsed = m_output.callMethod<jint>("positionMs");
+  if (elapsed < 0) {
+    emit errorOccurred(tr("Audio output stopped unexpectedly"));
+    return;
+  }
+  const int position =
+      int(m_pcmBufferDevice.pos() / bytesPerMillisecond()) + elapsed;
+  emit positionChanged(qMin(position, m_durationMs));
+  if (position >= m_durationMs) emit playbackFinished();
+}
+
+#else
+bool VoiceClipPlayer::setPlaybackSpeed(qreal speed) {
+  m_mediaPlayer.setPlaybackRate(speed);
+  // The FFmpeg backend stores rates as floats, including fractional presets.
+  return qFuzzyCompare(float(m_mediaPlayer.playbackRate()), float(speed));
+}
+
+bool VoiceClipPlayer::play() {
+  if (!hasClip()) return false;
+  m_playRequested = true;
+  if (!m_mediaPlayer.sourceDevice()) {
+    m_mediaPlayer.setSourceDevice(&m_pcmBufferDevice);
+  } else if (m_mediaPlayer.mediaStatus() != QMediaPlayer::LoadingMedia) {
+    m_mediaPlayer.play();
+  }
+  return m_mediaPlayer.error() == QMediaPlayer::NoError;
+}
+
+void VoiceClipPlayer::pause() {
+  m_playRequested = false;
+  m_mediaPlayer.pause();
+}
+
+void VoiceClipPlayer::stop() {
+  m_playRequested = false;
+  m_pendingSeekMs = -1;
+  m_mediaPlayer.stop();
+  m_mediaPlayer.setSourceDevice(nullptr);
+  emit positionChanged(0);
+}
+
+int VoiceClipPlayer::positionMs() const {
+  return m_pendingSeekMs >= 0 ? m_pendingSeekMs : int(m_mediaPlayer.position());
+}
+#endif
+
 int VoiceClipPlayer::bytesPerMillisecond() const {
   return (SAMPLE_RATE * CHANNELS * BYTES_PER_SAMPLE) / 1000;
-}
-
-int VoiceClipPlayer::alignedBytePosition(int bytePosition) const {
-  const int frameAlignment = CHANNELS * BYTES_PER_SAMPLE;
-  const int boundedPosition = qBound(0, bytePosition, clipBytes());
-  return boundedPosition - (boundedPosition % frameAlignment);
-}
-
-int VoiceClipPlayer::currentBufferPosition() const {
-  return qBound(0, static_cast<int>(m_pcmBufferDevice.pos()),
-                static_cast<int>(m_pcmBufferDevice.size()));
-}
-
-int VoiceClipPlayer::clipBytes() const {
-  return qMax(0, static_cast<int>(m_pcmBufferDevice.size()) - LEAD_IN_BYTES);
 }

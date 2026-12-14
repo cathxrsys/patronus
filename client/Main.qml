@@ -295,6 +295,26 @@ Window {
         }
     }
 
+    // Keep the original text for sending and render a single, non-interactive
+    // line locally. The same renderer handles the draft and the quoted bubble.
+    component ReplyPreview: Loader {
+        id: line
+        required property string label
+        required property var formats
+        required property color foreground
+        property bool animate: true
+        readonly property var layout: active ? Emotes.previewLayout(label, 12, Fonts, formats) : ({})
+        sourceComponent: EmoteText {
+            content: line.layout.html ? line.layout : ({ html: Fonts.richText(line.label.split("\n", 1)[0], 12) })
+            pixelSize: 12
+            singleLine: true
+            color: line.foreground
+            playing: visible && line.animate && Application.state === Qt.ApplicationActive
+            Accessible.role: Accessible.StaticText
+            Accessible.name: line.label
+        }
+    }
+
     // Author name shown atop a reply quote. In a 1:1 chat the quoted message is
     // either ours or the current contact's.
     // Pure string logic only: `chats` is a chat-page id and is NOT in this root
@@ -802,6 +822,8 @@ Window {
         }
     }
     function finalizeAccountReset() {
+        voiceMessageManager.stopPlayback()
+        voiceMessageManager.cancelRecording()
         connections.removeAllServers()
         db.wipeAllData()
         Settings.clearCache()
@@ -3688,6 +3710,41 @@ Window {
         }
     }
 
+    QtObject {
+        id: voicePreferences
+        property real speed: 1
+        property string author: ""
+        property string sentAt: ""
+
+        function describe(own, first, last, timestamp) {
+            author = mainWindow.replyAuthorName(own, first, last)
+            const when = new Date(Number(timestamp) * 1000)
+            const today = new Date()
+            const yesterday = new Date()
+            yesterday.setDate(today.getDate() - 1)
+            const time = Qt.formatTime(when, "hh:mm")
+            if (when.toDateString() === today.toDateString())
+                sentAt = qsTr("today at %1").arg(time)
+            else if (when.toDateString() === yesterday.toDateString())
+                sentAt = qsTr("yesterday at %1").arg(time)
+            else
+                sentAt = Qt.formatDateTime(when, "dd.MM.yy hh:mm")
+        }
+
+        function restore() {
+            const saved = Number(Settings.getTextSetting("voicePlaybackSpeed", "1"))
+            speed = saved >= 0.5 && saved <= 2 ? Math.round(saved * 10) / 10 : 1
+            voiceMessageManager.setPlaybackSpeed(speed)
+        }
+
+        function choose(rate) {
+            if (speed === rate || !voiceMessageManager.setPlaybackSpeed(rate))
+                return
+            speed = rate
+            Settings.setTextSetting("voicePlaybackSpeed", String(rate))
+        }
+    }
+
     component GlassChatHeader: Rectangle {
         id: header
         required property bool floating
@@ -4529,6 +4586,7 @@ Window {
                 glassPreferences.restore()
                 chatScrollPreferences.restore()
                 codePreferences.restore()
+                voicePreferences.restore()
                 mainWindow.smoothChatScrolling = Settings.getBoolSetting("smoothChatScrolling", false)
                 mainWindow.accentIncomingMessages = Settings.getBoolSetting("accentIncomingMessages", false)
                 mainWindow.useThemeCodeBackground = Settings.getBoolSetting("useThemeCodeBackground", true)
@@ -5724,6 +5782,47 @@ Window {
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignRight
 
+                        // Reveal the player through the lower edge of the chat header.
+                        // Both glass layers sample only messagesContainer.
+                        Item {
+                            id: voicePanel
+                            anchors.top: chatHeaderRect.bottom
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            clip: true
+                            readonly property bool opened: voiceMessageManager.playing || voiceMessageManager.playbackPaused
+                            height: opened ? voiceHeader.height + (voiceHeader.floating ? 6 : 0) : 0
+                            visible: height > 0
+                            enabled: opened
+                            Behavior on height {
+                                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                            }
+                            WallpaperGlass {
+                                anchors.fill: voiceHeader
+                                visible: glassPreferences.active
+                                preferences: glassPreferences
+                                backdropItem: messagesContainer
+                                cornerRadius: voiceHeader.radius
+                                backdrop: theme.background
+                            }
+                            GlassChatHeader {
+                                id: voiceHeader
+                                floating: chatHeaderRect.floating
+                                height: 34
+                                anchors.topMargin: voicePanel.height - height
+                                VoicePlaybackControls {
+                                    id: voiceControls
+                                    anchors.fill: parent
+                                    host: mainWindow
+                                    player: voiceMessageManager
+                                    preferences: voicePreferences
+                                    backdrop: messagesContainer
+                                    family: geologicaFont.name
+                                    author: voicePreferences.author
+                                    sentAt: voicePreferences.sentAt
+                                }
+                            }
+                        }
                         WallpaperGlass {
                             anchors.fill: chatHeaderRect
                             visible: glassPreferences.active
@@ -6441,7 +6540,7 @@ Window {
                                 anchors.fill: parent
                                 // Keep the resting endpoints clear of controls, but draw the
                                 // neighboring rows through the glass as the conversation scrolls.
-                                anchors.topMargin: chatHeaderRect.y + chatHeaderRect.height + 10
+                                anchors.topMargin: voicePanel.y + voicePanel.height + 10
                                 anchors.bottomMargin: revokedNotice.visible ? revokedNotice.height + revokedNotice.bottomClearance
                                     : chatInputBar.bottomClearance + chatInputBar.height + composeExtras.anchors.bottomMargin + composeExtras.height
                                 transform: Translate {
@@ -6583,6 +6682,13 @@ Window {
                                         enabled: !swipeHandler.active
                                         NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
                                     }
+                                    function describeVoice() {
+                                        if (chats.currentIndex < 0)
+                                            return
+                                        voicePreferences.describe(model.isOwn,
+                                            contactsModel.getFirstName(chats.currentIndex),
+                                            contactsModel.getLastName(chats.currentIndex), model.timestamp)
+                                    }
                                     function scrollToReplied(mid) {
                                         messagesList.jumpToRepliedMid(mid)
                                     }
@@ -6695,6 +6801,7 @@ Window {
                                     DragHandler {
                                         id: swipeHandler
                                         enabled: messagesList.enabled && mainPagePage.isMobileLayout && !isDate && !isInfo
+                                            && !(isAudio && messageContentLoader.item?.seeking)
                                             && !mainWindow.activeSelection?.draggingSelection
                                         target: null
                                         xAxis.enabled: true
@@ -6779,7 +6886,8 @@ Window {
                                         readonly property bool hasReply: model.replyTo && model.replyTo > 0
                                         readonly property real replyMinWidth: hasReply
                                             ? Math.min(maxPossibleWidth,
-                                                Math.max(replyAuthorMetrics.boundingRect.width, replyPreviewMetrics.boundingRect.width) + 34)
+                                                Math.max(replyAuthorMetrics.boundingRect.width,
+                                                    quotedPreview.layout.width ?? replyPreviewMetrics.boundingRect.width) + 34)
                                             : 0
                                         // messageLayout measures styled text, emoji and code gutters.
                                         readonly property real fullTextWidth: Math.max(
@@ -6833,9 +6941,8 @@ Window {
                                         }
                                         TextMetrics {
                                             id: replyPreviewMetrics
-                                            text: bubble.hasReply ? mainWindow.replyLabel(model.replyKind, model.replyPreview) : ""
-                                            font.pixelSize: 12
-                                            font.family: geologicaFont.name
+                                            text: quotedPreview.label.split("\n", 1)[0]
+                                            font: Fonts.emoji("Roboto", 12, Font.Normal)
                                         }
                                         TextMetrics {
                                             id: callTitleMetrics
@@ -6919,14 +7026,14 @@ Window {
                                                         elide: Text.ElideRight
                                                         width: parent.width
                                                     }
-                                                    Text {
-                                                        text: mainWindow.replyLabel(model.replyKind, model.replyPreview)
-                                                        color: bubble.foreground
+                                                    ReplyPreview {
+                                                        id: quotedPreview
+                                                        active: bubble.hasReply
+                                                        label: active ? mainWindow.replyLabel(model.replyKind, model.replyPreview) : ""
+                                                        formats: active ? messageModel.formatsForReply(model.replyTo, model.replyPreview) : []
+                                                        foreground: bubble.foreground
+                                                        animate: delegateItem.isInViewport && !mainPagePage.keyboardInMotion
                                                         opacity: 0.85
-                                                        font.family: "Roboto"
-                                                        font.pixelSize: 12
-                                                        elide: Text.ElideRight
-                                                        maximumLineCount: 1
                                                         width: parent.width
                                                     }
                                                 }
@@ -7217,6 +7324,7 @@ Window {
                                                 id: audioContentComponent
 
                                                 Column {
+                                                    readonly property alias seeking: waveformArea.pressed
                                                     width: contentColumn.width
                                                     spacing: 8
                                                     // Nudge the voice clip down a touch when it sits under a
@@ -7276,6 +7384,7 @@ Window {
                                                                             messageId
                                                                         )
                                                                     } else {
+                                                                        delegateItem.describeVoice()
                                                                         voiceMessageManager.togglePlayback(messageId, fileLocalPath)
                                                                     }
                                                                 }
@@ -7293,12 +7402,12 @@ Window {
 
                                                                 readonly property bool isCurrentPlaybackMessage: voiceMessageManager.playingMessageId === messageId
                                                                 readonly property int waveformBarCount: 90
-                                                                readonly property real playbackRatio: (isCurrentPlaybackMessage && voiceMessageManager.playbackDurationMs > 0)
-                                                                    ? (voiceMessageManager.playbackPositionMs / voiceMessageManager.playbackDurationMs)
-                                                                    : 0
-                                                                readonly property int playedBarCount: (isCurrentPlaybackMessage && voiceMessageManager.playbackPositionMs > 0)
-                                                                    ? Math.max(1, Math.ceil(playbackRatio * waveformBarCount))
-                                                                    : 0
+                                                                readonly property int duration: isCurrentPlaybackMessage
+                                                                    ? voiceMessageManager.playbackDurationMs : audioDurationMs
+                                                                readonly property int position: waveformArea.pressed
+                                                                    ? Math.round(waveformArea.ratio * duration)
+                                                                    : (isCurrentPlaybackMessage ? voiceMessageManager.playbackPositionMs : 0)
+                                                                readonly property real playbackRatio: duration > 0 ? position / duration : 0
 
                                                                 Item {
                                                                     id: waveformTrack
@@ -7306,7 +7415,7 @@ Window {
                                                                     height: 24
                                                                     clip: true
                                                                     readonly property int actualBarCount: (audioWaveform && audioWaveform.length > 0) ? audioWaveform.length : audioWaveformRow.waveformBarCount
-                                                                    readonly property int activeBarCount: audioWaveformRow.playedBarCount
+                                                                    readonly property int activeBarCount: Math.ceil(audioWaveformRow.playbackRatio * actualBarCount)
                                                                     readonly property real barSpacing: 1
                                                                     readonly property real barWidth: Math.max(1, (width - ((actualBarCount - 1) * barSpacing)) / actualBarCount)
 
@@ -7347,16 +7456,19 @@ Window {
                                                                         }
                                                                     }
 
-                                                                    MouseArea {
+                                                                    VoiceSeekArea {
                                                                         id: waveformArea
-                                                                        pressAndHoldInterval: mainPagePage.menuHoldMs
-                                                                        onPressAndHold: mouse => delegateItem.holdMedia(waveformArea, mouse)
                                                                         anchors.fill: parent
                                                                         enabled: fileDownloaded && !fileTransferPending
-                                                                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                                                        onPressed: function(mouse) {
-                                                                            const ratio = width > 0 ? Math.max(0, Math.min(1, mouse.x / width)) : 0
-                                                                            voiceMessageManager.seekPlayback(messageId, fileLocalPath, ratio)
+                                                                        Binding {
+                                                                            target: voiceControls
+                                                                            property: "seekPreview"
+                                                                            when: waveformArea.pressed && audioWaveformRow.isCurrentPlaybackMessage
+                                                                            value: waveformArea.ratio
+                                                                        }
+                                                                        onSeekRequested: position => {
+                                                                            delegateItem.describeVoice()
+                                                                            voiceMessageManager.seekPlayback(messageId, fileLocalPath, position)
                                                                         }
                                                                     }
                                                                 }
@@ -7367,10 +7479,10 @@ Window {
                                                                 text: fileTransferPending
                                                                     ? fileTransferStatusText
                                                                     : (fileDownloaded
-                                                                       ? (((voiceMessageManager.playingMessageId === messageId && voiceMessageManager.playbackDurationMs > 0)
-                                                                           ? (mainWindow.formatDuration(voiceMessageManager.playbackPositionMs)
+                                                                       ? (((audioWaveformRow.isCurrentPlaybackMessage || waveformArea.pressed)
+                                                                           ? (mainWindow.formatDuration(audioWaveformRow.position)
                                                                               + " / "
-                                                                              + mainWindow.formatDuration(voiceMessageManager.playbackDurationMs))
+                                                                              + mainWindow.formatDuration(audioWaveformRow.duration))
                                                                            : mainWindow.formatDuration(audioDurationMs))
                                                                           + " • "
                                                                           + mainWindow.formatFileSize(fileSize))
@@ -7749,6 +7861,7 @@ Window {
                             property bool active: false
                             property double replyToId: 0
                             property string preview: ""
+                            property var formats: []
                             property string kind: ""
                             property bool isOwn: false
                             function start(id, own, k, p) {
@@ -7756,6 +7869,7 @@ Window {
                                 isOwn = own
                                 kind = k || ""
                                 preview = p || ""
+                                formats = messageModel.formatsForReply(id, preview)
                                 active = true
                                 messageInput.forceActiveFocus()
                             }
@@ -7763,6 +7877,7 @@ Window {
                                 active = false
                                 replyToId = 0
                                 preview = ""
+                                formats = []
                                 kind = ""
                                 isOwn = false
                             }
@@ -7875,12 +7990,11 @@ Window {
                                     anchors.rightMargin: 8
                                     anchors.verticalCenter: parent.verticalCenter
                                     onClicked: replyDraft.clear()
-                                    ColorImage {
-                                        source: "resources/close.svg"
-                                        accentColor: theme.halfAccent
-                                        width: 12
-                                        height: 12
+                                    cursorShape: Qt.PointingHandCursor
+                                    CloseGlyph {
                                         anchors.centerIn: parent
+                                        width: 12
+                                        color: theme.halfAccent
                                     }
                                 }
                                 Column {
@@ -7899,13 +8013,12 @@ Window {
                                         elide: Text.ElideRight
                                         width: parent.width
                                     }
-                                    Text {
-                                        text: mainWindow.replyLabel(replyDraft.kind, replyDraft.preview)
-                                        color: theme.halfAccent
-                                        font.family: geologicaFont.name
-                                        font.pixelSize: 12
-                                        elide: Text.ElideRight
-                                        maximumLineCount: 1
+                                    ReplyPreview {
+                                        active: replyDraft.active
+                                        label: mainWindow.replyLabel(replyDraft.kind, replyDraft.preview)
+                                        formats: replyDraft.formats
+                                        foreground: theme.halfAccent
+                                        animate: !mainPagePage.keyboardInMotion
                                         width: parent.width
                                     }
                                 }

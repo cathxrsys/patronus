@@ -147,6 +147,16 @@ int MessageModel::indexOfMessageId(quint64 id) const {
   return findMessageIndex(id);
 }
 
+QVariantList MessageModel::formatsForReply(quint64 id,
+                                           const QString& preview) const {
+  // A reply carries a plain-text snapshot. Only reuse UTF-16 style ranges
+  // when the original in this chat is still available and matches exactly.
+  if (!id || preview.isEmpty()) return {};
+  const int index = findMessageIndex(id);
+  if (index < 0 || m_messages.at(index).text != preview) return {};
+  return m_messages.at(index).formats;
+}
+
 int MessageModel::findMessageIndex(quint64 id, bool requireFile) const {
   for (int i = 0; i < m_messages.size(); ++i) {
     if (m_messages[i].id == id && (!requireFile || m_messages[i].isFile)) {
@@ -189,6 +199,8 @@ QVariant MessageModel::data(const QModelIndex& index, int role) const {
       return message.text;
     case TimeRole:
       return message.time;
+    case TimestampRole:
+      return message.t;
     case IsOwnRole:
       return message.isOwn;
     case IsMsgRole:
@@ -271,6 +283,7 @@ QHash<int, QByteArray> MessageModel::roleNames() const {
   roles[FormatsRole] = "textFormats";
   roles[TextRole] = "text";
   roles[TimeRole] = "time";
+  roles[TimestampRole] = "timestamp";
   roles[IsOwnRole] = "isOwn";
   roles[IsMsgRole] = "isMsg";
   roles[IsDateRole] = "isDate";
@@ -626,7 +639,7 @@ void MessageModel::updateMessageTimestamp(const QString& serverId,
 
   m_messages[messageIndex].t = timestamp;
   m_messages[messageIndex].time = formatMessageTime(timestamp);
-  emit dataChanged(index(messageIndex), index(messageIndex), {TimeRole});
+  emit dataChanged(index(messageIndex), index(messageIndex), {TimeRole, TimestampRole});
 }
 
 void MessageModel::updateMessageSendedStatus(const QString& serverId,

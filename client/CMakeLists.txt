@@ -443,6 +443,8 @@ qt_add_qml_module(patronus
     QML_FILES
         Platform.qml
         Main.qml
+        VoicePlaybackControls.qml
+        VoiceSeekArea.qml
 
         KeyboardResizer.qml
 
@@ -499,6 +501,7 @@ qt_add_qml_module(patronus
         MyMenuItemWithIcon.qml
         MyMenuItemWithColorIcon.qml
         ColorImage.qml
+        CloseGlyph.qml
         resources/logo.svg
         Logo.qml
 
@@ -685,6 +688,7 @@ set_target_properties(patronus PROPERTIES
 
 if(ANDROID)
     target_sources(patronus PRIVATE src/androidattachments.cpp src/androidattachments.h)
+    target_link_libraries(patronus PRIVATE aaudio)
     if(NOT EXISTS ${ANDROID_OPENSSL_SSL_RUNTIME_LIBRARY})
         message(FATAL_ERROR "Android OpenSSL runtime library not found: ${ANDROID_OPENSSL_SSL_RUNTIME_LIBRARY}")
     endif()

@@ -163,7 +163,8 @@ final class NotificationHelper {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             for (StatusBarNotification active : manager.getActiveNotifications()) {
-                if (active.getId() != INCOMING_CALL_NOTIFICATION_ID) {
+                if (active.getId() != INCOMING_CALL_NOTIFICATION_ID
+                        && active.getId() != VoiceRecordingService.NOTIFICATION_ID) {
                     manager.cancel(active.getTag(), active.getId());
                 }
             }
