@@ -237,6 +237,9 @@ ColumnLayout {
 
         TextArea {
             id: cssArea
+            ContextMenu.menu: null
+            selectionColor: root.accentColor
+            FieldSelection {}
             anchors.fill: parent
             text: Settings.getTextSetting(root.settingName, "")
             leftPadding: 10
@@ -254,16 +257,6 @@ ColumnLayout {
             background: Rectangle { color: "transparent" }
             // No predictive text: this is code, not prose.
             inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
-            onActiveFocusChanged: {
-                if (activeFocus && Platform.isAndroid && AndroidSystemUi.available) {
-                    Qt.callLater(function() {
-                        if (cssArea.activeFocus) {
-                            cssArea.Window.window.lastKeyboardTarget = cssArea
-                            AndroidSystemUi.showKeyboard()
-                        }
-                    })
-                }
-            }
         }
     }
 

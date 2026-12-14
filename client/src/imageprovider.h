@@ -2,8 +2,10 @@
 
 #include <QCache>
 #include <QImage>
+#include <QPainter>
 #include <QQuickImageProvider>
 #include <QUrl>
+#include <QUrlQuery>
 
 class AvatarProvider : public QQuickImageProvider {
  public:
@@ -21,6 +23,15 @@ class AvatarProvider : public QQuickImageProvider {
 
     if (m_cache.contains(cleanId)) {
       QImage img = *m_cache.object(cleanId);
+
+      // Render profile thumbnails at their final physical size. This keeps
+      // fractional edge coverage even without GPU mipmaps or a mask layer.
+      const int diameter = QUrlQuery(id.section('?', 1)).queryItemValue("circle").toInt();
+      if (diameter > 0) {
+        img = circularThumbnail(img, qMin(diameter, 1024));
+        if (size) *size = img.size();
+        return img;
+      }
 
       if (size) {
         *size = img.size();
@@ -78,6 +89,25 @@ class AvatarProvider : public QQuickImageProvider {
   }
 
  private:
+  static QImage circularThumbnail(const QImage &source, int diameter) {
+    const int side = qMin(source.width(), source.height());
+    const QImage square = source.width() == source.height()
+                              ? source
+                              : source.copy((source.width() - side) / 2,
+                                            (source.height() - side) / 2, side, side);
+    const QImage scaled = square.scaled(diameter, diameter, Qt::IgnoreAspectRatio,
+                                        Qt::SmoothTransformation);
+    QImage result(diameter, diameter, QImage::Format_ARGB32_Premultiplied);
+    result.fill(Qt::transparent);
+    QPainter painter(&result);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QBrush(scaled));
+    painter.drawEllipse(QRectF(0, 0, diameter, diameter));
+    painter.end();
+    return result;
+  }
+
   QCache<QString, QImage>
   m_cache;  // Cache to avoid decoding the blob every time
 };

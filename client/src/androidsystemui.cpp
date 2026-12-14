@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
+#include <QInputMethodEvent>
 #include <QScreen>
 
 #include "apppaths.h"
@@ -211,6 +212,27 @@ void AndroidSystemUi::restartInput() {
   QJniEnvironment env;
   env.checkAndClearExceptions();
 #endif
+}
+
+void AndroidSystemUi::setSelectionGesture(QObject* editor, bool active) {
+  if (!editor) return;
+  if (active)
+    editor->installEventFilter(this);
+  else
+    editor->removeEventFilter(this);
+}
+
+bool AndroidSystemUi::eventFilter(QObject*, QEvent* event) {
+  // ImhNoTextHandles hides Qt's Android popup but its longPress() still
+  // sends selection events. Ignore those only during our own gesture.
+  if (event->type() != QEvent::InputMethod) return false;
+  auto* ime = static_cast<QInputMethodEvent*>(event);
+  if (!ime->commitString().isEmpty() || !ime->preeditString().isEmpty() ||
+      ime->replacementLength())
+    return false;
+  for (const auto& attribute : ime->attributes())
+    if (attribute.type == QInputMethodEvent::Selection) return true;
+  return false;
 }
 
 void AndroidSystemUi::showKeyboard() {

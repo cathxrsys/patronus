@@ -512,6 +512,9 @@ qt_add_qml_module(patronus
         AttachmentCaption.qml
         MediaBubble.qml
         EmojiCaret.qml
+        FieldSelection.qml
+        BubbleMenu.qml
+        DesktopEditMenu.qml
         PatronusScrollBar.qml
     RESOURCES
         ${WALLPAPER_ICONS}

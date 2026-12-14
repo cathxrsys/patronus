@@ -53,6 +53,9 @@ Rectangle {
 
         TextField {
             id: addressArea
+            ContextMenu.menu: null
+            selectionColor: root.accentColor
+            FieldSelection {}
             text: root.donateAddress
             width: parent.width * 0.6
             readOnly: true
@@ -77,63 +80,6 @@ Rectangle {
 
             Component.onCompleted: {
                 cursorPosition = 0
-            }
-            
-            MouseArea {
-                anchors.fill: parent
-                acceptedButtons: Qt.RightButton
-                cursorShape: Qt.IBeamCursor
-                onClicked: {
-                    optionsMenu.popup()
-                }
-            }
-
-            Menu {
-                id: optionsMenu
-                y: parent.height
-
-                topInset: 0
-                bottomInset: 0
-                padding: 0
-
-                property bool leftAlign: true
-                property bool isRed: false
-
-                background: Rectangle {
-                    implicitWidth: parent.width
-                    color: root.backgroundColor
-                    border.color: theme.lowestAccent
-                    radius: 4
-                }
-
-                property string addressToCopy: addressArea.text
-
-                MyMenuItem {
-                    text: qsTr("Copy to clipboard")
-                    onTriggered: {
-                        let savedAddress = root.donateAddress
-                        clipboardHelper.setText(savedAddress)
-                        addressArea.text = qsTr("Copied to clipboard")
-
-                        let timer = Qt.createQmlObject("import QtQuick 2.0; Timer { interval: 1000; repeat: false; }", root)
-                        timer.triggered.connect(() => {
-                            addressArea.text = savedAddress
-                            addressArea.cursorPosition = 0
-                            timer.destroy()
-                        })
-                        timer.start()
-                    }
-
-                    leftAlign: optionsMenu.leftAlign
-                    isRed: false
-                    width: 200
-
-                    colorAccent: root.accentColor
-                    colorBackground: root.backgroundColor
-                    colorHighlighted: "#07000000"
-                }
-
-
             }
         }
 

@@ -2585,6 +2585,10 @@ We cannot guarantee the confidentiality of correspondence if the device on which
 <context>
     <name>AvatarCropDialog</name>
     <message>
+        <source>Set photo</source>
+        <translation>Установить фото</translation>
+    </message>
+    <message>
         <source>Crop avatar</source>
         <translation>Кадрирование аватара</translation>
     </message>

@@ -4,6 +4,8 @@ import QtQuick.Controls.Material
 
 Basic.TextField {
     id: input
+    ContextMenu.menu: null
+    FieldSelection {}
     required property color accentColor
     required property color baseColor
     property color edgeColor: Qt.alpha(accentColor, 0.10)
