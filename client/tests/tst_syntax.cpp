@@ -105,7 +105,7 @@ class SyntaxTest : public QObject {
     QCOMPARE(line.spans.last().kind, Kind::Variable);
   }
 
-  void oledColors() {
+  void darkPlusColors() {
     const auto line = tokenize(
         *lookup("python"),
         u"if ready == True: return greet(User, 'hello', 42) # test", -1);
@@ -114,7 +114,7 @@ class SyntaxTest : public QObject {
                                0xce9178, 0xb5cea8, 0x6a9955};
     QCOMPARE(line.spans.size(), expected.size());
     for (int i = 0; i < expected.size(); ++i)
-      QCOMPARE(color(line.spans[i].kind, false), QColor::fromRgb(expected[i]));
+      QCOMPARE(color(line.spans[i].kind), QColor::fromRgb(expected[i]));
   }
 
   void codeBlock() {
@@ -129,7 +129,9 @@ class SyntaxTest : public QObject {
         host: QtObject {
           property var terminal: ThemeDark {}
           property var violet: ThemeViolet {}
-          property var theme: currentThemeKey === "violet" ? violet : terminal
+          property var oled: ThemeHighContrast {}
+          property var theme: currentThemeKey === "highContrast" ? oled
+                              : currentThemeKey === "violet" ? violet : terminal
           property bool useThemeCodeBackground: true
           property int codePixelSize: 12
           property color messageBubbleRim: "gray"
@@ -232,6 +234,15 @@ class SyntaxTest : public QObject {
     QVERIFY(QMetaObject::invokeMethod(editor, "copyText",
                                       Q_RETURN_ARG(QVariant, selection)));
     QCOMPARE(selection.toString(), "greet");
+    const auto tokenColors = [document] {
+      QList<QColor> colors;
+      for (auto line = document->begin(); line.isValid(); line = line.next())
+        for (const auto& range : line.layout()->formats())
+          colors.append(range.format.foreground().color());
+      return colors;
+    };
+    const auto terminalColors = tokenColors();
+    QVERIFY(!terminalColors.isEmpty());
     host->setProperty("useThemeCodeBackground", false);
     QCOMPARE(block->property("color").value<QColor>(), QColor("#000000"));
     host->setProperty("useThemeCodeBackground", true);
@@ -239,13 +250,17 @@ class SyntaxTest : public QObject {
     host->setProperty("currentThemeKey", "violet");
     QCOMPARE(block->property("color").value<QColor>(), QColor("#120e1d"));
     QCOMPARE(block->property("ink").value<QColor>(), QColor("#d4d4d4"));
-    QCOMPARE(formats().first().format.foreground().color(), QColor("#569cd6"));
+    QCOMPARE(tokenColors(), terminalColors);
     host->setProperty("useThemeCodeBackground", false);
     QCOMPARE(block->property("color").value<QColor>(), QColor("#000000"));
     host->setProperty("currentThemeKey", "highContrast");
     QCOMPARE(editor->property("selectedText").toString(), "greet");
-    QCOMPARE(formats().first().format.foreground().color(),
-             color(Kind::Keyword, true));
+    QCOMPARE(tokenColors(), terminalColors);
+    QCOMPARE(block->property("ink").value<QColor>(), QColor("#d4d4d4"));
+    host->setProperty("useThemeCodeBackground", true);
+    QCOMPARE(block->property("color").value<QColor>(), QColor("#000000"));
+    QCOMPARE(tokenColors(), terminalColors);
+    host->setProperty("useThemeCodeBackground", false);
     host->setProperty("currentThemeKey", "terminal");
     block->setProperty("language", "unknown");
     QCOMPARE(block->property("color").value<QColor>(), QColor("#070707"));
@@ -258,8 +273,7 @@ class SyntaxTest : public QObject {
     QCOMPARE(document->blockCount(), 7);
     QTRY_VERIFY(numbersAligned());
     QTRY_VERIFY(!formats().isEmpty());
-    QCOMPARE(formats().first().format.foreground().color(),
-             color(Kind::Type, true));
+    QCOMPARE(formats().first().format.foreground().color(), QColor("#4ec9b0"));
     QSignalSpy copied(block.data(), SIGNAL(copyCode(QString)));
     QVERIFY(QMetaObject::invokeMethod(block.data(), "copy"));
     QCOMPARE(copied.takeFirst().first().toString(), code);

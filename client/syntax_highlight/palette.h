@@ -5,37 +5,31 @@
 #include "registry.h"
 
 namespace syntax {
-// Dark+ Pure Black (OLED) 1.0.1, with a separate Patronus high-contrast
-// palette.
-inline QColor color(Kind kind, bool highContrast) {
-  const auto pick = [highContrast](QRgb oled, QRgb contrast) {
-    return QColor::fromRgb(highContrast ? contrast : oled);
-  };
+// All themes use the Dark+ Pure Black (OLED) 1.0.1 syntax colors.
+inline QColor color(Kind kind) {
   switch (kind) {
-    case Kind::Keyword:
-      return pick(0x569cd6, 0xffaaff);
     case Kind::Control:
-      return pick(0xc586c0, 0xffaaff);
+      return QColor::fromRgb(0xc586c0);
+    case Kind::Keyword:
     case Kind::Constant:
-      return pick(0x569cd6, 0xffb891);
+      return QColor::fromRgb(0x569cd6);
     case Kind::String:
-      return pick(0xce9178, 0xbaff99);
+      return QColor::fromRgb(0xce9178);
     case Kind::Number:
-      return pick(0xb5cea8, 0xffb891);
+      return QColor::fromRgb(0xb5cea8);
     case Kind::Function:
-      return pick(0xdcdcaa, 0x98cdff);
+      return QColor::fromRgb(0xdcdcaa);
     case Kind::Type:
-      return pick(0x4ec9b0, 0xffff66);
+      return QColor::fromRgb(0x4ec9b0);
     case Kind::Variable:
-      return pick(0x9cdcfe, 0xf7f7f7);
+      return QColor::fromRgb(0x9cdcfe);
     case Kind::Comment:
-      return pick(0x6a9955, 0xbac6d5);
-    case Kind::Operator:
-      return pick(0xd4d4d4, 0x00ffff);
+      return QColor::fromRgb(0x6a9955);
     case Kind::TagPunctuation:
-      return pick(0x808080, 0xffaaff);
+      return QColor::fromRgb(0x808080);
+    case Kind::Operator:
     case Kind::Plain:
-      return pick(0xd4d4d4, 0xf7f7f7);
+      return QColor::fromRgb(0xd4d4d4);
   }
   return {};
 }

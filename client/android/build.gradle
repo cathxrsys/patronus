@@ -71,7 +71,7 @@ android {
         // fail and the client throws NullPointerException from openCamera -- which
         // is exactly why the camera would not start on Vivo (see QrScanner). A real
         // versionName fixes it (and is correct hygiene regardless).
-        versionCode 9
-        versionName "1.2.1"
+        versionCode 10
+        versionName "1.2.2"
     }
 }
