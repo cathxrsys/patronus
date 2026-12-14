@@ -2327,7 +2327,6 @@ Window {
             host: mainWindow
             glass: glassPreferences
             backdrop: stack
-            equalWidthWeight: 0.35
             family: Platform.isAndroid ? "Roboto" : geologicaFont.name
             tabs: [
                 { key: "chats", title: qsTr("Chats") },

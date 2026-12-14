@@ -25,6 +25,8 @@ Popup {
     readonly property color ink: host.theme.text
     readonly property color accent: host.theme.accent
     readonly property real bottom: host.safeBottomInset + 18
+    readonly property real listBottomMargin: choosing ? bottom + caption.height + caption.inset + 12
+                                                     : host.safeBottomInset + tabs.occupiedHeight + 12
     readonly property real maximum: height - host.safeTopInset
     readonly property real initial: Math.min(maximum, Math.max(390, height * 0.65))
     property real extent: initial
@@ -595,7 +597,7 @@ Popup {
                 id: grid
                 anchors.top: notices.bottom
                 anchors.bottom: parent.bottom
-                bottomMargin: sheet.avatarMode ? sheet.bottom : sheet.bottom + (sheet.choosing ? caption.height + caption.inset : tabs.height) + 12
+                bottomMargin: sheet.avatarMode ? sheet.bottom : sheet.listBottomMargin
                 width: parent.width
                 visible: !sheet.files
                 clip: true
@@ -713,7 +715,7 @@ Popup {
                 id: recent
                 anchors.top: notices.bottom
                 anchors.bottom: parent.bottom
-                bottomMargin: sheet.bottom + (sheet.choosing ? caption.height + caption.inset : tabs.height) + 12
+                bottomMargin: sheet.listBottomMargin
                 width: parent.width
                 visible: sheet.files
                 clip: true
@@ -1040,13 +1042,13 @@ Popup {
             visible: !sheet.avatarMode && !sheet.choosing && !sheet.foldersOpen
             host: sheet.host
             glass: sheet.glass
-            family: sheet.font.family
+            family: "Roboto"
             backdrop: sheetSurface
-            anchors.bottomMargin: sheet.bottom
+            anchors.bottomMargin: sheet.host.safeBottomInset + bottomGap
             activeKey: sheet.documents ? "file" : "gallery"
             tabs: [
-                { key: "gallery", title: qsTr("Gallery"), icon: "resources/photo.svg" },
-                { key: "file", title: qsTr("File"), icon: "resources/file.svg" }
+                { key: "gallery", title: qsTr("Gallery") },
+                { key: "file", title: qsTr("File") }
             ]
             onChosen: key => {
                 if (sheet.originals || key !== activeKey)

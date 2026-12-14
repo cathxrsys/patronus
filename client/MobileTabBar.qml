@@ -11,7 +11,7 @@ Item {
     required property string activeKey
     required property var tabs
     // 0 sizes tabs by their labels, 1 gives every tab the same width.
-    property real equalWidthWeight: 0
+    readonly property real equalWidthWeight: 0.35
     signal chosen(string key)
 
     readonly property int bottomGap: 23
@@ -22,7 +22,8 @@ Item {
 
     anchors.horizontalCenter: parent.horizontalCenter
     anchors.bottom: parent.bottom
-    width: Math.min(328, parent.width - 24)
+    // Reserve the same space per tab in the main menu and the attachment picker.
+    width: Math.min(80 * tabs.length + 2 * row.anchors.margins, parent.width - 24)
     height: 56
 
     WallpaperGlass {
@@ -85,7 +86,7 @@ Item {
                 Behavior on activation {
                     NumberAnimation { duration: 180; easing.type: Easing.InOutQuad }
                 }
-                opacity: 0.82 + 0.18 * activation
+                opacity: 0.70 + 0.30 * activation
                 readonly property color tint: bar.host.mixColors(bar.host.theme.text, bar.host.theme.accent, activation)
                 readonly property string title: modelData.shortTitle && metrics.advanceWidth(modelData.title) > row.width / buttons.count - 8
                                                 ? modelData.shortTitle : modelData.title
@@ -105,16 +106,15 @@ Item {
                     y: 4
                     width: 24
                     height: 24
-                    // Attachment tabs use one icon in both states.
                     ColorImage {
                         anchors.fill: parent
-                        source: tab.modelData.icon ?? ("resources/navigation/" + tab.modelData.key + ".svg")
+                        source: "resources/navigation/" + tab.modelData.key + ".svg"
                         accentColor: tab.tint
-                        opacity: tab.modelData.icon ? 1 : 1 - tab.activation
+                        opacity: 1 - tab.activation
                     }
                     ColorImage {
                         anchors.fill: parent
-                        source: tab.modelData.icon ? "" : "resources/navigation/" + tab.modelData.key + "-active.svg"
+                        source: "resources/navigation/" + tab.modelData.key + "-active.svg"
                         accentColor: tab.tint
                         opacity: tab.activation
                     }
