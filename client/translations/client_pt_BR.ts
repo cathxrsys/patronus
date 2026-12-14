@@ -492,6 +492,54 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Mono</source>
+        <translation>Monoespaçado</translation>
+    </message>
+    <message>
+        <source>Show all %1 lines</source>
+        <translation>Mostrar as %1 linhas</translation>
+    </message>
+    <message>
+        <source>Collapse</source>
+        <translation>Recolher</translation>
+    </message>
+    <message>
+        <source>Do you really want to open this link?</source>
+        <translation>Quer mesmo abrir este link?</translation>
+    </message>
+    <message>
+        <source>Could not open link</source>
+        <translation>Não foi possível abrir o link</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Formatar</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Negrito</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Itálico</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Código</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>Sublinhado</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>Tachado</translation>
+    </message>
+    <message>
+        <source>Clear Formatting</source>
+        <translation>Limpar formatação</translation>
+    </message>
+    <message>
         <source>Automatically check for updates</source>
         <translation>Verificar atualizações automaticamente</translation>
     </message>

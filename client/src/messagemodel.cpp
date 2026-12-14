@@ -4,6 +4,7 @@
 #include "contactsmodel.h"
 #include "databasemanager.h"
 #include "localeutils.h"
+#include "textformat.h"
 #include "voicecliputils.h"
 
 namespace {
@@ -91,15 +92,17 @@ MessageModel::MessageModel(QObject* parent, DatabaseManager* dbManager,
   connect(&MainSignals::instance(), &MainSignals::messageDeleteReceived, this,
           &MessageModel::onMessageDelete);
 
-  connect(
-      &MainSignals::instance(), &MainSignals::e2eTextMessageReceived, this,
-      [this](const QString& serverId, const QString& fromPubKey,
-             const QString& messageText, quint64 messageId, quint64 timestamp,
-             quint64 replyTo, const QString& replyPreview,
-             const QString& replyKind, bool replyIsOwn) {
-        receiveMessage(messageId, serverId, fromPubKey, messageText, timestamp,
-                       ReplyInfo{replyTo, replyPreview, replyKind, replyIsOwn});
-      });
+  connect(&MainSignals::instance(), &MainSignals::e2eTextMessageReceived, this,
+          [this](const QString& serverId, const QString& fromPubKey,
+                 const QString& messageText, quint64 messageId,
+                 quint64 timestamp, quint64 replyTo,
+                 const QString& replyPreview, const QString& replyKind,
+                 bool replyIsOwn, int, const QVariantList& formats) {
+            receiveMessage(
+                messageId, serverId, fromPubKey, messageText, timestamp,
+                ReplyInfo{replyTo, replyPreview, replyKind, replyIsOwn},
+                formats);
+          });
 
   auto clearHistoryHandler = [this](const QString& serverId,
                                     const QString& contactPubKey) {
@@ -180,6 +183,8 @@ QVariant MessageModel::data(const QModelIndex& index, int role) const {
       return message.id;
     case MIdRole:
       return message.id;
+    case FormatsRole:
+      return message.formats;
     case TextRole:
       return message.text;
     case TimeRole:
@@ -263,6 +268,7 @@ QHash<int, QByteArray> MessageModel::roleNames() const {
   QHash<int, QByteArray> roles;
   roles[IdRole] = "id";
   roles[MIdRole] = "mid";
+  roles[FormatsRole] = "textFormats";
   roles[TextRole] = "text";
   roles[TimeRole] = "time";
   roles[IsOwnRole] = "isOwn";
@@ -328,6 +334,8 @@ void MessageModel::addMessage(const quint64 id, const QString& text,
   message.id = id;
   message.mid = id;
   message.text = text;
+  if (type == MESSAGE_TYPE::TEXT)
+    message.formats = textformat::decode(text, content);
   message.time = time;
   message.isOwn = isOwn;
   message.isMsg = isMsg;
@@ -449,7 +457,8 @@ void MessageModel::sendMessage(const quint64 id, const QString& serverId,
                                const QString& contactPubKey,
                                const QString& text, quint64 timestamp,
                                quint64 replyTo, const QString& replyPreview,
-                               const QString& replyKind, bool replyIsOwn) {
+                               const QString& replyKind, bool replyIsOwn,
+                               const QVariantList& formats) {
   if (serverId != m_currentContactServer ||
       contactPubKey != m_currentContactPubKey)
     return;
@@ -459,14 +468,16 @@ void MessageModel::sendMessage(const quint64 id, const QString& serverId,
   const QString timeString = formatMessageTime(effectiveTimestamp);
 
   addMessage(id, text, timeString, true, true, false, false, false, false,
-             false, MESSAGE_TYPE::TEXT, QByteArray(), effectiveTimestamp,
+             false, MESSAGE_TYPE::TEXT, textformat::encode(formats),
+             effectiveTimestamp,
              ReplyInfo{replyTo, replyPreview, replyKind, replyIsOwn});
 }
 
 void MessageModel::receiveMessage(const quint64 id, const QString& serverId,
                                   const QString& contactPubKey,
                                   const QString& text, quint64 timestamp,
-                                  const ReplyInfo& reply) {
+                                  const ReplyInfo& reply,
+                                  const QVariantList& formats) {
   if (serverId != m_currentContactServer ||
       contactPubKey != m_currentContactPubKey)
     return;
@@ -476,7 +487,8 @@ void MessageModel::receiveMessage(const quint64 id, const QString& serverId,
   const QString timeString = formatMessageTime(effectiveTimestamp);
 
   addMessage(id, text, timeString, false, true, false, false, false, false,
-             false, MESSAGE_TYPE::TEXT, QByteArray(), effectiveTimestamp, reply);
+             false, MESSAGE_TYPE::TEXT, textformat::encode(formats),
+             effectiveTimestamp, reply);
 }
 
 void MessageModel::sendFileMessage(const quint64 id, const QString& serverId,
@@ -1025,7 +1037,8 @@ void MessageModel::deleteMessage(const QString& serverId,
   if (lastMessageIndex >= 0) {
     m_contactsModel->setLastMessage(serverId, contactPubKey,
                                     m_messages[lastMessageIndex].text,
-                                    m_messages[lastMessageIndex].time);
+                                    m_messages[lastMessageIndex].time,
+                                    m_messages[lastMessageIndex].formats);
   }
 }
 

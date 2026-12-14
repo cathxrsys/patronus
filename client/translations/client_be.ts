@@ -500,6 +500,54 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Mono</source>
+        <translation>Монашырынны</translation>
+    </message>
+    <message>
+        <source>Show all %1 lines</source>
+        <translation>Паказаць усе радкі (%1)</translation>
+    </message>
+    <message>
+        <source>Collapse</source>
+        <translation>Згарнуць</translation>
+    </message>
+    <message>
+        <source>Do you really want to open this link?</source>
+        <translation>Вы сапраўды хочаце адкрыць гэтую спасылку?</translation>
+    </message>
+    <message>
+        <source>Could not open link</source>
+        <translation>Не ўдалося адкрыць спасылку</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Фармат</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Тлусты</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Курсіў</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Код</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>Падкрэслены</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>Закрэслены</translation>
+    </message>
+    <message>
+        <source>Clear Formatting</source>
+        <translation>Ачысціць фармат</translation>
+    </message>
+    <message>
         <source>Automatically check for updates</source>
         <translation>Аўтаматычна правяраць абнаўленні</translation>
     </message>

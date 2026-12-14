@@ -5,6 +5,7 @@ import android.app.KeyguardManager;
 import android.app.NotificationManager;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.ContentValues;
 import android.content.IntentFilter;
@@ -55,8 +56,30 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URLConnection;
 import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 public class PatronusActivity extends QtActivity {
+    // Queue successive taps in order. Never retain the Activity or log clip data.
+    private static final Executor clipboardWrites = Executors.newSingleThreadExecutor();
+
+    public boolean copyTextAsync(String text) {
+        final Context app = getApplicationContext();
+        if (app == null) return false;
+        final long start = android.os.SystemClock.elapsedRealtime();
+        clipboardWrites.execute(() -> {
+            try {
+                ClipboardManager clipboard = app.getSystemService(ClipboardManager.class);
+                clipboard.setPrimaryClip(ClipData.newPlainText("text/plain", text));
+                long elapsed = android.os.SystemClock.elapsedRealtime() - start;
+                if (elapsed >= 100) Log.w("PatronusClipboard", "Write took " + elapsed + " ms");
+            } catch (RuntimeException error) {
+                Log.w("PatronusClipboard", "Write failed: " + error.getClass().getSimpleName());
+            }
+        });
+        return true;
+    }
+
     private static final int OPEN_FILE_REQUEST_CODE = 1001;
     private static final int OPEN_FILES_REQUEST_CODE = 1003;
     private static final int NOTIFICATION_PERMISSION_REQUEST_CODE = 1002;

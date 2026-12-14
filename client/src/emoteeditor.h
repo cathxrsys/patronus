@@ -21,6 +21,12 @@ class EmoteEditor : public QObject {
   void setEditor(QQuickItem* editor);
   QString plainText() const;
   Q_INVOKABLE QString expandedText(int from, int to) const;
+  Q_INVOKABLE QVariantList emojiRangeAt(qreal x, qreal y) const;
+  Q_INVOKABLE bool monoAt(qreal x, qreal y) const;
+  Q_INVOKABLE QVariantList copyMonoAt(qreal x, qreal y) const;
+  Q_INVOKABLE bool inCode(int position) const;
+  Q_INVOKABLE bool toggleFormat(int style);
+  Q_INVOKABLE QVariantList formats(int leading, int length) const;
   Q_INVOKABLE bool copySelection(bool cut);
   Q_INVOKABLE void pickerBackspace();
   Q_INVOKABLE void refresh();

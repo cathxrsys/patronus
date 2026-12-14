@@ -161,9 +161,10 @@ QList<PendingTextMessage> ConnectionStorage::loadPendingTextMessages(
   }
 
   const QVariantList rows = m_db->select(
-      QStringLiteral("SELECT id, fromPubKey, text, t FROM messages WHERE "
-                     "serverAddress = ? AND isOwn = 1 AND isSended = 0 AND "
-                     "type = ? ORDER BY t ASC, id ASC"),
+      QStringLiteral(
+          "SELECT id, fromPubKey, text, t, content FROM messages WHERE "
+          "serverAddress = ? AND isOwn = 1 AND isSended = 0 AND "
+          "type = ? ORDER BY t ASC, id ASC"),
       {serverId, static_cast<int>(MessageModel::MESSAGE_TYPE::TEXT)});
 
   pendingMessages.reserve(rows.size());
@@ -173,6 +174,7 @@ QList<PendingTextMessage> ConnectionStorage::loadPendingTextMessages(
     message.id = row.value(QStringLiteral("id")).toULongLong();
     message.contactPubKey = row.value(QStringLiteral("fromPubKey")).toString();
     message.text = row.value(QStringLiteral("text")).toString();
+    message.formats = row.value(QStringLiteral("content")).toByteArray();
     message.timestamp = row.value(QStringLiteral("t")).toULongLong();
     if (message.id == 0 || message.contactPubKey.isEmpty() ||
         message.text.isEmpty()) {

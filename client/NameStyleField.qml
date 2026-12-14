@@ -111,6 +111,9 @@ ColumnLayout {
 
         Menu {
             id: presetMenu
+            transformOrigin: Item.TopLeft
+            enter: MenuTransition {}
+            exit: MenuTransition { closing: true }
             y: pickerButton.height
             topInset: 0
             bottomInset: 0

@@ -500,6 +500,54 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Mono</source>
+        <translation>Monospace</translation>
+    </message>
+    <message>
+        <source>Show all %1 lines</source>
+        <translation>Alle %1 regels tonen</translation>
+    </message>
+    <message>
+        <source>Collapse</source>
+        <translation>Inklappen</translation>
+    </message>
+    <message>
+        <source>Do you really want to open this link?</source>
+        <translation>Wil je deze link echt openen?</translation>
+    </message>
+    <message>
+        <source>Could not open link</source>
+        <translation>Kan link niet openen</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Opmaak</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Vet</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Cursief</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Code</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>Onderstrepen</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>Doorhalen</translation>
+    </message>
+    <message>
+        <source>Clear Formatting</source>
+        <translation>Opmaak wissen</translation>
+    </message>
+    <message>
         <source>Automatically check for updates</source>
         <translation>Automatisch controleren op updates</translation>
     </message>

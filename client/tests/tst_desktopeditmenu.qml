@@ -34,6 +34,7 @@ Item {
         selectByMouse: true
         textFormat: TextEdit.PlainText
         FieldSelection {
+            id: areaSelection
             visible: false
             host: scene
         }
@@ -63,6 +64,26 @@ Item {
             messageMenu.close()
             menu.close()
             tryCompare(menu, "visible", false)
+        }
+        function test_formatSubmenu() {
+            let style = -1
+            areaSelection.formatter = {toggleFormat: value => style = value}
+            mouseClick(area, 20, 20, Qt.RightButton)
+            tryCompare(menu, "opened", true)
+            const item = menu.itemAt(7)
+            verify(item.visible)
+            compare(item.text, "Format")
+            compare(item.iconSource, "resources/format.svg")
+            mouseClick(item)
+            const submenu = item.subMenu
+            tryCompare(submenu, "opened", true)
+            compare(submenu.count, 7)
+            compare(submenu.itemAt(2).text, "Code")
+            mouseClick(submenu.itemAt(2))
+            compare(style, 32)
+            tryCompare(menu, "visible", false)
+            compare(area.selectedText, "hello")
+            areaSelection.formatter = null
         }
         function test_rightClick() {
             const r = area.positionToRectangle(2)
@@ -154,6 +175,19 @@ Item {
             waitForRendering(area)
             compare(menu.x, 292)
             compare(menu.y + menu.height, 31)
+        }
+        function test_reopenDuringExit() {
+            menu.openFor(areaSelection, Qt.point(20, 20))
+            tryCompare(menu, "opened", true)
+            menu.close()
+            // A second right click can arrive before the fade-out finishes.
+            menu.openFor(areaSelection, Qt.point(50, 20))
+            tryCompare(menu, "opened", true)
+            compare(menu.editor, area)
+            compare(menu.opacity, 1)
+            compare(menu.scale, 1)
+            compare(menu.x, 56)
+            compare(area.selectedText, "hello")
         }
         function test_messageMenuStyle() {
             messageMenu.open()

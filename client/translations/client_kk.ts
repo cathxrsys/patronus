@@ -500,6 +500,54 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Mono</source>
+        <translation>Ені бірдей</translation>
+    </message>
+    <message>
+        <source>Show all %1 lines</source>
+        <translation>Барлық жолды көрсету (%1)</translation>
+    </message>
+    <message>
+        <source>Collapse</source>
+        <translation>Жию</translation>
+    </message>
+    <message>
+        <source>Do you really want to open this link?</source>
+        <translation>Бұл сілтемені шынымен ашқыңыз келе ме?</translation>
+    </message>
+    <message>
+        <source>Could not open link</source>
+        <translation>Сілтемені ашу мүмкін болмады</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Пішім</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Қалың</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Көлбеу</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Код</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>Асты сызылған</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>Сызылған</translation>
+    </message>
+    <message>
+        <source>Clear Formatting</source>
+        <translation>Пішімді тазалау</translation>
+    </message>
+    <message>
         <source>Automatically check for updates</source>
         <translation>Жаңартуларды автоматты түрде тексеру</translation>
     </message>

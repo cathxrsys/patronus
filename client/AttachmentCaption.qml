@@ -94,7 +94,6 @@ Item {
                     captionInput.focus = false
                     Qt.inputMethod.hide()
                     picker.open()
-                    captionInput.cursorVisible = true
                 }
             }
         }
@@ -167,19 +166,14 @@ Item {
                 onInputMethodComposingChanged: if (!inputMethodComposing) Qt.callLater(emotes.refresh)
             }
         }
-        FieldSelection {
+        EmojiCaret {
+            id: captionCaret
             anchors.fill: scroll
-            visible: Platform.isMobile && !bar.emojiOpen
+            emojiPanelOpen: Platform.isMobile && bar.emojiOpen
             editor: captionInput
             viewport: scroll.contentItem
             backdrop: bar.backdrop
             clipboardAdapter: emotes
-        }
-        EmojiCaret {
-            id: captionCaret
-            anchors.fill: scroll
-            visible: Platform.isMobile && bar.emojiOpen
-            editor: captionInput
         }
         AbstractButton {
             anchors.right: parent.right

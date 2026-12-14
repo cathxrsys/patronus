@@ -1,5 +1,6 @@
 #include "connectionmanager.h"
 #include "emotecatalog.h"
+#include "textformat.h"
 #include <QJsonDocument>
 
 #include <corecrypto.h>
@@ -598,6 +599,11 @@ void ConnectionManager::retryPendingTextMessages(const QString& serverId) {
     messageJson["type"] = "text";
     messageJson["timestamp"] = static_cast<uint64_t>(resendTimestamp);
     messageJson["text"] = pendingMessage.text.toStdString();
+    if (!pendingMessage.formats.isEmpty()) {
+      auto ranges = nlohmann::json::parse(pendingMessage.formats.toStdString(),
+                                          nullptr, false);
+      if (ranges.is_array()) messageJson["formats"] = std::move(ranges);
+    }
     const auto emotes = EmoteCatalog::instance().references(pendingMessage.text);
     if (!emotes.isEmpty()) {
       messageJson["custom_emotes"] = nlohmann::json::parse(
@@ -637,7 +643,8 @@ void ConnectionManager::retryPendingTextMessages(const QString& serverId) {
     }
     if (m_contactsModel != nullptr) {
       m_contactsModel->setLastMessageAt(serverId, pendingMessage.contactPubKey,
-                                        pendingMessage.text, resendTimestamp);
+                                        pendingMessage.text, resendTimestamp,
+                                        textformat::decode(pendingMessage.text, pendingMessage.formats));
     }
     m_storage->updateMessageTimestamp(serverId, pendingMessage.contactPubKey,
                                       pendingMessage.id, resendTimestamp);

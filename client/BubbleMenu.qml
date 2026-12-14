@@ -8,8 +8,8 @@ Menu {
     property bool compact: true
 
     popupType: Popup.Item
-    enter: null
-    exit: null
+    enter: MenuTransition {}
+    exit: MenuTransition { closing: true }
     topInset: 0
     bottomInset: 0
     padding: compact ? 3 : 0

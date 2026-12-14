@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QVariantList>
 
 #include "doubleratchet.h"
 #include "nlohmann/json.hpp"
@@ -24,11 +25,12 @@ class MainSignals : public QObject {
                                      quint64 timestamp, quint64 replyTo = 0,
                                      const QString& replyPreview = QString(),
                                      const QString& replyKind = QString(),
-                                     bool replyIsOwn = false) {
+                                     bool replyIsOwn = false,
+                                     const QVariantList& formats = {}) {
     qDebug() << "Emitting messageSended signal:" << message_id << serverId
              << contactPubKey << messageText << timestamp;
     emit messageSended(message_id, serverId, contactPubKey, messageText,
-                       timestamp, replyTo, replyPreview, replyKind, replyIsOwn);
+                       timestamp, replyTo, replyPreview, replyKind, replyIsOwn, formats);
   }
 
   Q_INVOKABLE void emitMessageStatusDelivered(const QString& message_id,
@@ -64,12 +66,12 @@ class MainSignals : public QObject {
       const QString& messageText, quint64 messageId, quint64 timestamp,
       quint64 replyTo = 0, const QString& replyPreview = QString(),
       const QString& replyKind = QString(), bool replyIsOwn = false,
-      int timerSeconds = -1) {
+      int timerSeconds = -1, const QVariantList& formats = {}) {
     qDebug() << "Emitting e2eTextMessageReceived signal:" << serverId
              << fromPubKey << messageText << messageId << timestamp;
     emit e2eTextMessageReceived(serverId, fromPubKey, messageText, messageId,
                                 timestamp, replyTo, replyPreview, replyKind,
-                                replyIsOwn, timerSeconds);
+                                replyIsOwn, timerSeconds, formats);
   }
 
   // A file/audio/album message was received and persisted; FileTransferManager
@@ -295,7 +297,7 @@ class MainSignals : public QObject {
                      quint64 timestamp, quint64 replyTo = 0,
                      const QString& replyPreview = QString(),
                      const QString& replyKind = QString(),
-                     bool replyIsOwn = false);
+                     bool replyIsOwn = false, const QVariantList& formats = {});
   void messageStatusDelivered(const QString& message_id,
                               const QString& serverId,
                               const QString& contactPubKey);
@@ -310,7 +312,8 @@ class MainSignals : public QObject {
                               quint64 timestamp, quint64 replyTo = 0,
                               const QString& replyPreview = QString(),
                               const QString& replyKind = QString(),
-                              bool replyIsOwn = false, int timerSeconds = -1);
+                              bool replyIsOwn = false, int timerSeconds = -1,
+                              const QVariantList& formats = {});
   void mediaMessageReceived(const QString& serverId, const QString& fromPubKey,
                             quint64 messageId, bool isAlbum);
   void syncEnded(const QString& serverId);

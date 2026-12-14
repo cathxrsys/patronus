@@ -492,6 +492,54 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Mono</source>
+        <translation>मोनोस्पेस</translation>
+    </message>
+    <message>
+        <source>Show all %1 lines</source>
+        <translation>सभी %1 पंक्तियाँ दिखाएँ</translation>
+    </message>
+    <message>
+        <source>Collapse</source>
+        <translation>समेटें</translation>
+    </message>
+    <message>
+        <source>Do you really want to open this link?</source>
+        <translation>क्या आप वाकई यह लिंक खोलना चाहते हैं?</translation>
+    </message>
+    <message>
+        <source>Could not open link</source>
+        <translation>लिंक नहीं खुल सका</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>फ़ॉर्मैट</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>बोल्ड</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>इटैलिक</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>कोड</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>रेखांकित</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>स्ट्राइकथ्रू</translation>
+    </message>
+    <message>
+        <source>Clear Formatting</source>
+        <translation>फ़ॉर्मैट हटाएँ</translation>
+    </message>
+    <message>
         <source>Automatically check for updates</source>
         <translation>अपडेट अपने आप जाँचें</translation>
     </message>

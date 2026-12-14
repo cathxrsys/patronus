@@ -103,6 +103,11 @@ Item {
         anchors.fill: parent
         acceptedButtons: Platform.isMobile ? Qt.LeftButton : Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
+        pressAndHoldInterval: 400
+        onPressAndHold: mouse => {
+            if (Platform.isMobile) row.menuRequested(mouse.x, mouse.y)
+            else mouse.accepted = false
+        }
         onClicked: mouse => {
             if (mouse.button === Qt.RightButton)
                 row.menuRequested(mouse.x, mouse.y)

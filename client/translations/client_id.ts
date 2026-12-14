@@ -492,6 +492,54 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Mono</source>
+        <translation>Monospace</translation>
+    </message>
+    <message>
+        <source>Show all %1 lines</source>
+        <translation>Tampilkan semua %1 baris</translation>
+    </message>
+    <message>
+        <source>Collapse</source>
+        <translation>Ciutkan</translation>
+    </message>
+    <message>
+        <source>Do you really want to open this link?</source>
+        <translation>Yakin ingin membuka tautan ini?</translation>
+    </message>
+    <message>
+        <source>Could not open link</source>
+        <translation>Tidak dapat membuka tautan</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Format</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Tebal</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Miring</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Kode</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>Garis bawah</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>Coret</translation>
+    </message>
+    <message>
+        <source>Clear Formatting</source>
+        <translation>Hapus format</translation>
+    </message>
+    <message>
         <source>Automatically check for updates</source>
         <translation>Periksa pembaruan secara otomatis</translation>
     </message>

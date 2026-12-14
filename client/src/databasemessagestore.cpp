@@ -10,6 +10,7 @@
 #include "apppaths.h"
 #include "filemessageutils.h"
 #include "localeutils.h"
+#include "textformat.h"
 #include "voicecliputils.h"
 
 namespace {
@@ -36,6 +37,8 @@ Message mapMessageRow(const QSqlQuery& query) {
 
   if (msgType == MessageModel::MESSAGE_TYPE::TEXT) {
     message.text = query.value("text").toString();
+    message.formats =
+        textformat::decode(message.text, query.value("content").toByteArray());
     message.isMsg = true;
   } else if (msgType == MessageModel::MESSAGE_TYPE::CALL) {
     message.text = query.value("text").toString();
@@ -162,8 +165,8 @@ void DatabaseMessageStore::addMessage(quint64 mid, const QString& serverId,
                                       const QString& text, quint64 timestamp,
                                       bool isOwn, bool isCall, bool isSended,
                                       bool isReaded, bool isReceived,
-                                      int timerValue,
-                                      const ReplyInfo& reply) const {
+                                      int timerValue, const ReplyInfo& reply,
+                                      const QVariantList& formats) const {
   if (!ensureOpen()) {
     return;
   }
@@ -172,10 +175,10 @@ void DatabaseMessageStore::addMessage(quint64 mid, const QString& serverId,
   if (!query.prepare(
           "INSERT INTO messages (id, serverAddress, fromPubKey, type, text, t, "
           "isOwn, isSended, isReaded, isReceived, timerValue, replyTo, "
-          "replyPreview, replyKind, replyIsOwn) VALUES (:id, "
+          "replyPreview, replyKind, replyIsOwn, content) VALUES (:id, "
           ":serverAddress, :fromPubKey, :type, :text, :t, :isOwn, :isSended, "
           ":isReaded, :isReceived, :timerValue, :replyTo, :replyPreview, "
-          ":replyKind, :replyIsOwn)")) {
+          ":replyKind, :replyIsOwn, :content)")) {
     qCritical() << "Prepare error in MessageStore addMessage:"
                 << query.lastError().text();
     return;
@@ -188,6 +191,7 @@ void DatabaseMessageStore::addMessage(quint64 mid, const QString& serverId,
       ":type", static_cast<uint8_t>(isCall ? MessageModel::MESSAGE_TYPE::CALL
                                            : MessageModel::MESSAGE_TYPE::TEXT));
   query.bindValue(":text", text);
+  query.bindValue(":content", textformat::encode(formats));
   query.bindValue(
       ":t", timestamp > 0
                 ? timestamp

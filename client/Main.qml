@@ -952,7 +952,15 @@ Window {
     Popup {
         id: openDocumentDialog
         property var document: null
+        property string link: ""
+        function askLink(url) {
+            if (!/^https?:\/\//i.test(url)) return
+            document = null
+            link = url
+            open()
+        }
         function ask(doc) {
+            link = ""
             document = doc
             open()
         }
@@ -973,23 +981,33 @@ Window {
             spacing: 12
             Text {
                 Layout.fillWidth: true
-                text: qsTr("Do you want to open this file?")
+                text: openDocumentDialog.link ? qsTr("Do you really want to open this link?")
+                                              : qsTr("Do you want to open this file?")
                 wrapMode: Text.WordWrap
                 font.family: geologicaFont.name
                 font.weight: Font.Medium
                 font.pixelSize: 17
                 color: theme.accent
             }
-            Text {
+            Flickable {
+                id: targetScroll
                 Layout.fillWidth: true
-                text: openDocumentDialog.document?.name ?? ""
-                textFormat: Text.PlainText
-                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                maximumLineCount: 4
-                elide: Text.ElideMiddle
-                font.family: geologicaFont.name
-                font.pixelSize: 14
-                color: theme.halfAccent
+                Layout.preferredHeight: Math.min(targetText.implicitHeight, mainWindow.height * 0.32)
+                contentHeight: targetText.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollIndicator.vertical: ScrollIndicator {}
+                Text {
+                    id: targetText
+                    width: targetScroll.width
+                    text: openDocumentDialog.link || openDocumentDialog.document?.name || ""
+                    onTextChanged: targetScroll.contentY = 0
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                    font.family: geologicaFont.name
+                    font.pixelSize: 14
+                    color: theme.halfAccent
+                }
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -1004,7 +1022,13 @@ Window {
                     text: qsTr("Open")
                     onClicked: {
                         const doc = openDocumentDialog.document
+                        const url = openDocumentDialog.link
                         openDocumentDialog.close()
+                        if (url) {
+                            if (!Qt.openUrlExternally(url))
+                                AppNotifier.showInfo(qsTr("Could not open link"))
+                            return
+                        }
                         mainWindow.withDocumentFile(doc, path => {
                             if (!fileTransferManager.openLocalFile(path))
                                 AppNotifier.showInfo(qsTr("Could not open file"))
@@ -1121,6 +1145,8 @@ Window {
 
             Menu {
                 id: mediaMenu
+                enter: MenuTransition {}
+                exit: MenuTransition { closing: true }
                 parent: viewerContent
                 popupType: Popup.Item
                 modal: false
@@ -1856,6 +1882,9 @@ Window {
             }
             component HeaderMenu: T.Menu {
                 id: menu
+                transformOrigin: Item.TopLeft
+                enter: MenuTransition {}
+                exit: MenuTransition { closing: true }
                 y: parent.height + 4
                 popupType: Popup.Item
                 dim: false
@@ -2734,18 +2763,11 @@ Window {
             }
 
             function copyAddress() {
-                copyHelper.text = qrAddress
-                copyHelper.selectAll()
-                copyHelper.copy()
+                ClipboardHelper.setText(qrAddress)
                 copiedLabel.opacity = 1
                 copiedTimer.restart()
             }
 
-            // скрытый помощник для копирования в буфер обмена
-            TextEdit {
-                id: copyHelper
-                visible: false
-            }
 
             fields: GridLayout {
                 Layout.fillWidth: true
@@ -4441,6 +4463,8 @@ Window {
             readonly property real menuRightMargin: Platform.isMobile ? safeAreaProbe.SafeArea.margins.right + 8 : 0
             readonly property real menuBottomMargin: Platform.isMobile ? safeAreaProbe.SafeArea.margins.bottom + stack.inputInset + 8 : 0
             component ChatContextMenu: Menu {
+                enter: MenuTransition {}
+                exit: MenuTransition { closing: true }
                 popupType: Popup.Item
                 topInset: 0
                 bottomInset: 0
@@ -4744,6 +4768,9 @@ Window {
                                 }
                                 Menu {
                                     id: chatsHeaderMenu
+                                    transformOrigin: Item.TopRight
+                                    enter: MenuTransition {}
+                                    exit: MenuTransition { closing: true }
                                     topInset: 0
                                     bottomInset: 0
                                     padding: 0
@@ -5328,8 +5355,7 @@ Window {
                                             Layout.preferredHeight: slotHeight
                                             Layout.maximumHeight: slotHeight
                                             readonly property string preview: mainWindow.callStatusText(lastMessage)
-                                            readonly property var emotes: preview.includes(":")
-                                                ? Emotes.layout(preview, 12, Fonts) : ({})
+                                            readonly property var emotes: Emotes.previewLayout(preview, 12, Fonts, model.lastMessageFormats)
                                             Loader {
                                                 Layout.fillWidth: true
                                                 Layout.minimumWidth: 0
@@ -6051,6 +6077,8 @@ Window {
                             }
                             Menu {
                                 id: timerMenu
+                                enter: MenuTransition {}
+                                exit: MenuTransition { closing: true }
                                 y: parent.height
                                 topInset: 0
                                 bottomInset: 0
@@ -6277,31 +6305,19 @@ Window {
                                     chatHeaderMenu.open()
                                 }
                             }
-                            Menu {
+                            BubbleMenu {
                                 id: chatHeaderMenu
-                                topInset: 0
-                                bottomInset: 0
-                                padding: 0
-                                background: Rectangle {
-                                    // Grow with the (content-sized) item so long
-                                    // translations like RU "Информация о контакте" fit.
-                                    implicitWidth: Math.max(180, contactInfoItem.implicitWidth)
-                                    color: mainWindow.chatPanelSurface
-                                    border.color: mainWindow.chatPanelBorderColor
-                                    border.width: 1
-                                    radius: 14
-
-                                    PanelBorder {
-                                        edgeColor: mainWindow.chatPanelBorderColor
-                                    }
-                                }
-                                MyMenuItem {
-                                    id: contactInfoItem
+                                host: mainWindow
+                                backdrop: messagesContainer
+                                compact: false
+                                transformOrigin: Item.TopRight
+                                topMargin: mainPagePage.menuTopMargin
+                                leftMargin: mainPagePage.menuLeftMargin
+                                rightMargin: mainPagePage.menuRightMargin
+                                bottomMargin: mainPagePage.menuBottomMargin
+                                width: Math.max(180, rowsSize.width)
+                                BubbleMenu.Entry {
                                     text: qsTr("Contact info")
-                                    leftAlign: true
-                                    colorAccent: theme.accent
-                                    colorBackground: theme.background
-                                    colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
                                     onTriggered: mainPagePage.showInfoPane()
                                     iconSource: "resources/info.svg"
                                 }
@@ -6541,6 +6557,7 @@ Window {
                                     width: messagesList.width
                                     height: bubble.height + 10
                                     property var messageId: model.mid
+                                    z: activeFocus ? 2 : 0
                                     readonly property bool isInViewport: (y + height) >= (messagesList.contentY - 96)
                                         && y <= (messagesList.contentY + messagesList.height + 96)
                                     readonly property bool isMissedCall: isCall
@@ -6577,6 +6594,27 @@ Window {
                                                        : (fileDownloaded ? fileLocalPath : "")
                                         }
                                     }
+                                    readonly property var textBody: isAlbum ? messageContentLoader.item?.captionBody
+                                        : (!isFile && !isDate && !isInfo && !isCall && !bubble.sticker ? messageContentLoader.item : null)
+                                    function layoutAfterCodeToggle() {
+                                        // Settle the nested columns and the list in the same frame.
+                                        // The deferred resize handler otherwise paints a taller row
+                                        // once before restoring the bottom of the conversation.
+                                        const previousHeight = delegateItem.height
+                                        if (isAlbum) messageContentLoader.item.forceLayout()
+                                        contentColumn.forceLayout()
+                                        // A jump of more than a viewport can recreate the delegate
+                                        // and lose its expanded state. Keep the start in view instead.
+                                        if (delegateItem.height - previousHeight > messagesList.height)
+                                            mainChatContainer.stopFollowingBottom()
+                                        if (mainChatContainer.autoFollowBottom && !messagesList.moving)
+                                            mainChatContainer.performScrollToBottom()
+                                        else
+                                            messagesList.forceLayout()
+                                    }
+                                    function editorAt(x, y) {
+                                        return textBody?.editorAt(delegateItem, x, y) ?? null
+                                    }
                                     function openMessageMenu(menuX, menuY, doc, source) {
                                         if (isDate)
                                             return
@@ -6591,7 +6629,8 @@ Window {
                                         sharedMessageMenu.x = Math.max(0, menuPosition.x)
                                         sharedMessageMenu.y = Math.max(0, menuPosition.y)
                                         sharedMessageMenu.messageId = messageId
-                                        sharedMessageMenu.messageText = mainWindow.callStatusText(model.text)
+                                        sharedMessageMenu.messageText = (!source && editorAt(menuX, menuY)?.copyText())
+                                            || textBody?.plainText() || (isCall ? mainWindow.callStatusText(model.text) : model.text)
                                         sharedMessageMenu.messageIsOwn = isOwn
                                         sharedMessageMenu.messageKind = mainWindow.replyKindFor(model)
                                         sharedMessageMenu.messagePreview = mainWindow.replyPreviewFor(model)
@@ -6599,29 +6638,43 @@ Window {
                                         sharedMessageMenu.messageDownloadable = isFile || isImage || isVideo || isAudio || isAlbum
                                         sharedMessageMenu.open()
                                     }
-                                    MouseArea { // messageMouseArea
+                                    // Behind the bubble so interactive media, links, text and
+                                    // controls get the first chance to consume a short tap.
+                                    MouseArea {
                                         anchors.fill: parent
-                                        acceptedButtons: Qt.RightButton
+                                        enabled: mainPagePage.isMobileLayout && !isDate
+                                        acceptedButtons: Qt.LeftButton
+                                        pressAndHoldInterval: mainPagePage.menuHoldMs
                                         onPressed: mouse => {
-                                            if (mainPagePage.isMobileLayout)
-                                                delegateItem.openMessageMenu(mouse.x, mouse.y)
+                                            if (delegateItem.textBody?.codeAt(delegateItem, mouse.x, mouse.y))
+                                                mouse.accepted = false
                                         }
-                                        onClicked: mouse => {
-                                            if (!mainPagePage.isMobileLayout)
+                                        onClicked: mouse => delegateItem.openMessageMenu(mouse.x, mouse.y)
+                                        onPressAndHold: mouse => {
+                                            if (delegateItem.textBody && !isAlbum)
+                                                delegateItem.textBody.selectMessage()
+                                            else
                                                 delegateItem.openMessageMenu(mouse.x, mouse.y)
                                         }
                                     }
-                                    // Observe touches before the nested media/file MouseAreas
-                                    // accept them. Scrolling and swiping cancel the passive grab.
+                                    // A MouseArea over the whole row overrides the cursors of
+                                    // selectable text, links and buttons even with right clicks only.
                                     Item {
                                         anchors.fill: parent
                                         z: 1
-                                        visible: mainPagePage.isMobileLayout && !isDate
                                         TapHandler {
-                                            gesturePolicy: TapHandler.DragThreshold
-                                            longPressThreshold: mainPagePage.menuHoldMs / 1000
-                                            onLongPressed: delegateItem.openMessageMenu(point.position.x, point.position.y)
+                                            enabled: !mainPagePage.isMobileLayout && !isDate
+                                            acceptedButtons: Qt.RightButton
+                                            onTapped: point => delegateItem.openMessageMenu(point.position.x, point.position.y)
                                         }
+                                    }
+                                    function holdMedia(area, mouse) {
+                                        if (!mainPagePage.isMobileLayout) {
+                                            mouse.accepted = false
+                                            return
+                                        }
+                                        const p = area.mapToItem(delegateItem, mouse.x, mouse.y)
+                                        openMessageMenu(p.x, p.y)
                                     }
                                     // Swipe-left-to-reply (mobile). xAxis-only so vertical scrolling
                                     // still goes to the ListView; only a leftward drag reveals the
@@ -6629,6 +6682,7 @@ Window {
                                     DragHandler {
                                         id: swipeHandler
                                         enabled: messagesList.enabled && mainPagePage.isMobileLayout && !isDate && !isInfo
+                                            && !mainWindow.activeSelection?.draggingSelection
                                         target: null
                                         xAxis.enabled: true
                                         yAxis.enabled: false
@@ -6686,8 +6740,9 @@ Window {
                                             }
                                         }
                                         readonly property var emoteLayout: (!isFile || isAlbum) && !isCall && !isDate && !isInfo
-                                            && model.text && model.text.includes(":")
-                                            ? Emotes.layout(model.text, isAlbum ? 13 : 14, Fonts) : ({})
+                                            && model.text
+                                            ? Emotes.messageLayout(model.text, isAlbum ? 13 : 14, Fonts, model.textFormats,
+                                                mainWindow.accentIncomingMessages && !isOwn ? theme.background : theme.accent) : ({})
                                         readonly property bool sticker: !isAlbum && !isFile && !!emoteLayout.single?.id
                                         readonly property real stickerHeight: 8 * Math.round(14 * 1.28)
                                         readonly property real stickerWidth: sticker
@@ -6712,15 +6767,9 @@ Window {
                                             ? Math.min(maxPossibleWidth,
                                                 Math.max(replyAuthorMetrics.boundingRect.width, replyPreviewMetrics.boundingRect.width) + 34)
                                             : 0
-                                        // Fonts.richTextWidth (not a plain TextMetrics) — the body
-                                        // renders via Fonts.richText() with the bundled emoji font
-                                        // through a different font entirely; measuring the raw
-                                        // string through a single plain font underestimates it
-                                        // badly (Roboto has no emoji glyphs at all), leaving the
-                                        // bubble too narrow for its own content and wrapping at
-                                        // seemingly-arbitrary points clustered around the emoji.
+                                        // messageLayout measures styled text, emoji and code gutters.
                                         readonly property real fullTextWidth: Math.max(
-                                            (sticker ? stickerWidth : (emoteLayout.html ? emoteLayout.width : Fonts.richTextWidth(model.text, 14))) + internalPadding + 20,
+                                            (sticker ? stickerWidth : (emoteLayout.width ?? 0)) + internalPadding + 20,
                                             isAudio ? preferredAudioWidth : ((isImage || isVideo) ? preferredMediaWidth : (isFile ? preferredFileWidth : 0))
                                         )
                                         readonly property real callArrowIconSize: 16
@@ -6883,7 +6932,7 @@ Window {
                                                           ? mediaContentComponent
                                                           : ((isFile && !isAudio && !isImage && !isVideo)
                                                              ? fileContentComponent
-                                                             : (bubble.sticker ? stickerComponent : (bubble.emoteLayout.html ? emoteTextComponent : textContentComponent))))))
+                                                             : (bubble.sticker ? stickerComponent : textContentComponent)))))
                                                 height: item ? item.implicitHeight : 0
                                             }
                                             Component {
@@ -6891,6 +6940,7 @@ Window {
 
                                                 Column {
                                                     id: albumRoot
+                                                    readonly property alias captionBody: caption
                                                     width: contentColumn.width
                                                     spacing: 6
                                                     readonly property var allItems: model.albumItems ? model.albumItems : []
@@ -7092,6 +7142,9 @@ Window {
                                                                     }
                                                                 }
                                                                 MouseArea {
+                                                                    id: albumMediaArea
+                                                                    pressAndHoldInterval: mainPagePage.menuHoldMs
+                                                                    onPressAndHold: mouse => delegateItem.holdMedia(albumMediaArea, mouse)
                                                                     anchors.fill: parent
                                                                     hoverEnabled: true
                                                                     cursorShape: Qt.PointingHandCursor
@@ -7129,28 +7182,20 @@ Window {
                                                         }
                                                     }
 
-                                                    // ---- Caption ----
-                                                    EmoteText {
+                                                    MessageBody {
+                                                        id: caption
                                                         width: parent.width
-                                                        height: implicitHeight
-                                                        visible: !!bubble.emoteLayout.html
-                                                        content: bubble.emoteLayout
+                                                        visible: !!model.text
+                                                        host: mainWindow
+                                                        backdrop: messagesContainer
+                                                        mobile: Platform.isMobile
+                                                        foreground: bubble.foreground
+                                                        layout: bubble.emoteLayout
                                                         pixelSize: 13
-                                                        color: bubble.foreground
                                                         playing: visible && delegateItem.isInViewport && Application.state === Qt.ApplicationActive && !mainPagePage.keyboardInMotion
-                                                    }
-                                                    Text {
-                                                        width: parent.width
-                                                        visible: !bubble.emoteLayout.html && model.text && model.text.length > 0
-                                                        // Rich text so emoji runs can render bigger + via the
-                                                        // bundled color font while plain text stays untouched
-                                                        // (Fonts.richText HTML-escapes all plain segments).
-                                                        text: Fonts.richText(model.text, 13)
-                                                        textFormat: Text.RichText
-                                                        color: bubble.foreground
-                                                        font.family: "Roboto"
-                                                        font.pixelSize: 13
-                                                        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                                                        onOpenLink: url => openDocumentDialog.askLink(url)
+                                                        onCopyCode: text => ClipboardHelper.setText(text)
+                                                        onCodeToggled: delegateItem.layoutAfterCodeToggle()
                                                     }
                                                 }
                                             }
@@ -7190,6 +7235,9 @@ Window {
                                                             }
 
                                                             MouseArea {
+                                                                id: audioActionArea
+                                                                pressAndHoldInterval: mainPagePage.menuHoldMs
+                                                                onPressAndHold: mouse => delegateItem.holdMedia(audioActionArea, mouse)
                                                                 anchors.fill: parent
                                                                 cursorShape: Qt.PointingHandCursor
                                                                 onClicked: {
@@ -7286,6 +7334,9 @@ Window {
                                                                     }
 
                                                                     MouseArea {
+                                                                        id: waveformArea
+                                                                        pressAndHoldInterval: mainPagePage.menuHoldMs
+                                                                        onPressAndHold: mouse => delegateItem.holdMedia(waveformArea, mouse)
                                                                         anchors.fill: parent
                                                                         enabled: fileDownloaded && !fileTransferPending
                                                                         cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
@@ -7473,6 +7524,9 @@ Window {
                                                             }
 
                                                             MouseArea {
+                                                                id: mediaActionArea
+                                                                pressAndHoldInterval: mainPagePage.menuHoldMs
+                                                                onPressAndHold: mouse => delegateItem.holdMedia(mediaActionArea, mouse)
                                                                 anchors.fill: parent
                                                                 cursorShape: Qt.PointingHandCursor
                                                                 onClicked: {
@@ -7508,6 +7562,9 @@ Window {
                                                         }
 
                                                         MouseArea {
+                                                            id: mediaPreviewArea
+                                                            pressAndHoldInterval: mainPagePage.menuHoldMs
+                                                            onPressAndHold: mouse => delegateItem.holdMedia(mediaPreviewArea, mouse)
                                                             anchors.fill: parent
                                                             enabled: !fileTransferPending && fileDownloaded
                                                             cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
@@ -7567,34 +7624,17 @@ Window {
                                                 }
                                             }
                                             Component {
-                                                id: emoteTextComponent
-                                                EmoteText {
-                                                    content: bubble.emoteLayout
-                                                    color: bubble.foreground
-                                                    playing: visible && delegateItem.isInViewport && Application.state === Qt.ApplicationActive && !mainPagePage.keyboardInMotion
-                                                    Accessible.role: Accessible.StaticText
-                                                    Accessible.name: model.text
-                                                }
-                                            }
-                                            Component {
                                                 id: textContentComponent
-
-                                                Row {
-                                                    width: contentColumn.width
-                                                    spacing: 8
-
-                                                    Text {
-                                                        // Rich text so emoji runs can render bigger + via the
-                                                        // bundled color font while plain text stays untouched
-                                                        // (Fonts.richText HTML-escapes all plain segments).
-                                                        text: Fonts.richText(model.text, 14)
-                                                        textFormat: Text.RichText
-                                                        color: bubble.foreground
-                                                        font.family: "Roboto"
-                                                        font.pixelSize: 14
-                                                        width: parent.width
-                                                        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                                                    }
+                                                MessageBody {
+                                                    host: mainWindow
+                                                    backdrop: messagesContainer
+                                                    mobile: Platform.isMobile
+                                                    foreground: bubble.foreground
+                                                    layout: bubble.emoteLayout
+                                                    playing: visible && delegateItem.isInViewport && Application.state === Qt.ApplicationActive && !mainPagePage.keyboardInMotion
+                                                    onOpenLink: url => openDocumentDialog.askLink(url)
+                                                    onCopyCode: text => ClipboardHelper.setText(text)
+                                                    onCodeToggled: delegateItem.layoutAfterCodeToggle()
                                                 }
                                             }
                                             Component {
@@ -7992,9 +8032,16 @@ Window {
                                 // committing can transiently empty visibleEditorText (pre-edit
                                 // cleared before `text` catches up), which on mobile made a
                                 // send tap dismiss the keyboard yet drop the message.
-                                const oldText = messageInput.finishEmoticon(view.visibleEditorText.trim())
+                                const draft = view.visibleEditorText
+                                const trimmed = draft.trim()
+                                let formats = emoteEditor.formats(draft.indexOf(trimmed), trimmed.length)
+                                // Preserve indentation and literal trailing emoticons in code.
+                                const hasCode = formats.some(range => (range[2] & 16) !== 0)
+                                const oldText = hasCode ? draft : messageInput.finishEmoticon(trimmed)
+                                if (hasCode && draft !== trimmed)
+                                    formats = emoteEditor.formats(0, draft.length)
                                 Qt.inputMethod.commit()
-                                if (oldText.length === 0)
+                                if (trimmed.length === 0)
                                     return
 
                                 const contactPubKey = contactsModel.getPubKeyFingerprint(chats.currentIndex)
@@ -8017,19 +8064,21 @@ Window {
                                 console.log("mid = "   + mid)
                                 replyDraft.clear()
 
-                                messageModel.sendMessage(mid, contactServer, contactPubKey, oldText, messageTimestamp, rTo, rPreview, rKind, rIsOwn)
+                                messageModel.sendMessage(mid, contactServer, contactPubKey, oldText, messageTimestamp, rTo, rPreview, rKind, rIsOwn, formats)
                                 messagesList.positionViewAtEnd()
-                                contactsModel.setLastMessageAt(contactServer, contactPubKey, oldText, messageTimestamp)
+                                contactsModel.setLastMessageAt(contactServer, contactPubKey, oldText, messageTimestamp, formats)
                                 chats.revealCurrentChat()
-                                MainSignals.emitMessageSended(mid, contactServer, contactPubKey, oldText, messageTimestamp, rTo, rPreview, rKind, rIsOwn)
+                                MainSignals.emitMessageSended(mid, contactServer, contactPubKey, oldText, messageTimestamp, rTo, rPreview, rKind, rIsOwn, formats)
                                 Qt.callLater(function() {
                                     var payload = {
                                         type: "text",
                                         timestamp: messageTimestamp,
-                                        text: oldText.trim(),
+                                        text: oldText,
                                         message_id: mid,
                                         timer: msgTimer
                                     }
+                                    if (formats.length)
+                                        payload.formats = formats
                                     const emotes = Emotes.references(payload.text)
                                     if (emotes.length)
                                         payload.custom_emotes = emotes
@@ -8129,8 +8178,8 @@ Window {
                                             // Drop focus so Qt's Android integration hides the real
                                             // keyboard, but keep the caret rendered — it reads as
                                             // "still in the field", just typing via the panel instead.
+                                            Qt.inputMethod.commit()
                                             messageInput.focus = false
-                                            messageInput.cursorVisible = true
                                             emojiPicker.open()
                                         }
                                         return
@@ -8352,6 +8401,7 @@ Window {
                                     readonly property string emotePrefix: {
                                         if (!activeFocus || inputMethodComposing || selectionStart !== selectionEnd)
                                             return ""
+                                        if (text.includes("```") && emoteEditor.inCode(cursorPosition)) return ""
                                         const match = text.slice(0, cursorPosition).match(/:([a-zA-Z0-9_]{2,64})$/)
                                         return match ? match[0].toLowerCase() : ""
                                     }
@@ -8382,7 +8432,7 @@ Window {
                                         if (_autoReplacing || preeditText.length > 0)
                                             return
                                         var pos = cursorPosition
-                                        if (pos <= 0)
+                                        if (pos <= 0 || (text.includes("```") && emoteEditor.inCode(pos)))
                                             return
                                         var before = text.substring(0, pos)
                                         if (/\s$/.test(before)) {
@@ -8423,7 +8473,7 @@ Window {
                                     color: theme.accent
                                     wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                                     onCursorRectangleChanged: {
-                                        if (!activeFocus) return
+                                        if (!activeFocus && !chatCaret.emojiPanelOpen) return
                                         var fl = messageInputScrollView.contentItem
                                         if (!fl || fl.height <= 0) return
                                         var bp = messageInput.bottomPadding
@@ -8470,6 +8520,13 @@ Window {
                                             elide: Text.ElideRight
                                         }
                                     }
+                                    Keys.onPressed: event => {
+                                        if (!Platform.isDesktop || event.modifiers !== Qt.ControlModifier) return
+                                        const style = event.key === Qt.Key_B ? 1 : event.key === Qt.Key_I ? 2
+                                                    : event.key === Qt.Key_U ? 4 : event.key === Qt.Key_E ? 32
+                                                    : event.key === Qt.Key_M ? 16 : 0
+                                        if (style) event.accepted = emoteEditor.toggleFormat(style)
+                                    }
                                     Keys.onReturnPressed: (event) => {
                                         if (Platform.isDesktop && !(event.modifiers & Qt.ShiftModifier)) {
                                             event.accepted = true
@@ -8481,20 +8538,15 @@ Window {
                                 }
                                 } // ScrollView
 
-                                FieldSelection {
+                                EmojiCaret {
+                                    id: chatCaret
                                     anchors.fill: messageInputScrollView
-                                    visible: Platform.isMobile && !emojiPicker.visible
+                                    emojiPanelOpen: Platform.isMobile && emojiPicker.visible
                                     editor: messageInput
                                     viewport: messageInputScrollView.contentItem
                                     backdrop: messagesContainer
                                     clipboardAdapter: emoteEditor
-                                }
-
-                                EmojiCaret {
-                                    id: chatCaret
-                                    anchors.fill: parent
-                                    visible: Platform.isMobile && emojiPicker.visible
-                                    editor: messageInput
+                                    formatter: emoteEditor
                                 }
                             }
                             Connections {
@@ -9923,6 +9975,9 @@ Window {
                                     }
                                     Menu {
                                         id: optionsMenu5
+                                        transformOrigin: Item.TopLeft
+                                        enter: MenuTransition {}
+                                        exit: MenuTransition { closing: true }
                                         parent: settingsAvatar
                                         y: settingsAvatar.height
                                         topInset: 0

@@ -182,7 +182,8 @@ class DatabaseWorker : public QObject {
                            const QString& toPubKey, const QString& text,
                            quint64 timestamp, bool isOwn, bool isCall,
                            bool isSended, bool isReaded, bool isReceived,
-                           const ReplyInfo& reply, int timerOverride = -1) {
+                           const ReplyInfo& reply, int timerOverride = -1,
+                           const QVariantList& formats = {}) {
     // The disappearing-message TTL is a property of the message, not of the
     // local contact: a received message carries the sender's timer in its
     // payload (timerOverride >= 0) so both peers persist an identical
@@ -194,7 +195,7 @@ class DatabaseWorker : public QObject {
                                : getContactTimerValue(serverId, toPubKey);
     m_messageStore.addMessage(mid, serverId, toPubKey, text, timestamp, isOwn,
                               isCall, isSended, isReaded, isReceived, timerValue,
-                              reply);
+                              reply, formats);
   }
 
   void markMessagesAsReaded(const QString& serverId,
@@ -309,13 +310,14 @@ class DatabaseWorker : public QObject {
                        const QString& contactPubKey, const QString& messageText,
                        quint64 timestamp, quint64 replyTo,
                        const QString& replyPreview, const QString& replyKind,
-                       bool replyIsOwn) {
+                       bool replyIsOwn, const QVariantList& formats) {
     qDebug() << "[DatabaseWorker] onMessageSended called with mid:" << mid
              << "serverId:" << serverId << "contactPubKey:" << contactPubKey
              << "messageText:" << messageText << "timestamp:" << timestamp;
     addMessageWithReply(mid.toULongLong(), serverId, contactPubKey, messageText,
                         timestamp, true, false, false, false, false,
-                        ReplyInfo{replyTo, replyPreview, replyKind, replyIsOwn});
+                        ReplyInfo{replyTo, replyPreview, replyKind, replyIsOwn},
+                        -1, formats);
   }
 
   void onMessageStatusDelivered(const QString& mid, const QString& serverId,
@@ -340,7 +342,7 @@ class DatabaseWorker : public QObject {
                                 quint64 timestamp, quint64 replyTo,
                                 const QString& replyPreview,
                                 const QString& replyKind, bool replyIsOwn,
-                                int timerSeconds = -1) {
+                                int timerSeconds, const QVariantList& formats) {
     qDebug()
         << "[DatabaseWorker] onE2eTextMessageReceived called with serverId:"
         << serverId << "fromPubKey:" << fromPubKey
@@ -349,7 +351,7 @@ class DatabaseWorker : public QObject {
     addMessageWithReply(messageId, serverId, fromPubKey, messageText, timestamp,
                         false, false, false, false, false,
                         ReplyInfo{replyTo, replyPreview, replyKind, replyIsOwn},
-                        timerSeconds);
+                        timerSeconds, formats);
   }
 
   void sendOnlineRequest() {

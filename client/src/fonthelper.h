@@ -21,6 +21,9 @@ class FontHelper : public QObject {
  public:
   Q_PROPERTY(QString emojiFamily READ emojiFamily CONSTANT)
   explicit FontHelper(QObject* parent = nullptr) : QObject(parent) {
+    if (QFontDatabase::addApplicationFont(QStringLiteral(
+            ":/qt/qml/client/resources/fonts/JetBrainsMono-Regular.ttf")) < 0)
+      qWarning("Could not load JetBrains Mono");
     const int id = QFontDatabase::addApplicationFont(
         QStringLiteral(":/qt/qml/client/resources/fonts/Emoji.ttf"));
     const auto families = QFontDatabase::applicationFontFamilies(id);
@@ -195,6 +198,7 @@ class FontHelper : public QObject {
     return false;
   }
 
+ public:
   // A grapheme cluster (one or more QChars UAX#29 groups as a single visual
   // unit — e.g. a flag's 2 regional indicators, or digit+FE0F+keycap) counts
   // as emoji if ANY codepoint in it matches, so a genuine keycap sequence

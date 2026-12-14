@@ -16,6 +16,22 @@ Item {
     property var host: Window.window
     property Item backdrop: host?.selectionBackdrop ?? null
     property var clipboardAdapter: null
+    property var formatter: null
+    property bool message: false
+    // The picker edits the document without returning focus to Android's IME.
+    property bool emojiPanelOpen: false
+    signal messageTapped(point position)
+    readonly property bool canFormat: !!formatter && writable && canCopy
+    // Flags correspond to textformat::Style in src/textformat.h.
+    readonly property var formatActions: !formatter ? [] : [
+        {label: qsTranslate("Main", "Bold"), style: 1, shortcut: "Ctrl+B"},
+        {label: qsTranslate("Main", "Italic"), style: 2, shortcut: "Ctrl+I"},
+        {label: qsTranslate("Main", "Code"), style: 32, shortcut: "Ctrl+E"},
+        {label: qsTranslate("Main", "Mono"), style: 16, shortcut: "Ctrl+M"},
+        {label: qsTranslate("Main", "Underline"), style: 4, shortcut: "Ctrl+U"},
+        {label: qsTranslate("Main", "Strikethrough"), style: 8},
+        {label: qsTranslate("Main", "Clear Formatting"), style: 0}
+    ]
     signal showKeyboard()
 
     readonly property bool masked: editor instanceof TextInput && editor.echoMode !== TextInput.Normal
@@ -26,6 +42,7 @@ Item {
         if (!canCopy || (cut && !writable)) return
         if (clipboardAdapter) clipboardAdapter.copySelection(cut)
         else if (cut) editor.cut()
+        else if (Qt.platform.os === "android") clipboardHelper.setText(editor.selectedText)
         else editor.copy()
         dismiss()
     }
@@ -37,14 +54,14 @@ Item {
 
     HoverHandler {
         parent: root.editor
-        enabled: !!root.host?.desktopEditMenu
+        enabled: !root.message && !!root.host?.desktopEditMenu
         cursorShape: Qt.IBeamCursor
     }
     // Text controls can report the caret instead of the click as the
     // context position. Keep that fallback for keyboard requests only.
     TapHandler {
         parent: root.editor
-        enabled: !!root.host?.desktopEditMenu
+        enabled: !root.message && !!root.host?.desktopEditMenu
         acceptedButtons: Qt.RightButton
         onTapped: point => root.host.desktopEditMenu.openFor(root, point.pressPosition)
     }
@@ -53,7 +70,7 @@ Item {
         function onRequested(position) {
             // Let the triggering press finish before outside-click handling starts.
             const menu = root.host?.desktopEditMenu
-            if (menu) Qt.callLater(menu.openFor, root, position)
+            if (!root.message && menu) Qt.callLater(menu.openFor, root, position)
         }
     }
 
@@ -75,9 +92,12 @@ Item {
             AndroidSystemUi.setSelectionGesture(editor, tracking)
     }
 
-    readonly property bool selected: editor.selectionStart !== editor.selectionEnd
+    readonly property int selectionLength: editor.selectionEnd - editor.selectionStart
+    readonly property bool selected: selectionLength > 0
+    readonly property bool canSelectAll: selected && selectionLength < editor.length
+    readonly property bool draggingSelection: touch.holding || first.pressed || last.pressed
     readonly property bool tracking: touch.pressed || first.pressed || last.pressed
-    readonly property bool editing: visible && editor.activeFocus && editor.enabled
+    readonly property bool editing: visible && (editor.activeFocus || emojiPanelOpen) && editor.enabled
     property bool showCaret: false
     readonly property rect startRect: caretRect(editor.selectionStart)
     readonly property rect endRect: caretRect(editor.selectionEnd)
@@ -105,7 +125,7 @@ Item {
     function showActions() {
         if (!editing) return
         showCaret = !selected
-        if (canCopy || editor.selectionEnd - editor.selectionStart < editor.length
+        if (canCopy || canSelectAll
                 || (writable && (editor.canPaste || editor.canUndo || editor.canRedo)))
             menu.open()
     }
@@ -122,6 +142,7 @@ Item {
     // Qt then reports it as preedit instead of committed text, in separate
     // notifications. Compare the visible text after the input event.
     readonly property string documentText: {
+        if (message) return ""
         if (editor instanceof TextInput) return editor.displayText
         const text = editor.text
         const preedit = editor.preeditText
@@ -156,7 +177,7 @@ Item {
 
         function place(mouse) {
             if (root.editor.activeFocus && root.editor.inputMethodComposing) InputMethod.commit()
-            root.editor.forceActiveFocus(Qt.MouseFocusReason)
+            if (!root.emojiPanelOpen) root.editor.forceActiveFocus(Qt.MouseFocusReason)
             const pos = root.editor.positionAt(mouse.x, mouse.y)
             if (root.selected || pos !== root.editor.cursorPosition)
                 root.editor.select(pos, pos)
@@ -166,7 +187,11 @@ Item {
             place(mouse)
             // Beyond the end of a line offer paste at the caret.
             const rect = root.editor.cursorRectangle
+            const emoji = root.emojiPanelOpen && root.clipboardAdapter
+                ? root.clipboardAdapter.emojiRangeAt(mouse.x - root.editor.leftPadding,
+                                                    mouse.y - root.editor.topPadding) : []
             if (root.masked) root.editor.selectAll()
+            else if (emoji.length) root.editor.select(emoji[0], emoji[1])
             else if (Math.abs(mouse.x - rect.x) < rect.height)
                 root.editor.selectWord()
             wordStart = root.editor.selectionStart
@@ -175,7 +200,7 @@ Item {
         }
         onPressed: {
             holding = false
-            menu.close()
+            menu.closeForPress()
         }
         onPressAndHold: mouse => selectWord(mouse)
         onDoubleClicked: mouse => selectWord(mouse)
@@ -191,9 +216,13 @@ Item {
                 return
             }
             if (!contains(Qt.point(mouse.x, mouse.y))) return
+            if (root.message) {
+                if (!root.dismiss()) root.messageTapped(Qt.point(mouse.x, mouse.y))
+                return
+            }
             place(mouse)
             root.showCaret = root.editor.length > 0 || root.editor.preeditText.length > 0
-            if (root.writable) root.showKeyboard()
+            if (root.writable && !root.emojiPanelOpen) root.showKeyboard()
         }
         onCanceled: holding = false
     }
@@ -221,7 +250,7 @@ Item {
                  && caret.y + caret.height > 0 && caret.y < root.height))
         preventStealing: true
         onPressed: mouse => {
-            menu.close()
+            menu.closeForPress()
             if (root.editor.inputMethodComposing) InputMethod.commit()
             anchorPosition = start ? root.editor.selectionEnd : root.editor.selectionStart
             offset = Qt.point(mouse.x + x - caret.x, mouse.y + y - caret.y - caret.height / 2)
@@ -261,13 +290,34 @@ Item {
             antialiasing: true
             topRightRadius: handle.side < 0 ? 0 : radius
             topLeftRadius: handle.side >= 0 ? 0 : radius
-            color: root.editor.selectionColor
+            color: root.message ? root.host.theme.accent : root.editor.selectionColor
             border.width: 1
             border.color: root.host?.theme?.background ?? root.editor.selectedTextColor
         }
     }
-    Handle { id: first; start: true }
-    Handle { id: last; start: false }
+    // Message handles can extend onto a status row or the next bubble.
+    // Keep their hit areas above the list and outside its swipe handlers.
+    Item {
+        id: handleLayer
+        readonly property bool floating: root.editing && ((root.message && root.selected)
+            || (root.emojiPanelOpen && (root.selected || root.showCaret)))
+        parent: !floating ? root : root.emojiPanelOpen ? root.Overlay.overlay : root.Window.contentItem
+        z: floating ? 1000 : 0
+        function positionHandles() {
+            if (!parent) return
+            const origin = root.mapToItem(parent, 0, 0)
+            x = origin.x
+            y = origin.y
+        }
+        onParentChanged: positionHandles()
+        // Follow actual scrolling without requesting frames while idle.
+        Connections {
+            target: handleLayer.floating ? root.Window.window : null
+            function onAfterAnimating() { handleLayer.positionHandles() }
+        }
+        Handle { id: first; start: true }
+        Handle { id: last; start: false }
+    }
 
     Popup {
         id: menu
@@ -280,17 +330,104 @@ Item {
         margins: 6
         x: (root.startRect.x + root.endRect.x - width) / 2
         y: Math.max(0, root.startRect.y) - height - 8
-        width: Math.min(actions.implicitWidth + 2 * padding, (root.Overlay.overlay?.width ?? root.width) - 12)
-        height: 48
-        enter: null
-        exit: null
+        width: Math.min(Math.max(root.canFormat ? 184 : 0, actions.implicitWidth + 2 * padding), (root.Overlay.overlay?.width ?? root.width) - 12)
+        readonly property real availableAbove: root.mapToItem(root.Overlay.overlay, 0,
+            Math.max(0, root.startRect.y)).y - 70
+        property bool formatting: false
+        onClosed: formatting = false
+        property real reveal: root.canFormat && formatting ? 1 : 0
+        Behavior on reveal {
+            enabled: menu.visible
+            NumberAnimation { duration: 185; easing.type: Easing.OutCubic }
+        }
+        // Keep the action strip still while the options unfold above it.
+        readonly property real formatHeight: Math.round(reveal *
+            Math.min(8 + root.formatActions.length * 40, Math.max(48, availableAbove)))
+        height: 48 + formatHeight + Math.round(6 * reveal)
+        topPadding: height - 44
+        transformOrigin: Item.BottomLeft
+        enter: MenuTransition {}
+        // A press in the editor moves the caret on release. Hide the popup
+        // first so it can't shrink to the caret actions during the fade-out.
+        exit: MenuTransition { closing: true }
+        function closeForPress() {
+            if (!visible) return
+            const fadeOut = exit
+            exit = null
+            close()
+            exit = fadeOut
+        }
         background: Loader {
             active: menu.visible
-            sourceComponent: MediaBubble {
-                host: root.host
-                glass: root.host.selectionGlass
-                backdrop: root.backdrop
-                radius: 16
+            sourceComponent: Item {
+                component Panel: MediaBubble {
+                    host: root.host
+                    glass: root.host.selectionGlass
+                    backdrop: root.backdrop
+                    radius: 16
+                }
+                Panel {
+                    width: parent.width
+                    height: 48
+                    anchors.bottom: parent.bottom
+                }
+                Panel {
+                    objectName: "formatMenu"
+                    visible: menu.formatHeight > 8
+                    enabled: menu.formatting
+                    opacity: menu.reveal
+                    anchors.left: parent.left
+                    width: Math.min(184, parent.width)
+                    height: menu.formatHeight
+                    Flickable {
+                        id: formatList
+                        anchors.fill: parent
+                        anchors.margins: 4
+                        clip: true
+                        contentHeight: formatColumn.implicitHeight
+                        boundsBehavior: Flickable.StopAtBounds
+                        ScrollIndicator.vertical: ScrollIndicator {}
+                        Column {
+                            id: formatColumn
+                            width: formatList.width
+                            Repeater {
+                                model: root.formatActions
+                                delegate: AbstractButton {
+                                    id: option
+                                    required property var modelData
+                                    objectName: text
+                                    text: modelData.label
+                                    width: formatColumn.width
+                                    height: 40
+                                    focusPolicy: Qt.NoFocus
+                                    leftPadding: 14
+                                    rightPadding: 12
+                                    contentItem: Text {
+                                        text: option.text
+                                        verticalAlignment: Text.AlignVCenter
+                                        elide: Text.ElideRight
+                                        color: root.message ? root.host.theme.accent : root.editor.selectionColor
+                                        font.pixelSize: 14
+                                        font.bold: option.modelData.style === 1
+                                        font.italic: option.modelData.style === 2
+                                        font.underline: option.modelData.style === 4
+                                        font.strikeout: option.modelData.style === 8
+                                        font.family: option.modelData.style === 16 ? "JetBrains Mono" : "Roboto"
+                                    }
+                                    background: Rectangle {
+                                        radius: 12
+                                        color: root.message ? root.host.theme.accent : root.editor.selectionColor
+                                        opacity: option.down ? 0.18 : 0
+                                    }
+                                    onClicked: {
+                                        if (root.canFormat) root.formatter.toggleFormat(modelData.style)
+                                        menu.close()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         onAboutToShow: contentItem.contentX = 0
@@ -299,7 +436,6 @@ Item {
             clip: true
             contentWidth: actions.implicitWidth
             boundsBehavior: Flickable.StopAtBounds
-            ScrollIndicator.horizontal: ScrollIndicator { active: actionStrip.contentWidth > actionStrip.width }
             Row {
                 id: actions
                 component EditAction: AbstractButton {
@@ -307,11 +443,13 @@ Item {
                     objectName: text
                     focusPolicy: Qt.NoFocus
                     height: 40
+                    property bool expandable: false
                     width: label.implicitWidth + 24
                     contentItem: Text {
                         id: label
                         text: button.text
-                        color: root.editor.selectionColor
+                        rightPadding: button.expandable ? 18 : 0
+                        color: root.message ? root.host.theme.accent : root.editor.selectionColor
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         font.pixelSize: 14
@@ -319,9 +457,26 @@ Item {
                     }
                     background: Rectangle {
                         radius: 12
-                        color: root.editor.selectionColor
+                        color: root.message ? root.host.theme.accent : root.editor.selectionColor
                         opacity: button.down ? 0.18 : 0
                     }
+                }
+                EditAction {
+                    objectName: "formatting"
+                    text: qsTranslate("Main", "Format")
+                    expandable: true
+                    visible: root.canFormat
+                    ColorImage {
+                        anchors.right: parent.right
+                        anchors.rightMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 16
+                        height: 16
+                        source: "resources/chevron-down.svg"
+                        rotation: 180 * (1 - menu.reveal)
+                        accentColor: root.editor.selectionColor
+                    }
+                    onClicked: menu.formatting = !menu.formatting
                 }
                 EditAction {
                     text: qsTranslate("Main", "Cut")
@@ -335,16 +490,16 @@ Item {
                 }
                 EditAction {
                     text: qsTranslate("Main", "Paste")
-                    visible: root.writable && root.editor.canPaste
+                    visible: menu.visible && root.writable && root.editor.canPaste
                     onClicked: {
                         root.editor.paste()
                         root.dismiss()
-                        if (root.writable) root.showKeyboard()
+                        if (root.writable && !root.emojiPanelOpen) root.showKeyboard()
                     }
                 }
                 EditAction {
                     text: qsTranslate("Main", "Select All")
-                    visible: root.editor.selectionEnd - root.editor.selectionStart < root.editor.length
+                    visible: root.canSelectAll
                     onClicked: {
                         root.editor.selectAll()
                         root.showActions()
@@ -353,12 +508,12 @@ Item {
                 EditAction {
                     text: qsTranslate("Main", "Undo")
                     visible: root.writable && root.editor.canUndo
-                    onClicked: root.editor.undo()
+                    onClicked: { menu.close(); root.editor.undo() }
                 }
                 EditAction {
                     text: qsTranslate("Main", "Redo")
                     visible: root.writable && root.editor.canRedo
-                    onClicked: root.editor.redo()
+                    onClicked: { menu.close(); root.editor.redo() }
                 }
             }
         }

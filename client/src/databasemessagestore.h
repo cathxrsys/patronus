@@ -20,7 +20,8 @@ class DatabaseMessageStore {
   void addMessage(quint64 mid, const QString& serverId, const QString& toPubKey,
                   const QString& text, quint64 timestamp, bool isOwn,
                   bool isCall, bool isSended, bool isReaded, bool isReceived,
-                  int timerValue, const ReplyInfo& reply = {}) const;
+                  int timerValue, const ReplyInfo& reply = {},
+                  const QVariantList& formats = {}) const;
   void markMessagesAsReaded(const QString& serverId,
                             const QString& contactPubKey) const;
   void markOwnMessagesAsReaded(const QString& serverId,

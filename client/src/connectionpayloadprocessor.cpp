@@ -1,5 +1,4 @@
 #include "connectionpayloadprocessor.h"
-#include "emotecatalog.h"
 
 #include <QByteArray>
 #include <QDateTime>
@@ -11,6 +10,7 @@
 #include "contactsmodel.h"
 #include "coreutils.h"
 #include "doubleratchet.h"
+#include "emotecatalog.h"
 #include "filemessageutils.h"
 #include "inviteutils.h"
 #include "mainsignals.h"
@@ -18,6 +18,7 @@
 #include "namestylevalidator.h"
 #include "pqdh.h"
 #include "prekeys.h"
+#include "textformat.h"
 #include "wireprotocol.h"
 
 namespace {
@@ -399,16 +400,22 @@ void ConnectionPayloadProcessor::handleTextMessageJson(
     timerSeconds = msg["timer"].get<int>();
   }
 
+  // A legacy alias may have expanded to a different-length shortcode.
+  // Never apply offsets for one spelling to a different string.
+  QVariantList formats;
+  if (plain == qText && msg.contains("formats") && msg["formats"].is_array())
+    formats = textformat::decode(
+        plain, QByteArray::fromStdString(msg["formats"].dump()));
   MainSignals::instance().emitE2eTextMessageReceived(
       serverId, fromPubKey, qText, messageId, timestamp, reply.replyTo,
-      reply.preview, reply.kind, reply.isOwn, timerSeconds);
+      reply.preview, reply.kind, reply.isOwn, timerSeconds, formats);
   if (m_callbacks.textMessageReceived) {
     m_callbacks.textMessageReceived(serverId, fromPubKey, qText, messageId);
   }
   if (m_callbacks.sendReceivedSignalForMessage) {
     m_callbacks.sendReceivedSignalForMessage(serverId, fromPubKey, messageId);
   }
-  m_contactsModel->setLastMessageAt(serverId, fromPubKey, qText, timestamp);
+  m_contactsModel->setLastMessageAt(serverId, fromPubKey, qText, timestamp, formats);
 }
 
 void ConnectionPayloadProcessor::handleMediaMessageJson(

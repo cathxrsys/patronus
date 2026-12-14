@@ -27,18 +27,27 @@ Item {
             padding: 10
             font.pixelSize: 16
             textFormat: TextEdit.PlainText
+            cursorDelegate: selection.cursorDelegate
+            persistentSelection: true
             wrapMode: TextEdit.Wrap
             inputMethodHints: Qt.ImhMultiLine | Qt.ImhNoTextHandles
             ContextMenu.menu: null
         }
     }
-    FieldSelection {
+    EmojiCaret {
         id: selection
         anchors.fill: scroll
         editor: input
         viewport: scroll.contentItem
         host: hostWindow
         visible: true
+    }
+    // A neighbouring row covers the handles' hit area in a chat delegate.
+    MouseArea {
+        id: nextRow
+        visible: false
+        z: 5
+        anchors.fill: scroll
     }
     TextField {
         id: field
@@ -62,6 +71,11 @@ Item {
         target: testCase.findChild(selection, "selectionMenu")
         signalName: "visibleChanged"
     }
+    SignalSpy {
+        id: selectAllChanges
+        target: testCase.findChild(menuChanges.target.contentItem, "Select All")
+        signalName: "visibleChanged"
+    }
     TestCase {
         id: testCase
         name: "FieldSelection"
@@ -74,7 +88,7 @@ Item {
         }
         function cleanup() {
             selection.dismiss()
-            wait(10)
+            tryCompare(menuChanges.target, "visible", false)
         }
         function hold(pos) {
             const r = input.positionToRectangle(pos)
@@ -98,6 +112,90 @@ Item {
             mouseRelease(input, input.width - 50, input.height / 2)
             verify(!selection.selected)
         }
+        function test_readOnlyMessage() {
+            input.readOnly = true
+            selection.message = true
+            try {
+                const r = input.positionToRectangle(2)
+                mouseClick(input, r.x, r.y + r.height / 2)
+                verify(!selection.showCaret)
+                compare(keyboard.count, 0)
+                hold(9)
+                compare(input.selectedText, "hello")
+                verify(!selection.canFormat)
+                const menu = findChild(selection, "selectionMenu")
+                verify(!findChild(menu.contentItem, "Cut").visible)
+                action("Copy")
+                compare(input.text, "привет hello world")
+                compare(keyboard.count, 0)
+            } finally {
+                selection.message = false
+                input.readOnly = false
+            }
+        }
+        function test_messageHandlesAboveNeighbour() {
+            input.readOnly = true
+            selection.message = true
+            const originalY = scroll.y
+            try {
+                hold(9)
+                nextRow.visible = true
+                // Simulate scrolling the selected message before dragging.
+                scroll.y += 52
+                verify(waitForRendering(selection))
+                const right = selection.endRect
+                const left = selection.startRect
+                const y = right.y + right.height + 8
+                const finger = touchEvent(selection)
+                finger.press(0, selection, right.x + 10, y).commit()
+                tryCompare(selection, "tracking", true)
+                const x = selection.caretRect(input.length).x + 10
+                finger.move(0, selection, x, y).commit()
+                finger.release(0, selection, x, y).commit()
+                compare(input.selectedText, "hello world")
+                finger.press(0, selection, left.x - 10, y).commit()
+                tryCompare(selection, "tracking", true)
+                finger.move(0, selection, 0, y).commit()
+                finger.release(0, selection, 0, y).commit()
+                compare(input.selectedText, input.text)
+            } finally {
+                scroll.y = originalY
+                nextRow.visible = false
+                selection.message = false
+                input.readOnly = false
+            }
+        }
+        function test_formatSelection() {
+            let style = -1
+            selection.formatter = {toggleFormat: value => style = value}
+            hold(9)
+            const menu = findChild(selection, "selectionMenu")
+            const vertical = findChild(menu.background, "formatMenu")
+            verify(!vertical.visible)
+            tryCompare(menu, "opened", true)
+            compare(findChild(menu.contentItem, "formatting").text, "Format")
+            verify(!menu.contentItem.ScrollIndicator.horizontal)
+            const stripY = menu.y + menu.height
+            action("formatting")
+            tryCompare(menu, "reveal", 1)
+            verify(vertical.visible)
+            compare(vertical.x, 0)
+            fuzzyCompare(menu.y + menu.height, stripY, 1)
+            action("formatting")
+            tryCompare(menu, "reveal", 0)
+            verify(!vertical.visible)
+            compare(menu.height, 48)
+            action("formatting")
+            tryCompare(menu, "reveal", 1)
+            verify(findChild(menu.contentItem, "Copy").visible)
+            verify(vertical.height + 48 <= menu.height)
+            mouseClick(findChild(vertical, "Bold"))
+            compare(style, 1)
+            verify(input.activeFocus)
+            compare(input.selectedText, "hello")
+            tryCompare(menu, "visible", false)
+            selection.formatter = null
+        }
         function test_undoRedo() {
             const original = input.text
             input.insert(input.length, "!")
@@ -107,6 +205,52 @@ Item {
             holdBlankSpace()
             action("Redo")
             compare(input.text, original + "!")
+        }
+        function test_tapAfterSelection_data() {
+            return [{tag: "opening", waitForMenu: false}, {tag: "open", waitForMenu: true}]
+        }
+        function test_tapAfterSelection(data) {
+            input.selectAll()
+            input.copy()
+            input.deselect()
+            input.insert(input.length, "!")
+            hold(9)
+            const menu = menuChanges.target
+            if (data.waitForMenu) tryCompare(menu, "opened", true)
+            verify(findChild(menu.contentItem, "Copy").visible)
+            const x = input.width - 50
+            const y = input.height / 2
+            const finger = touchEvent(input)
+            finger.press(0, input, x, y).commit()
+            finger.release(0, input, x, y).commit()
+            // The old popup must be gone before the new caret can change its actions.
+            verify(!menu.visible)
+            verify(!selection.selected)
+            verify(selection.showCaret)
+            compare(input.cursorPosition, input.length)
+            holdBlankSpace()
+            tryCompare(menu, "opened", true)
+            compare(menu.opacity, 1)
+            compare(menu.scale, 1)
+            verify(findChild(menu.contentItem, "Paste").visible)
+            verify(findChild(menu.contentItem, "Undo").visible)
+            verify(!findChild(menu.contentItem, "Copy").visible)
+        }
+        function test_blankSpaceMenu() {
+            input.selectAll()
+            input.copy()
+            input.deselect()
+            input.insert(input.length, "!")
+            selectAllChanges.clear()
+            holdBlankSpace()
+            const menu = menuChanges.target
+            tryCompare(menu, "opened", true)
+            verify(findChild(menu.contentItem, "Paste").visible)
+            verify(findChild(menu.contentItem, "Undo").visible)
+            mouseClick(input, input.width - 50, input.height / 2)
+            tryCompare(menu, "visible", false)
+            // Catch even brief appearances during the enter and exit transitions.
+            compare(selectAllChanges.count, 0)
         }
         function test_caretWhileWaitingForPaste() {
             hold(9)
@@ -140,6 +284,42 @@ Item {
             fuzzyCompare(selection.endRect.x, end.x, 1)
             input.insert(input.length, "!")
             tryCompare(selection, "showCaret", false)
+        }
+        function test_emojiPanelWithoutKeyboard() {
+            input.text = "😀😎🙂"
+            input.focus = false
+            selection.emojiPanelOpen = true
+            try {
+                verify(!input.activeFocus)
+                const r = input.positionToRectangle(2)
+                mouseClick(input, r.x, r.y + r.height / 2)
+                verify(selection.showCaret)
+                compare(input.cursorPosition, 2)
+                verify(waitForRendering(selection))
+                const y = r.y + r.height + 8
+                const end = input.positionToRectangle(input.length)
+                const finger = touchEvent(selection)
+                finger.press(0, selection, r.x, y).commit()
+                tryCompare(selection, "tracking", true)
+                finger.move(0, selection, end.x, y).commit()
+                finger.release(0, selection, end.x, y).commit()
+                compare(input.cursorPosition, input.length)
+                verify(!selectAllChanges.target.visible)
+                input.select(0, 2)
+                selection.showActions()
+                action("Select All")
+                compare(input.selectedText, "😀😎🙂")
+                verify(!selectAllChanges.target.visible)
+                action("Copy")
+                tryCompare(menuChanges.target, "visible", false)
+                compare(keyboard.count, 0)
+                verify(!input.activeFocus)
+                input.clear()
+                input.paste()
+                compare(input.text, "😀😎🙂")
+            } finally {
+                selection.emojiPanelOpen = false
+            }
         }
         function test_dragBelowLastLine() {
             input.text = "first line\nlast line here"
@@ -179,6 +359,7 @@ Item {
         function test_copyThenHoldEnd() {
             hold(9)
             action("Copy")
+            tryCompare(menuChanges.target, "visible", false)
             menuChanges.clear()
             holdBlankSpace(true)
             input.selectedTextChanged()

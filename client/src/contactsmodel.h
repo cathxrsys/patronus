@@ -15,6 +15,7 @@ struct Contact {
   QString firstName = "";
   QString lastName = "";
   QString lastMessage = "";
+  QVariantList lastMessageFormats;
   QString time = "";
   QString avatar = "";
   QString avatarSource = "";
@@ -60,6 +61,7 @@ class ContactsModel : public QAbstractListModel {
     FirstNameRole = Qt::UserRole + 1,
     LastNameRole,
     LastMessageRole,
+    LastMessageFormatsRole,
     TimeRole,
     AvatarRole,
     AvatarSourceRole,
@@ -120,10 +122,12 @@ class ContactsModel : public QAbstractListModel {
                                  const QVariantMap& contactData);
   Q_INVOKABLE void setLastMessage(const QString& serverId,
                                   const QString& pubkeyFingerprint,
-                                  const QString& message, const QString& time);
+                                  const QString& message, const QString& time,
+                                  const QVariantList& formats = {});
   Q_INVOKABLE void setLastMessageAt(const QString& serverId,
                                     const QString& pubkeyFingerprint,
-                                    const QString& message, quint64 timestamp);
+                                    const QString& message, quint64 timestamp,
+                                    const QVariantList& formats = {});
   Q_INVOKABLE void setLastMessageNow(const QString& serverId,
                                      const QString& pubkeyFingerprint,
                                      const QString& message);

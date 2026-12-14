@@ -26,3 +26,20 @@ To reproduce the Twemoji metrics, install Python fontTools and run `python3 clie
 `client/resources/emotes/catalog.json` pins 300 entries from 7TV's Top All Time ranking, together with the original emote IDs, uploader IDs, image dimensions and frame counts. The matching 4× WebP files are compiled into the client. The icon is the catalog entry for peepoDJ. The app reads these assets from Qt resources.
 
 Keep the mapping between each shortcode and ID stable when changing the pack. New aliases must be unique after case folding. Text messages carry readable shortcodes and optional `custom_emotes` annotations inside their encrypted payload. Each annotation contains a 7TV ID and a UTF-16 offset and length in the original text. Clipboard text, notifications and older clients can use the readable spelling.
+
+## Text formatting
+
+The composer applies styles directly to Qt text selections. Text messages keep
+their plain `text` and optionally carry `formats` inside the encrypted payload.
+Each range is an array of three integers containing its UTF-16 offset, length
+and combined style flags (bold 1, italic 2, underline 4, strikethrough 8,
+inline Mono 16). Ranges are sorted, non-overlapping and aligned to grapheme boundaries.
+Offsets refer to the outgoing text after expanding custom emotes. Text rows
+store the same array as compact JSON in the existing `content` column.
+
+Code blocks are plain text delimited by matching fences of three or more
+backticks on separate lines. The opening fence can include a language name.
+Inside a block, links, shortcodes and inline styles are ignored. Both code
+styles use [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) Regular.
+Keep its SIL Open Font License and copyright notice in
+`client/resources/fonts/JetBrainsMono-OFL.txt` alongside the bundled font.
