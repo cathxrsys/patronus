@@ -500,6 +500,54 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Mono</source>
+        <translation>Моноширинный</translation>
+    </message>
+    <message>
+        <source>Show all %1 lines</source>
+        <translation>Показать все строки (%1)</translation>
+    </message>
+    <message>
+        <source>Collapse</source>
+        <translation>Свернуть</translation>
+    </message>
+    <message>
+        <source>Do you really want to open this link?</source>
+        <translation>Вы действительно хотите открыть эту ссылку?</translation>
+    </message>
+    <message>
+        <source>Could not open link</source>
+        <translation>Не удалось открыть ссылку</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Формат</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Жирный</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Курсив</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Код</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>Подчёркнутый</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>Зачёркнутый</translation>
+    </message>
+    <message>
+        <source>Clear Formatting</source>
+        <translation>Сбросить формат</translation>
+    </message>
+    <message>
         <source>Preview unavailable</source>
         <translation>Предпросмотр недоступен</translation>
     </message>
@@ -2584,6 +2632,10 @@ We cannot guarantee the confidentiality of correspondence if the device on which
 </context>
 <context>
     <name>AvatarCropDialog</name>
+    <message>
+        <source>Set photo</source>
+        <translation>Установить фото</translation>
+    </message>
     <message>
         <source>Crop avatar</source>
         <translation>Кадрирование аватара</translation>

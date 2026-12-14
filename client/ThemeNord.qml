@@ -2,6 +2,7 @@ import QtQuick
 
 QtObject {
     property color background: "#0f141b"
+    property color codeBackground: "#0e1219"
     property color accent: "#9cc2ff"
     property color halfAccent: "#d4e3ff"
     property color lowAccent: "#389cc2ff"

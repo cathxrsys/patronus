@@ -27,6 +27,7 @@ struct Message {
   quint64 id = 0;
   quint64 mid = 0;
   QString text;
+  QVariantList formats;
   QString time;
   bool isOwn = false;
   bool isMsg = false;
@@ -67,6 +68,7 @@ class MessageModel : public QAbstractListModel {
     IdRole = Qt::UserRole + 1,
     MIdRole,
     TextRole,
+    FormatsRole,
     TimeRole,
     IsOwnRole,
     IsMsgRole,
@@ -144,11 +146,13 @@ class MessageModel : public QAbstractListModel {
                                quint64 replyTo = 0,
                                const QString& replyPreview = QString(),
                                const QString& replyKind = QString(),
-                               bool replyIsOwn = false);
+                               bool replyIsOwn = false,
+                               const QVariantList& formats = {});
   Q_INVOKABLE void receiveMessage(const quint64 id, const QString& serverId,
                                   const QString& contactPubKey,
                                   const QString& text, quint64 timestamp = 0,
-                                  const ReplyInfo& reply = {});
+                                  const ReplyInfo& reply = {},
+                                  const QVariantList& formats = {});
   Q_INVOKABLE void sendFileMessage(const quint64 id, const QString& serverId,
                                    const QString& contactPubKey,
                                    const QString& text,

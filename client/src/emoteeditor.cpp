@@ -11,13 +11,45 @@
 #include <QTextBoundaryFinder>
 #include <QTimer>
 
+#include "clipboardhelper.h"
 #include "emotecatalog.h"
+#include "textformat.h"
 
 namespace {
+// Qt can pair regional indicators out of phase after another emoji.
+// Count from the beginning of the flag run, including adjacent flags.
+int flagStart(QStringView text, int pos) {
+  const auto indicator = [text](int i) {
+    if (i < 0 || i + 1 >= text.size() || !text[i].isHighSurrogate() ||
+        !text[i + 1].isLowSurrogate())
+      return false;
+    const auto cp = QChar::surrogateToUcs4(text[i], text[i + 1]);
+    return cp >= 0x1F1E6 && cp <= 0x1F1FF;
+  };
+  if (!indicator(pos)) return -1;
+  int first = pos;
+  while (indicator(first - 2)) first -= 2;
+  const int start = pos - (pos - first) % 4;
+  return indicator(start + 2) ? start : -1;
+}
+
 QString shortcode(const QTextCharFormat& format) {
   return format.isImageFormat()
              ? format.stringProperty(QTextFormat::ImageAltText)
              : QString();
+}
+
+int styleBits(const QTextCharFormat& format) {
+  using namespace textformat;
+  if (format.isImageFormat()) return 0;
+  int flags = 0;
+  if (format.fontWeight() >= QFont::Bold) flags |= Bold;
+  if (format.fontItalic()) flags |= Italic;
+  if (format.fontUnderline()) flags |= Underline;
+  if (format.fontStrikeOut()) flags |= Strike;
+  if (format.fontFamilies().toStringList().value(0) == CodeFamily)
+    flags |= Mono;
+  return flags;
 }
 }  // namespace
 
@@ -102,7 +134,48 @@ void EmoteEditor::refresh() {
   QScopedValueRollback guard(formatting_, true);
   const auto raw = document_->toPlainText();
   const auto& catalog = EmoteCatalog::instance();
-  const auto refs = catalog.references(raw);
+  const auto readOnly = editor_->property("readOnly").toBool();
+  const auto fences =
+      readOnly ? QList<textformat::Fence>() : textformat::fences(raw, true);
+  auto refs = readOnly ? QVariantList() : catalog.references(raw);
+  if (!fences.isEmpty()) {
+    // Shortcodes and formatting pasted into a code block stay literal.
+    int index = 0;
+    refs.removeIf([&](const QVariant& ref) {
+      const int pos = ref.toMap().value("offset").toInt();
+      while (index < fences.size() && fences[index].end <= pos) ++index;
+      return index < fences.size() && pos >= fences[index].start;
+    });
+    QList<QPair<int, int>> styled;
+    for (const auto& fence : fences) {
+      for (auto block = document_->findBlock(fence.start);
+           block.isValid() && block.position() < fence.end;
+           block = block.next()) {
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+          const auto f = it.fragment();
+          if (styleBits(f.charFormat()) || f.charFormat().isImageFormat())
+            styled.append({f.position(), f.position() + f.length()});
+        }
+      }
+    }
+    if (!styled.isEmpty()) {
+      QTextCursor cursor(document_);
+      cursor.joinPreviousEditBlock();
+      for (auto it = styled.crbegin(); it != styled.crend(); ++it) {
+        cursor.setPosition(it->first);
+        cursor.setPosition(it->second, QTextCursor::KeepAnchor);
+        const auto code = shortcode(cursor.charFormat());
+        if (!code.isEmpty())
+          cursor.insertText(code, QTextCharFormat());
+        else
+          cursor.setCharFormat(QTextCharFormat());
+      }
+      cursor.endEditBlock();
+      emit plainTextChanged();
+      scheduleRefresh();
+      return;
+    }
+  }
   QTextCursor edit(document_);
   if (!refs.isEmpty()) {
     // Undo of a typed closing colon or a paste also undoes its presentation.
@@ -169,6 +242,8 @@ void EmoteEditor::pickerBackspace() {
       const auto match = code.matchView(QStringView(text).left(to), qMax(0, to - 66));
       if (match.hasMatch()) from = match.capturedStart();
     }
+    const int flag = flagStart(text, to - 2);
+    if (flag >= 0 && flag + 4 == to) from = flag;
     if (from == to) {
       QTextBoundaryFinder graphemes(QTextBoundaryFinder::Grapheme, text);
       graphemes.setPosition(to);
@@ -206,6 +281,235 @@ bool EmoteEditor::unfoldPrevious() {
   return true;
 }
 
+namespace {
+// Coordinates are relative to the document, excluding the editor's padding.
+// Hit the actual glyph, even when the nearest caret is to its right.
+int characterPosition(QTextDocument* document, const QPointF& point) {
+  if (!document) return -1;
+  const int hit = document->documentLayout()->hitTest(point, Qt::ExactHit);
+  if (hit < 0) return -1;
+  const auto block = document->findBlock(hit);
+  if (!block.isValid()) return -1;
+  const auto layout = block.layout();
+  const auto local = point - layout->position();
+  const auto line = layout->lineForTextPosition(hit - block.position());
+  if (!line.isValid() || !line.naturalTextRect().contains(local)) return -1;
+  const int pos = block.position() +
+                  line.xToCursor(local.x(), QTextLine::CursorOnCharacter);
+  return pos < block.position() + block.length() - 1 ? pos : -1;
+}
+
+int monoPosition(QTextDocument* document, const QPointF& point) {
+  const int pos = characterPosition(document, point);
+  if (pos < 0) return -1;
+  QTextCursor cursor(document);
+  cursor.setPosition(pos + 1);
+  const auto format = cursor.charFormat();
+  if (format.isAnchor() || !(styleBits(format) & textformat::Mono)) return -1;
+  return pos;
+}
+}  // namespace
+
+QVariantList EmoteEditor::emojiRangeAt(qreal x, qreal y) const {
+  const int pos = characterPosition(document_, {x, y});
+  if (pos < 0) return {};
+  if (document_->characterAt(pos) == QChar::ObjectReplacementCharacter)
+    return {pos, pos + 1};
+
+  // Word selection can swallow adjacent emoji. Keep a flag, skin tone or
+  // joined family together while selecting just the touched grapheme.
+  const auto block = document_->findBlock(pos);
+  const auto text = block.text();
+  const int flag = flagStart(text, pos - block.position());
+  if (flag >= 0)
+    return {block.position() + flag, block.position() + flag + 4};
+  QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme, text);
+  finder.setPosition(pos - block.position());
+  const int start =
+      finder.isAtBoundary() ? finder.position() : finder.toPreviousBoundary();
+  const int end = finder.toNextBoundary();
+  if (start < 0 || end <= start ||
+      !FontHelper::clusterIsEmoji(text.mid(start, end - start)))
+    return {};
+  return {block.position() + start, block.position() + end};
+}
+
+bool EmoteEditor::monoAt(qreal x, qreal y) const {
+  return monoPosition(document_, {x, y}) >= 0;
+}
+
+QVariantList EmoteEditor::copyMonoAt(qreal x, qreal y) const {
+  const int pos = monoPosition(document_, {x, y});
+  if (pos < 0) return {};
+  const auto block = document_->findBlock(pos);
+  int start = block.position(), end = start;
+  // Bold/italic changes may split one monospace run into several fragments.
+  for (auto it = block.begin(); !it.atEnd(); ++it) {
+    const auto fragment = it.fragment();
+    const auto format = fragment.charFormat();
+    if (format.isAnchor() || !(styleBits(format) & textformat::Mono)) {
+      if (end > pos) break;
+      start = fragment.position() + fragment.length();
+    }
+    end = fragment.position() + fragment.length();
+  }
+  if (start > pos || end <= pos) return {};
+  ClipboardHelper::copyText(expandedText(start, end));
+
+  // Return one highlight per visual line, without disturbing text selection.
+  QVariantList rects;
+  const auto layout = block.layout();
+  start -= block.position();
+  end -= block.position();
+  for (int i = layout->lineForTextPosition(start).lineNumber();
+       i >= 0 && i < layout->lineCount(); ++i) {
+    const auto line = layout->lineAt(i);
+    if (line.textStart() >= end) break;
+    const auto left = line.cursorToX(qMax(start, line.textStart()));
+    const auto right = line.cursorToX(qMin(end, line.textStart() + line.textLength()));
+    rects.append(QRectF(layout->position() + QPointF(qMin(left, right), line.y()),
+                        QSizeF(qAbs(right - left), line.height())));
+  }
+  return rects;
+}
+
+bool EmoteEditor::inCode(int position) const {
+  if (!document_) return false;
+  for (const auto& fence : textformat::fences(document_->toPlainText(), true))
+    if (position >= fence.start && position <= fence.end) return true;
+  return false;
+}
+
+bool EmoteEditor::toggleFormat(int style) {
+  using namespace textformat;
+  if (!editor_ || !document_ || editor_->property("readOnly").toBool())
+    return false;
+  const int from = editor_->property("selectionStart").toInt();
+  const int to = editor_->property("selectionEnd").toInt();
+  if (from >= to) return false;
+
+  const auto raw = document_->toPlainText();
+  for (const auto& fence : fences(raw, true)) {
+    if (from >= fence.end || to <= fence.start) continue;
+    // Code and Clear Formatting both unwrap an existing block.
+    if (!fence.complete || from < fence.start || to > fence.end ||
+        (style != Code && style != 0))
+      return false;
+    QTextCursor cursor(document_);
+    cursor.setPosition(fence.start);
+    cursor.setPosition(fence.end, QTextCursor::KeepAnchor);
+    cursor.insertText(raw.mid(fence.body, fence.bodyEnd - fence.body),
+                      QTextCharFormat());
+    return true;
+  }
+  if (style == Code) {
+    const auto body = expandedText(from, to).remove(QChar(0x200B));
+    int longest = 2, run = 0;
+    for (const auto ch : body) {
+      run = ch == '`' ? run + 1 : 0;
+      longest = qMax(longest, run);
+    }
+    const QString marker(longest + 1, '`');
+    const QString prefix = (from && raw[from - 1] != '\n' ? "\n" : "") + marker;
+    const QString suffix = (to < raw.size() && raw[to] != '\n') ? "\n" : "";
+    QTextCursor cursor(document_);
+    cursor.setPosition(from);
+    cursor.setPosition(to, QTextCursor::KeepAnchor);
+    cursor.insertText(prefix + '\n' + body + '\n' + marker + suffix,
+                      QTextCharFormat());
+    editor_->setProperty("cursorPosition", from + prefix.size());
+    return true;
+  }
+
+  // Toggle off only if the entire selection already has this style.
+  bool remove = true;
+  for (auto block = document_->findBlock(from);
+       block.isValid() && block.position() < to; block = block.next()) {
+    for (auto it = block.begin(); !it.atEnd(); ++it) {
+      const auto fragment = it.fragment();
+      if (fragment.position() >= to) break;
+      if (fragment.position() + fragment.length() <= from) continue;
+      const auto format = fragment.charFormat();
+      if (!format.isImageFormat() && !(styleBits(format) & style))
+        remove = false;
+    }
+  }
+
+  QTextCharFormat delta;
+  switch (style) {
+    case Bold:
+      delta.setFontWeight(remove ? QFont::Normal : QFont::Bold);
+      break;
+    case Italic:
+      delta.setFontItalic(!remove);
+      break;
+    case Underline:
+      delta.setFontUnderline(!remove);
+      break;
+    case Strike:
+      delta.setFontStrikeOut(!remove);
+      break;
+    case Mono:
+    case 0: {
+      auto families = editor_->property("font").value<QFont>().families();
+      if (style == Mono && !remove) families.prepend(CodeFamily);
+      delta.setFontFamilies(families);
+      if (!style) {
+        delta.setFontWeight(QFont::Normal);
+        delta.setFontItalic(false);
+        delta.setFontUnderline(false);
+        delta.setFontStrikeOut(false);
+      }
+      break;
+    }
+    default:
+      return false;
+  }
+  QTextCursor cursor(document_);
+  cursor.setPosition(from);
+  cursor.setPosition(to, QTextCursor::KeepAnchor);
+  cursor.mergeCharFormat(delta);
+  return true;
+}
+
+QVariantList EmoteEditor::formats(int leading, int length) const {
+  if (!document_ || !editor_ || length <= 0) return {};
+  // Map document positions to the actual outgoing text. Inline images
+  // expand to shortcodes, the metrics anchor disappears, and the IME's
+  // uncommitted text occupies space at the caret.
+  const int caret = editor_->property("cursorPosition").toInt();
+  const QString preedit = editor_->property("preeditText").toString();
+  int offset = -leading;
+  QVariantList result;
+  for (auto block = document_->begin(); block.isValid(); block = block.next()) {
+    for (auto it = block.begin(); !it.atEnd(); ++it) {
+      const auto fragment = it.fragment();
+      const auto format = fragment.charFormat();
+      const auto code = shortcode(format);
+      const auto text = code.isEmpty() ? fragment.text() : code;
+      int size = text.size() - text.count(QChar(0x200B));
+      if (!preedit.isEmpty()) {
+        if (caret == fragment.position())
+          offset += preedit.size();
+        else if (fragment.position() < caret &&
+                 caret < fragment.position() + fragment.length())
+          size += preedit.size();
+      }
+      const int flags = styleBits(format);
+      const int start = qMax(0, offset);
+      offset += size;
+      const int end = qMin(length, offset);
+      if (flags && end > start)
+        result.append(
+            QVariant::fromValue(QVariantList{start, end - start, flags}));
+    }
+    if (caret == block.position() + block.length() - 1)
+      offset += preedit.size();
+    ++offset;  // paragraph separator
+  }
+  return result;
+}
+
 bool EmoteEditor::copySelection(bool cut) {
   if (!document_ || !editor_) return false;
   const int from = editor_->property("selectionStart").toInt();
@@ -213,7 +517,11 @@ bool EmoteEditor::copySelection(bool cut) {
   if (from >= to) return false;
   auto text = expandedText(from, to);
   text.remove(QChar(0x200B));  // QML's local caret-height anchor.
-  QGuiApplication::clipboard()->setText(text);
+  // Keep cut synchronous so text is not removed before the write.
+  if (cut)
+    QGuiApplication::clipboard()->setText(text);
+  else
+    ClipboardHelper::copyText(text);
   if (cut && !editor_->property("readOnly").toBool()) {
     QTextCursor cursor(document_);
     cursor.setPosition(from);

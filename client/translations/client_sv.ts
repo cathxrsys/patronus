@@ -500,6 +500,54 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Mono</source>
+        <translation>Fast bredd</translation>
+    </message>
+    <message>
+        <source>Show all %1 lines</source>
+        <translation>Visa alla %1 rader</translation>
+    </message>
+    <message>
+        <source>Collapse</source>
+        <translation>Fäll ihop</translation>
+    </message>
+    <message>
+        <source>Do you really want to open this link?</source>
+        <translation>Vill du verkligen öppna länken?</translation>
+    </message>
+    <message>
+        <source>Could not open link</source>
+        <translation>Det gick inte att öppna länken</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Format</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Fetstil</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Kursiv</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Kod</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>Understruken</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>Genomstruken</translation>
+    </message>
+    <message>
+        <source>Clear Formatting</source>
+        <translation>Rensa formatering</translation>
+    </message>
+    <message>
         <source>Automatically check for updates</source>
         <translation>Sök automatiskt efter uppdateringar</translation>
     </message>

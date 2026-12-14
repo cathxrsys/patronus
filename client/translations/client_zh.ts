@@ -500,6 +500,54 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Mono</source>
+        <translation>等宽</translation>
+    </message>
+    <message>
+        <source>Show all %1 lines</source>
+        <translation>显示全部 %1 行</translation>
+    </message>
+    <message>
+        <source>Collapse</source>
+        <translation>收起</translation>
+    </message>
+    <message>
+        <source>Do you really want to open this link?</source>
+        <translation>确定要打开此链接吗？</translation>
+    </message>
+    <message>
+        <source>Could not open link</source>
+        <translation>无法打开链接</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>格式</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>加粗</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>斜体</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>代码</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>下划线</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>删除线</translation>
+    </message>
+    <message>
+        <source>Clear Formatting</source>
+        <translation>清除格式</translation>
+    </message>
+    <message>
         <source>Automatically check for updates</source>
         <translation>自动检查更新</translation>
     </message>

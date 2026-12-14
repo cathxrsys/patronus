@@ -15,6 +15,7 @@ struct PendingTextMessage {
   quint64 id = 0;
   QString contactPubKey;
   QString text;
+  QByteArray formats;
   quint64 timestamp = 0;
 };
 

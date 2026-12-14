@@ -302,6 +302,7 @@ set_source_files_properties(../icons/main.png PROPERTIES QT_RESOURCE_ALIAS main.
 qt_add_executable(patronus
     main.cpp
     src/clipboardhelper.h
+    src/textformat.h
     src/emoteeditor.cpp
     src/emoteeditor.h
     src/inlineemoteframes.cpp
@@ -512,6 +513,13 @@ qt_add_qml_module(patronus
         AttachmentCaption.qml
         MediaBubble.qml
         EmojiCaret.qml
+        FieldSelection.qml
+        MessageBody.qml
+        CodeBlock.qml
+        MessageText.qml
+        BubbleMenu.qml
+        MenuTransition.qml
+        DesktopEditMenu.qml
         PatronusScrollBar.qml
     RESOURCES
         ${WALLPAPER_ICONS}
@@ -532,6 +540,8 @@ qt_add_qml_module(patronus
         resources/add_contact.svg
         resources/add_chat.svg
         resources/fonts/geologica.ttf
+        resources/fonts/JetBrainsMono-Regular.ttf
+        resources/fonts/JetBrainsMono-OFL.txt
         resources/fonts/Emoji.ttf
         resources/fonts/Emoji-LICENSE.md
         resources/smile.svg
@@ -563,6 +573,8 @@ qt_add_qml_module(patronus
         resources/loading.svg
         resources/donate.svg
         resources/copy.svg
+        resources/format.svg
+        resources/chevron-down.svg
         resources/brush.svg
         resources/timer.svg
         resources/attach.svg

@@ -500,6 +500,54 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Mono</source>
+        <translation>Якпаҳно</translation>
+    </message>
+    <message>
+        <source>Show all %1 lines</source>
+        <translation>Ҳамаи сатрҳо (%1)</translation>
+    </message>
+    <message>
+        <source>Collapse</source>
+        <translation>Пӯшидан</translation>
+    </message>
+    <message>
+        <source>Do you really want to open this link?</source>
+        <translation>Шумо дар ҳақиқат мехоҳед ин пайвандро кушоед?</translation>
+    </message>
+    <message>
+        <source>Could not open link</source>
+        <translation>Кушодани пайванд имконнопазир аст</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Формат</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Ғафс</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Моил</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Рамз</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>Зерхатдор</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>Хатзада</translation>
+    </message>
+    <message>
+        <source>Clear Formatting</source>
+        <translation>Тоза кардани формат</translation>
+    </message>
+    <message>
         <source>Automatically check for updates</source>
         <translation>Навсозиҳоро ба таври худкор санҷидан</translation>
     </message>

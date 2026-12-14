@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Window
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Controls.Material
@@ -55,6 +54,8 @@ ColumnLayout {
 
         Basic.TextArea {
             id: settingInput
+            ContextMenu.menu: null
+            FieldSelection {}
             anchors.fill: parent
 
             // Seed once, imperatively — see the note in TextSetting.qml. A live
@@ -67,17 +68,6 @@ ColumnLayout {
             rightPadding: 12
             topPadding: 10
             bottomPadding: 10
-
-            onActiveFocusChanged: {
-                if (activeFocus && Platform.isAndroid && AndroidSystemUi.available) {
-                    Qt.callLater(function() {
-                        if (settingInput.activeFocus) {
-                            settingInput.Window.window.lastKeyboardTarget = settingInput
-                            AndroidSystemUi.showKeyboard()
-                        }
-                    })
-                }
-            }
 
             selectionColor: root.accentColor
             selectedTextColor: root.backgroundColor

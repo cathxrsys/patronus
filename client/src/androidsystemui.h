@@ -34,6 +34,7 @@ class AndroidSystemUi : public QObject {
   Q_INVOKABLE void setStatusBarColor(const QColor& color);
   Q_INVOKABLE void invalidateInput();
   Q_INVOKABLE void restartInput();
+  Q_INVOKABLE void setSelectionGesture(QObject* editor, bool active);
   Q_INVOKABLE void showKeyboard();
   Q_INVOKABLE void showKeyboardWithHints(int qtImhHints);
   Q_INVOKABLE void setCallAudioActive(bool active);
@@ -103,6 +104,7 @@ class AndroidSystemUi : public QObject {
   void notificationCallActionRequested();
 
  private:
+  bool eventFilter(QObject* object, QEvent* event) override;
   static AndroidSystemUi* s_instance;
   bool m_animatedKeyboardInsets = false;
   bool m_keyboardAnimating = false;

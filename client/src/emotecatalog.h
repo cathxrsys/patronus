@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QColor>
 #include <QHash>
 #include <QObject>
 #include <QVariantList>
@@ -18,7 +19,15 @@ class EmoteCatalog : public QObject {
   Q_INVOKABLE QVariantMap lookup(const QString& code) const;
   static QVariantMap inlineImage(const QVariantMap& item, int pixels);
   Q_INVOKABLE QVariantMap layout(const QString& text, int pixels,
-                                 FontHelper* fonts) const;
+                                 FontHelper* fonts,
+                                 const QVariantList& formats = {},
+                                 const QColor& linkColor = {}) const;
+  Q_INVOKABLE QVariantMap previewLayout(const QString& text, int pixels,
+                                        FontHelper* fonts, const QVariantList& formats) const;
+  Q_INVOKABLE QVariantMap messageLayout(const QString& text, int pixels,
+                                        FontHelper* fonts,
+                                        const QVariantList& formats,
+                                        const QColor& linkColor) const;
   Q_INVOKABLE QVariantList references(const QString& text) const;
   QString resolveReferences(const QString& text,
                             const nlohmann::json& refs) const;

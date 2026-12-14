@@ -500,6 +500,54 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Mono</source>
+        <translation>Stała szerokość</translation>
+    </message>
+    <message>
+        <source>Show all %1 lines</source>
+        <translation>Pokaż wszystkie wiersze (%1)</translation>
+    </message>
+    <message>
+        <source>Collapse</source>
+        <translation>Zwiń</translation>
+    </message>
+    <message>
+        <source>Do you really want to open this link?</source>
+        <translation>Czy na pewno otworzyć ten link?</translation>
+    </message>
+    <message>
+        <source>Could not open link</source>
+        <translation>Nie udało się otworzyć linku</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Formatowanie</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Pogrubienie</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Kursywa</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Kod</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>Podkreślenie</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>Przekreślenie</translation>
+    </message>
+    <message>
+        <source>Clear Formatting</source>
+        <translation>Wyczyść format</translation>
+    </message>
+    <message>
         <source>Automatically check for updates</source>
         <translation>Automatycznie sprawdzaj dostępność aktualizacji</translation>
     </message>

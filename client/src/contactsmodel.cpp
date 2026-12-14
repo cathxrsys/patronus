@@ -79,6 +79,8 @@ QVariant ContactsModel::data(const QModelIndex& index, int role) const {
       return contact.firstName;
     case LastNameRole:
       return contact.lastName;
+    case LastMessageFormatsRole:
+      return contact.lastMessageFormats;
     case LastMessageRole:
       return contact.lastMessage.length() > 0
                  ? contact.lastMessage
@@ -128,6 +130,7 @@ QHash<int, QByteArray> ContactsModel::roleNames() const {
   QHash<int, QByteArray> roles;
   roles[FirstNameRole] = "firstName";
   roles[LastNameRole] = "lastName";
+  roles[LastMessageFormatsRole] = "lastMessageFormats";
   roles[LastMessageRole] = "lastMessage";
   roles[TimeRole] = "time";
   roles[AvatarRole] = "avatar";
@@ -186,6 +189,7 @@ QVariantMap ContactsModel::get(int index) const {
   map["firstName"] = "";
   map["lastName"] = "";
   map["lastMessage"] = "";
+  map["lastMessageFormats"] = QVariantList{};
   map["time"] = "";
   map["avatar"] = "";
   map["avatarSource"] = "";
@@ -211,6 +215,7 @@ QVariantMap ContactsModel::get(int index) const {
     map["firstName"] = contact.firstName;
     map["lastName"] = contact.lastName;
     map["lastMessage"] = contact.lastMessage;
+    map["lastMessageFormats"] = contact.lastMessageFormats;
     map["time"] = contact.time;
     map["avatar"] = contact.avatar;
     map["avatarSource"] = contact.avatarSource;
@@ -263,6 +268,7 @@ void ContactsModel::addContact(const QVariantMap& contactData) {
     contact.lastMessage = tr("Contact added. Write your first message!");
   } else {
     contact.lastMessage = contactData["lastMessage"].toString();
+    contact.lastMessageFormats = contactData.value("lastMessageFormats").toList();
   }
 
   contact.time = QTime::currentTime().toString("HH:mm");
@@ -359,6 +365,7 @@ void ContactsModel::updateContact(const QString& serverId,
   }
   if (contactData.contains("lastMessage")) {
     contact.lastMessage = contactData["lastMessage"].toString();
+    contact.lastMessageFormats = contactData.value("lastMessageFormats").toList();
   }
   if (contactData.contains("time")) {
     contact.time = contactData["time"].toString();
@@ -548,7 +555,8 @@ Q_INVOKABLE void ContactsModel::setContactOnline(
 Q_INVOKABLE void ContactsModel::setLastMessage(const QString& serverId,
                                                const QString& pubkeyFingerprint,
                                                const QString& message,
-                                               const QString& time) {
+                                               const QString& time,
+                                               const QVariantList& formats) {
   const int contactIndex = findContactIndex(serverId, pubkeyFingerprint);
   if (contactIndex < 0) {
     return;
@@ -556,6 +564,7 @@ Q_INVOKABLE void ContactsModel::setLastMessage(const QString& serverId,
 
   Contact& contact = m_contacts[contactIndex];
   contact.lastMessage = message;
+  contact.lastMessageFormats = formats;
 
   if (contact.lastMessage.count("\n") == 0) {
     contact.lastMessage += "\n";
@@ -572,10 +581,11 @@ Q_INVOKABLE void ContactsModel::setLastMessage(const QString& serverId,
 void ContactsModel::setLastMessageAt(const QString& serverId,
                                      const QString& pubkeyFingerprint,
                                      const QString& message,
-                                     quint64 timestamp) {
+                                     quint64 timestamp,
+                                     const QVariantList& formats) {
   setLastMessage(serverId, pubkeyFingerprint, message,
                  QDateTime::fromSecsSinceEpoch(static_cast<qint64>(timestamp))
-                     .toString(QStringLiteral("HH:mm")));
+                     .toString(QStringLiteral("HH:mm")), formats);
   const int row = findContactIndex(serverId, pubkeyFingerprint);
   if (row < 0) return;
   m_contacts[row].lastActivity = timestamp;
@@ -776,6 +786,7 @@ void ContactsModel::onSetTimer(const QString& serverId,
 
   Contact& contact = m_contacts[contactIndex];
   contact.timerValue = seconds;
+  contact.lastMessageFormats.clear();
 
   if (seconds == 0) {
     contact.lastMessage = tr("Timer is disabled") + "\n";

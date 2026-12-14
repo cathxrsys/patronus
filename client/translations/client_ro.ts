@@ -500,6 +500,54 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Mono</source>
+        <translation>Monospațiat</translation>
+    </message>
+    <message>
+        <source>Show all %1 lines</source>
+        <translation>Arată toate rândurile (%1)</translation>
+    </message>
+    <message>
+        <source>Collapse</source>
+        <translation>Restrânge</translation>
+    </message>
+    <message>
+        <source>Do you really want to open this link?</source>
+        <translation>Sigur vrei să deschizi acest link?</translation>
+    </message>
+    <message>
+        <source>Could not open link</source>
+        <translation>Linkul nu a putut fi deschis</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Formatare</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Aldin</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Cursiv</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Cod</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>Subliniat</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>Tăiat</translation>
+    </message>
+    <message>
+        <source>Clear Formatting</source>
+        <translation>Șterge formatarea</translation>
+    </message>
+    <message>
         <source>Automatically check for updates</source>
         <translation>Verifică automat dacă există actualizări</translation>
     </message>

@@ -444,6 +444,7 @@ void DatabaseWorker::loadContacts() {
         contact.server, contact.pubkeyFingerprint);
     quint64 sortKey = lastMessage.t;
     contact.lastMessage = lastMessage.text;
+    contact.lastMessageFormats = lastMessage.formats;
     if ((contact.lastMessage.count('\n') == 1 ||
          contact.lastMessage.count('\n') == 0) &&
         !contact.lastMessage.isEmpty()) {
@@ -476,6 +477,7 @@ void DatabaseWorker::loadContacts() {
           pendingPreview += '\n';
         }
         contact.lastMessage = pendingPreview;
+        contact.lastMessageFormats.clear();
         contact.time = QDateTime::fromSecsSinceEpoch(static_cast<qint64>(pendingTs))
                            .toString(QStringLiteral("HH:mm"));
         contact.sended = false;

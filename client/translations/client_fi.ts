@@ -500,6 +500,54 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Mono</source>
+        <translation>Tasalevyinen</translation>
+    </message>
+    <message>
+        <source>Show all %1 lines</source>
+        <translation>Näytä kaikki %1 riviä</translation>
+    </message>
+    <message>
+        <source>Collapse</source>
+        <translation>Tiivistä</translation>
+    </message>
+    <message>
+        <source>Do you really want to open this link?</source>
+        <translation>Haluatko varmasti avata tämän linkin?</translation>
+    </message>
+    <message>
+        <source>Could not open link</source>
+        <translation>Linkkiä ei voitu avata</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Muotoilu</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Lihavointi</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Kursivointi</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Koodi</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>Alleviivaus</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>Yliviivaus</translation>
+    </message>
+    <message>
+        <source>Clear Formatting</source>
+        <translation>Poista muotoilu</translation>
+    </message>
+    <message>
         <source>Automatically check for updates</source>
         <translation>Tarkista päivitykset automaattisesti</translation>
     </message>

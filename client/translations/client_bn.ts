@@ -492,6 +492,54 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Mono</source>
+        <translation>মনোস্পেস</translation>
+    </message>
+    <message>
+        <source>Show all %1 lines</source>
+        <translation>সব %1টি লাইন দেখুন</translation>
+    </message>
+    <message>
+        <source>Collapse</source>
+        <translation>গুটিয়ে নিন</translation>
+    </message>
+    <message>
+        <source>Do you really want to open this link?</source>
+        <translation>আপনি কি সত্যিই এই লিংকটি খুলতে চান?</translation>
+    </message>
+    <message>
+        <source>Could not open link</source>
+        <translation>লিংকটি খোলা যায়নি</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>ফরম্যাট</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>বোল্ড</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>ইটালিক</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>কোড</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>আন্ডারলাইন</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>স্ট্রাইকথ্রু</translation>
+    </message>
+    <message>
+        <source>Clear Formatting</source>
+        <translation>ফরম্যাট মুছুন</translation>
+    </message>
+    <message>
         <source>Automatically check for updates</source>
         <translation>স্বয়ংক্রিয়ভাবে আপডেট পরীক্ষা করুন</translation>
     </message>

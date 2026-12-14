@@ -94,7 +94,6 @@ Item {
                     captionInput.focus = false
                     Qt.inputMethod.hide()
                     picker.open()
-                    captionInput.cursorVisible = true
                 }
             }
         }
@@ -117,6 +116,7 @@ Item {
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             TextArea {
                 id: captionInput
+                ContextMenu.menu: null
                 width: scroll.width
                 padding: 0
                 leftPadding: 0
@@ -126,6 +126,9 @@ Item {
                 wrapMode: TextEdit.Wrap
                 textFormat: TextEdit.PlainText
                 inputMethodHints: Qt.ImhMultiLine
+                persistentSelection: Platform.isMobile
+                selectionColor: bar.host.theme.accent
+                selectedTextColor: bar.host.theme.background
                 font: Fonts.emoji("Roboto", 15, Font.Normal)
                 color: bar.host.theme.accent
                 cursorDelegate: captionCaret.cursorDelegate
@@ -133,8 +136,6 @@ Item {
                 Binding {
                     when: Platform.isDesktop
                     captionInput.selectByMouse: true
-                    captionInput.selectionColor: bar.host.theme.accent
-                    captionInput.selectedTextColor: bar.host.theme.background
                 }
                 Keys.onPressed: event => {
                     if (Platform.isDesktop && !inputMethodComposing
@@ -156,11 +157,6 @@ Item {
                     font.pixelSize: 14
                     elide: Text.ElideRight
                 }
-                onReleased: {
-                    if (Platform.isMobile && !bar.emojiOpen && selectionStart === selectionEnd && !inputMethodComposing) {
-                        bar.focusEditor()
-                    }
-                }
                 EmoteEditor {
                     id: emotes
                     editor: captionInput
@@ -173,8 +169,11 @@ Item {
         EmojiCaret {
             id: captionCaret
             anchors.fill: scroll
-            visible: Platform.isMobile && bar.emojiOpen
+            emojiPanelOpen: Platform.isMobile && bar.emojiOpen
             editor: captionInput
+            viewport: scroll.contentItem
+            backdrop: bar.backdrop
+            clipboardAdapter: emotes
         }
         AbstractButton {
             anchors.right: parent.right

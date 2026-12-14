@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Window
 import QtQuick.Layouts
 import QtQuick.Controls.Material
 
@@ -54,15 +53,5 @@ ColumnLayout {
         // Seed once so reattaching the Android IME preserves edits.
         Component.onCompleted: text = Settings.getTextSetting(root.settingName, root.defaultValue)
         inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData
-        onActiveFocusChanged: {
-            if (activeFocus && Platform.isAndroid && AndroidSystemUi.available) {
-                Qt.callLater(function() {
-                    if (settingInput.activeFocus) {
-                        settingInput.Window.window.lastKeyboardTarget = settingInput
-                        AndroidSystemUi.showKeyboard()
-                    }
-                })
-            }
-        }
     }
 }

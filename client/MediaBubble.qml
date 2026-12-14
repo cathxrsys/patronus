@@ -8,7 +8,7 @@ Rectangle {
     required property var glass
     required property Item backdrop
     property bool roundButton: false
-    readonly property bool glassEnabled: roundButton ? glass.active : glass.glassBubbles
+    property bool glassEnabled: roundButton ? glass.active : glass.glassBubbles
 
     radius: roundButton ? height / 2 : 14
     color: glassEnabled ? "transparent" : roundButton ? host.theme.background : host.messageBubbleFill
