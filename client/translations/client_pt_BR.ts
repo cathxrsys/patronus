@@ -1545,10 +1545,6 @@ Compare-a com a que aparece no dispositivo dele.</translation>
         <translation>Passo de rolagem</translation>
     </message>
     <message>
-        <source>Word wrap</source>
-        <translation>Quebra automática de linha</translation>
-    </message>
-    <message>
         <source>Use the active theme&apos;s background</source>
         <translation>Usar o fundo do tema ativo</translation>
     </message>

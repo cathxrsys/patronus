@@ -604,10 +604,6 @@
         <translation>Krok przewijania</translation>
     </message>
     <message>
-        <source>Word wrap</source>
-        <translation>Zawijanie wierszy</translation>
-    </message>
-    <message>
         <source>Use the active theme&apos;s background</source>
         <translation>Użyj tła aktywnego motywu</translation>
     </message>

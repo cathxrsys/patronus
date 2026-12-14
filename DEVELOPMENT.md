@@ -83,8 +83,7 @@ For example, a small extension of Python in `example.json` could look like this.
   unlabelled fences stay plain. The scanner skips individual lines longer
   than 4,096 UTF-16 units and displayed blocks longer than 65,536 units.
   A collapsed block displays only its first seven lines.
-- Word wrap starts enabled for each block. The header button switches between
-  wrapping and horizontal scrolling without changing the source or line numbers.
+  Long lines wrap automatically without changing the source or line numbers.
 
 Run the optional Qt tests from the repository root with a configured desktop
 build and Qt Test installed.

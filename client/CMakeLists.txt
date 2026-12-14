@@ -575,9 +575,6 @@ qt_add_qml_module(patronus
         resources/loading.svg
         resources/donate.svg
         resources/copy.svg
-        resources/text-wrap.svg
-        resources/text-wrap-disabled.svg
-        resources/text-wrap.LICENSE
         resources/format.svg
         resources/chevron-down.svg
         resources/brush.svg

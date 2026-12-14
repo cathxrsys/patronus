@@ -624,10 +624,6 @@
         <translation>Шаг прокрутки</translation>
     </message>
     <message>
-        <source>Word wrap</source>
-        <translation>Перенос строк</translation>
-    </message>
-    <message>
         <source>Use the active theme&apos;s background</source>
         <translation>Взять активный фон темы</translation>
     </message>

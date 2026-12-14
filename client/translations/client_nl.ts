@@ -604,10 +604,6 @@
         <translation>Scrollstap</translation>
     </message>
     <message>
-        <source>Word wrap</source>
-        <translation>Regelterugloop</translation>
-    </message>
-    <message>
         <source>Use the active theme&apos;s background</source>
         <translation>Achtergrond van het actieve thema gebruiken</translation>
     </message>

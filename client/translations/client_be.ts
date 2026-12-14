@@ -604,10 +604,6 @@
         <translation>Крок пракруткі</translation>
     </message>
     <message>
-        <source>Word wrap</source>
-        <translation>Перанос радкоў</translation>
-    </message>
-    <message>
         <source>Use the active theme&apos;s background</source>
         <translation>Выкарыстоўваць фон актыўнай тэмы</translation>
     </message>

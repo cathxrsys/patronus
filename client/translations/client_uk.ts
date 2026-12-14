@@ -604,10 +604,6 @@
         <translation>Крок прокручування</translation>
     </message>
     <message>
-        <source>Word wrap</source>
-        <translation>Перенесення рядків</translation>
-    </message>
-    <message>
         <source>Use the active theme&apos;s background</source>
         <translation>Використовувати фон активної теми</translation>
     </message>

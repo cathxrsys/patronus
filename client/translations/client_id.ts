@@ -1545,10 +1545,6 @@ Bandingkan dengan sidik jari yang ditampilkan di perangkatnya.</translation>
         <translation>Jarak gulir</translation>
     </message>
     <message>
-        <source>Word wrap</source>
-        <translation>Bungkus kata</translation>
-    </message>
-    <message>
         <source>Use the active theme&apos;s background</source>
         <translation>Gunakan latar belakang tema aktif</translation>
     </message>
