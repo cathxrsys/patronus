@@ -4823,11 +4823,6 @@ Window {
                                         colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
                                     }
                                     ChatsMenuItem {
-                                        text: qsTr("Settings")
-                                        onTriggered: stack.push(settingsPage)
-                                        iconSource: "resources/settings.svg"
-                                    }
-                                    ChatsMenuItem {
                                         text: qsTr("Updates")
                                         onTriggered: stack.push(updatesPage)
                                         iconSource: "resources/update.svg"
@@ -4836,16 +4831,6 @@ Window {
                                         text: qsTr("Donate")
                                         onTriggered: stack.push(donatePage)
                                         iconSource: "resources/donate.svg"
-                                    }
-                                    ChatsMenuItem {
-                                        text: qsTr("Add contact")
-                                        onTriggered: stack.push(addContactPage)
-                                        iconSource: "resources/add_contact.svg"
-                                    }
-                                    ChatsMenuItem {
-                                        text: qsTr("My QR")
-                                        onTriggered: stack.push(qrCodePage)
-                                        iconSource: "resources/qr.svg"
                                     }
                                     ChatsMenuItem {
                                         text: qsTr("Troubleshooting")
