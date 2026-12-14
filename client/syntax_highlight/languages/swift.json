@@ -1,0 +1,21 @@
+{
+  "aliases": [],
+  "lineComments": ["//"],
+  "blockComment": ["/*", "*/"],
+  "strings": ["\"", "'"],
+  "capitalTypes": true,
+  "multilineStrings": ["\"\"\""],
+  "variables": true,
+  "keywords": [
+    "actor", "associatedtype", "async", "class", "deinit", "enum", "extension",
+    "fileprivate", "func", "import", "init", "inout", "internal", "is", "let", "open",
+    "operator", "override", "private", "protocol", "public", "self", "static", "struct",
+    "subscript", "super", "throws", "typealias", "var", "where", "as"
+  ],
+  "control": [
+    "await", "break", "case", "catch", "continue", "default", "defer", "do", "else",
+    "fallthrough", "for", "guard", "if", "in", "repeat", "return", "switch", "throw", "try",
+    "while"
+  ],
+  "constants": ["true", "false", "nil"]
+}

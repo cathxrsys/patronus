@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Material
+import App.Ui 1.0
 
 Rectangle {
     id: block
@@ -26,10 +27,11 @@ Rectangle {
         }
         return positions
     }
-    readonly property color ink: host.theme.text
+    readonly property bool oled: highlighter.supported && !highlighter.highContrast
+    readonly property color ink: oled ? "#d4d4d4" : host.theme.text
     readonly property color subtle: host.theme.halfAccent
     radius: 9
-    color: host.theme.codeBackground
+    color: oled && !host.useThemeCodeBackground ? "#000000" : host.theme.codeBackground
     PanelBorder {
         edgeColor: block.host.messageBubbleRim
         z: 1
@@ -50,7 +52,7 @@ Rectangle {
             anchors.left: parent.left
             anchors.leftMargin: 12
             anchors.verticalCenter: parent.verticalCenter
-            anchors.right: copyIcon.left
+            anchors.right: copyButton.left
             anchors.rightMargin: 10
             text: block.language || qsTranslate("Main", "Code")
             textFormat: Text.PlainText
@@ -60,15 +62,29 @@ Rectangle {
             font.weight: Font.Medium
             color: block.subtle
         }
-        ColorImage {
-            id: copyIcon
+        MouseArea {
+            anchors.left: parent.left
+            anchors.right: copyButton.left
+            height: parent.height
+            cursorShape: Qt.PointingHandCursor
+            onClicked: block.copy()
+        }
+        AbstractButton {
+            id: copyButton
             anchors.right: parent.right
-            anchors.rightMargin: 10
-            anchors.verticalCenter: parent.verticalCenter
-            source: copied.running ? "resources/checked.svg" : "resources/copy.svg"
-            accentColor: copied.running ? block.host.theme.accent : block.subtle
-            width: 15
-            height: 15
+            width: 36
+            height: parent.height
+            text: copied.running ? qsTranslate("Main", "Copied") : qsTranslate("Main", "Copy")
+            Accessible.name: text
+            onClicked: block.copy()
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            ColorImage {
+                anchors.centerIn: parent
+                source: copied.running ? "resources/checked.svg" : "resources/copy.svg"
+                accentColor: copied.running ? block.host.theme.accent : block.subtle
+                width: 15
+                height: 15
+            }
         }
         Rectangle {
             anchors.bottom: parent.bottom
@@ -76,14 +92,6 @@ Rectangle {
             height: 1
             color: block.host.messageBubbleRim
         }
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: block.copy()
-        }
-        Accessible.role: Accessible.Button
-        Accessible.name: copied.running ? qsTranslate("Main", "Copied") : qsTranslate("Main", "Copy")
-        Accessible.onPressAction: block.copy()
     }
 
     Item {
@@ -91,18 +99,28 @@ Rectangle {
         anchors.top: header.bottom
         width: parent.width
         height: source.y + source.height
-        readonly property real gutter: 17 + Math.max(2, String(block.lines.length).length) * 7.3
+        TextMetrics {
+            id: numberMetrics
+            font: source.font
+            text: "0".repeat(Math.max(2, String(block.lines.length).length))
+        }
+        readonly property real gutter: 17 + Math.ceil(numberMetrics.advanceWidth)
         Repeater {
+            id: numbers
             model: block.starts
+            // positionToRectangle() doesn't notify bindings when the document
+            // reflows. Read all logical line starts once after layout settles.
+            function alignLines() {
+                for (let i = 0; i < count; ++i) {
+                    const label = itemAt(i)
+                    if (label)
+                        label.y = source.y + source.positionToRectangle(Math.min(label.modelData, source.length)).y
+                }
+            }
+            onModelChanged: Qt.callLater(numbers.alignLines)
             delegate: Text {
                 required property int index
                 required property int modelData
-                // Match logical lines even when long lines wrap.
-                y: {
-                    const layoutWidth = source.width
-                    const layoutHeight = source.contentHeight
-                    return source.y + source.positionToRectangle(Math.min(modelData, source.length)).y
-                }
                 width: listing.gutter - 10
                 horizontalAlignment: Text.AlignRight
                 text: index + 1
@@ -122,8 +140,18 @@ Rectangle {
             textFormat: TextEdit.PlainText
             text: block.folded ? block.lines.slice(0, block.visibleLineCount).join("\n") : block.code
             font.family: "JetBrains Mono"
-            font.pixelSize: 12
+            font.pixelSize: block.host.codePixelSize
             color: block.ink
+            onWidthChanged: Qt.callLater(numbers.alignLines)
+            onContentHeightChanged: Qt.callLater(numbers.alignLines)
+            onFontChanged: Qt.callLater(numbers.alignLines)
+            onTextChanged: Qt.callLater(numbers.alignLines)
+            SyntaxHighlighter {
+                id: highlighter
+                textDocument: source.textDocument
+                language: block.language
+                highContrast: block.host.currentThemeKey === "highContrast"
+            }
             onTapped: block.copy()
             TapHandler {
                 enabled: !block.mobile

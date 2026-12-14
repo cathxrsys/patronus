@@ -1,6 +1,6 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.19)
 
-project(client VERSION 1.2.0 LANGUAGES C CXX)
+project(client VERSION 1.2.1 LANGUAGES C CXX)
 
 if(WIN32)
     set(PATRONUS_WINDOWS_LIB_CONFIG "Release" CACHE STRING "Windows configuration used for internal prebuilt libraries")
@@ -298,6 +298,8 @@ set(TS_FILES
 
 set_source_files_properties(Platform.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(../icons/main.png PROPERTIES QT_RESOURCE_ALIAS main.png)
+
+add_subdirectory(syntax_highlight)
 
 qt_add_executable(patronus
     main.cpp
@@ -686,11 +688,12 @@ if(ANDROID)
         # to ICameraService.setVersionName() when opening the camera, and a null
         # version makes openCamera throw NPE (see android/build.gradle + QrScanner).
         QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
-        QT_ANDROID_VERSION_CODE 8
+        QT_ANDROID_VERSION_CODE 9
     )
 endif()
 
 target_link_libraries(patronus PRIVATE
+    syntax_highlight
     Qt6::Core
     Qt6::Gui
     Qt6::Network

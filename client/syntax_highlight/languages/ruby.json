@@ -1,0 +1,20 @@
+{
+  "aliases": ["rb"],
+  "lineComments": ["#"],
+  "multilineStrings": ["\"", "'", "`"],
+  "capitalTypes": true,
+  "variables": true,
+  "keywords": [
+    "alias", "and", "begin", "class", "def", "defined", "in", "module", "not", "or", "self",
+    "super", "undef", "BEGIN", "END"
+  ],
+  "control": [
+    "break", "case", "do", "else", "elsif", "end", "ensure", "for", "if", "next", "redo",
+    "rescue", "retry", "return", "then", "unless", "until", "when", "while", "yield"
+  ],
+  "constants": ["true", "false", "nil", "__FILE__", "__LINE__"],
+  "builtins": [
+    "puts", "print", "p", "require", "require_relative", "attr_reader", "attr_writer",
+    "attr_accessor", "include", "extend", "raise", "lambda"
+  ]
+}

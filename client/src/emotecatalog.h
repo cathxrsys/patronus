@@ -27,7 +27,8 @@ class EmoteCatalog : public QObject {
   Q_INVOKABLE QVariantMap messageLayout(const QString& text, int pixels,
                                         FontHelper* fonts,
                                         const QVariantList& formats,
-                                        const QColor& linkColor) const;
+                                        const QColor& linkColor,
+                                        int codePixels) const;
   Q_INVOKABLE QVariantList references(const QString& text) const;
   QString resolveReferences(const QString& text,
                             const nlohmann::json& refs) const;

@@ -1,0 +1,18 @@
+{
+  "aliases": ["luau"],
+  "lineComments": ["--"],
+  "blockComment": ["--[[", "]]"],
+  "strings": ["\"", "'"],
+  "multilineStrings": [["[[", "]]"]],
+  "variables": true,
+  "keywords": ["and", "function", "local", "not", "or"],
+  "control": [
+    "break", "do", "else", "elseif", "end", "for", "goto", "if", "in", "repeat", "return",
+    "then", "until", "while"
+  ],
+  "constants": ["true", "false", "nil"],
+  "builtins": [
+    "assert", "error", "ipairs", "pairs", "pcall", "print", "require", "setmetatable",
+    "tonumber", "tostring", "type"
+  ]
+}

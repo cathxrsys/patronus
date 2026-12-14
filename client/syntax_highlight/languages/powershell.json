@@ -1,0 +1,26 @@
+{
+  "aliases": ["ps1", "pwsh", "posh"],
+  "lineComments": ["#"],
+  "blockComment": ["<#", "#>"],
+  "multilineStrings": ["\"", "'"],
+  "escape": "`",
+  "wordChars": "$-",
+  "insensitive": true,
+  "variables": true,
+  "keywords": [
+    "begin", "class", "data", "dynamicparam", "enum", "filter", "from", "function", "param",
+    "process", "trap", "using", "workflow", "-and", "-or", "-not", "-eq", "-ne", "-gt",
+    "-lt", "-ge", "-le", "-match", "-like", "-contains"
+  ],
+  "control": [
+    "break", "catch", "continue", "do", "else", "elseif", "end", "exit", "finally", "for",
+    "foreach", "if", "in", "return", "switch", "throw", "try", "until", "while"
+  ],
+  "builtins": [
+    "Write-Host", "Write-Output", "Write-Error", "Write-Warning", "Get-ChildItem",
+    "Get-Command", "Get-Content", "Get-Help", "Get-Item", "Get-Process", "Get-Service",
+    "Set-Location", "Set-Variable", "Select-Object", "New-Object", "ForEach-Object",
+    "Where-Object", "Invoke-Command", "Import-Module"
+  ],
+  "constants": ["$true", "$false", "$null"]
+}

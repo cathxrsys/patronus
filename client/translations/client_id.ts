@@ -1545,6 +1545,14 @@ Bandingkan dengan sidik jari yang ditampilkan di perangkatnya.</translation>
         <translation>Jarak gulir</translation>
     </message>
     <message>
+        <source>Font size</source>
+        <translation>Ukuran font</translation>
+    </message>
+    <message>
+        <source>Use the active theme&apos;s background</source>
+        <translation>Gunakan latar belakang tema aktif</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Warna aksen untuk pesan masuk</translation>
     </message>

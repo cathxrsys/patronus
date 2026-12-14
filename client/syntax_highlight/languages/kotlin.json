@@ -1,0 +1,23 @@
+{
+  "aliases": ["kt", "kts"],
+  "lineComments": ["//"],
+  "blockComment": ["/*", "*/"],
+  "strings": ["\"", "'"],
+  "capitalTypes": true,
+  "multilineStrings": ["\"\"\""],
+  "variables": true,
+  "keywords": [
+    "abstract", "actual", "annotation", "as", "by", "class", "companion", "const",
+    "constructor", "crossinline", "data", "delegate", "enum", "expect", "external", "field",
+    "file", "final", "fun", "get", "import", "infix", "init", "inline", "inner", "interface",
+    "internal", "is", "lateinit", "noinline", "object", "open", "operator", "out",
+    "override", "package", "param", "private", "property", "protected", "public", "reified",
+    "sealed", "set", "super", "suspend", "tailrec", "this", "typealias", "typeof", "val",
+    "var", "vararg", "where"
+  ],
+  "control": [
+    "break", "catch", "continue", "do", "else", "finally", "for", "if", "in", "return",
+    "throw", "try", "when", "while"
+  ],
+  "constants": ["true", "false", "null"]
+}

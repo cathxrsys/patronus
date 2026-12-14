@@ -1,0 +1,21 @@
+{
+  "aliases": ["sh", "shell", "zsh", "shellscript"],
+  "lineComments": ["#"],
+  "multilineStrings": ["\"", "'", "`"],
+  "wordChars": "$",
+  "keywords": [
+    "function", "time", "coproc", "declare", "export", "local", "readonly", "set", "shift",
+    "source", "trap", "unset"
+  ],
+  "control": [
+    "if", "then", "elif", "else", "fi", "case", "esac", "for", "select", "while", "until",
+    "do", "done", "in", "break", "continue", "return"
+  ],
+  "builtins": [
+    "alias", "cd", "echo", "eval", "exec", "exit", "getopts", "let", "printf", "pwd", "read",
+    "test", "type", "wait", "awk", "cat", "chmod", "cp", "curl", "cut", "find", "git",
+    "grep", "head", "ls", "mkdir", "mv", "rm", "sed", "sort", "sudo", "tail", "touch", "tr",
+    "xargs"
+  ],
+  "constants": ["true", "false"]
+}

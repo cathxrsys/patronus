@@ -1,0 +1,7 @@
+{
+  "aliases": ["xhtml", "svg"],
+  "markup": true,
+  "wordChars": "-:.",
+  "blockComment": ["<!--", "-->"],
+  "escape": ""
+}

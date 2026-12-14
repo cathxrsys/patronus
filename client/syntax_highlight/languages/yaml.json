@@ -1,0 +1,9 @@
+{
+  "aliases": ["yml"],
+  "lineComments": ["#"],
+  "strings": ["\"", "'"],
+  "keys": true,
+  "wordChars": "-",
+  "insensitive": true,
+  "constants": ["true", "false", "null", "yes", "no", "on", "off"]
+}

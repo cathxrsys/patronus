@@ -1,0 +1,22 @@
+{
+  "aliases": ["cpp", "c++", "cxx", "cc", "hpp", "hxx", "hh"],
+  "extends": "c",
+  "capitalTypes": true,
+  "multilineStrings": [["R\"(", ")\""]],
+  "keywords": [
+    "and", "and_eq", "asm", "bitand", "bitor", "class", "compl", "concept", "consteval",
+    "constinit", "const_cast", "decltype", "dynamic_cast", "explicit", "export", "final",
+    "friend", "import", "module", "mutable", "namespace", "noexcept", "not", "not_eq", "or",
+    "or_eq", "override", "private", "protected", "public", "reinterpret_cast", "requires",
+    "static_cast", "template", "this", "typeid", "typename", "virtual", "xor", "xor_eq"
+  ],
+  "control": [
+    "catch", "co_await", "co_return", "co_yield", "delete", "new", "operator", "throw",
+    "try", "using"
+  ],
+  "types": [
+    "char8_t", "char16_t", "char32_t", "string", "wstring", "string_view", "vector", "array",
+    "map", "unordered_map", "set", "pair", "optional", "unique_ptr", "shared_ptr",
+    "weak_ptr"
+  ]
+}

@@ -1545,6 +1545,14 @@ Compare-a com a que aparece no dispositivo dele.</translation>
         <translation>Passo de rolagem</translation>
     </message>
     <message>
+        <source>Font size</source>
+        <translation>Tamanho da fonte</translation>
+    </message>
+    <message>
+        <source>Use the active theme&apos;s background</source>
+        <translation>Usar o fundo do tema ativo</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Cor de destaque para mensagens recebidas</translation>
     </message>

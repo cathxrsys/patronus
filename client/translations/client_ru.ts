@@ -624,6 +624,14 @@
         <translation>Шаг прокрутки</translation>
     </message>
     <message>
+        <source>Font size</source>
+        <translation>Размер шрифта</translation>
+    </message>
+    <message>
+        <source>Use the active theme&apos;s background</source>
+        <translation>Взять активный фон темы</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Акцентный цвет входящих сообщений</translation>
     </message>

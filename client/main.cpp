@@ -65,6 +65,7 @@
 #include "src/updatemanager.h"
 #include "src/voicemessagemanager.h"
 #include "src/wheelscroller.h"
+#include "syntax_highlight/highlighter.h"
 
 #define DEFAULT_DB_PASSWORD "DefaultEmptyPassword|CoreClient|v1.0"
 
@@ -296,6 +297,7 @@ int main(int argc, char* argv[]) {
   qmlRegisterType<DatabaseManager>("App.Database", 1, 0, "DatabaseManager");
 
   qmlRegisterType<EmoteEditor>("App.Ui", 1, 0, "EmoteEditor");
+  qmlRegisterType<SyntaxHighlighter>("App.Ui", 1, 0, "SyntaxHighlighter");
   qmlRegisterType<EmoteText>("App.Ui", 1, 0, "EmoteText");
   qmlRegisterType<PickerEmote>("App.Ui", 1, 0, "PickerEmote");
   qmlRegisterType<WallpaperSurface>("App.Ui", 1, 0, "WallpaperSurface");

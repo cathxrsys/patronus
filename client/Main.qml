@@ -730,8 +730,26 @@ Window {
         }
     }
 
+    QtObject {
+        id: codePreferences
+        readonly property var range: [10, 20]
+        readonly property int defaultSize: 12
+        property int pixelSize: defaultSize
+
+        function restore() {
+            const saved = Number(Settings.getTextSetting("codeFontSize", String(defaultSize)))
+            pixelSize = Number.isInteger(saved) && saved >= range[0] && saved <= range[1] ? saved : defaultSize
+        }
+
+        function save() {
+            Settings.setTextSetting("codeFontSize", String(pixelSize))
+        }
+    }
+
+    readonly property alias codePixelSize: codePreferences.pixelSize
     property bool smoothChatScrolling: false
     property bool accentIncomingMessages: false
+    property bool useThemeCodeBackground: true
     property bool liveMediaPreviewEnabled: Settings.getBoolSetting("liveMediaPreview", true)
 
     function setTheme(themeKey) {
@@ -3711,38 +3729,49 @@ Window {
 
     }
 
+    component PreviewConversation: Rectangle {
+        readonly property alias wallpaper: previewWallpaper
+        color: theme.background
+        clip: true
+        BubbleWallpaper {
+            id: previewWallpaper
+            anchors.fill: parent
+        }
+    }
+
+    component PreviewBubble: Rectangle {
+        required property Item wallpaper
+        property bool accented: false
+        radius: 14
+        color: glassPreferences.glassBubbles ? "transparent" : (accented ? theme.accent : mainWindow.messageBubbleFill)
+        BubbleGlass {
+            visible: glassPreferences.glassBubbles
+            backdrop: parent.accented ? theme.accent : theme.background
+            source: parent.wallpaper.bubbleTexture
+            sourceOrigin: Qt.vector2d(parent.x, parent.y)
+        }
+        PanelBorder { edgeColor: mainWindow.messageBubbleRim }
+    }
+
     component GlassPreview: Item {
         id: preview
         readonly property bool floating: !glassPreferences.docked
         clip: true
 
-        Rectangle {
+        PreviewConversation {
             id: conversation
             anchors.fill: parent
-            color: theme.background
-            BubbleWallpaper {
-                id: previewWallpaper
-                anchors.fill: parent
-            }
             Repeater {
                 model: [qsTr("Hello!"), qsTr("Good to see you!")]
-                delegate: Rectangle {
+                delegate: PreviewBubble {
                     required property int index
                     required property string modelData
+                    wallpaper: conversation.wallpaper
                     x: index === 0 ? 14 : parent.width - width - 14
                     y: index === 0 ? 51 : 105
                     width: bubbleText.implicitWidth + 26
                     height: 36
-                    radius: 14
-                    readonly property bool accented: index === 0 && mainWindow.accentIncomingMessages
-                    color: glassPreferences.glassBubbles ? "transparent" : (accented ? theme.accent : mainWindow.messageBubbleFill)
-                    BubbleGlass {
-                        visible: glassPreferences.glassBubbles
-                        backdrop: parent.accented ? theme.accent : theme.background
-                        source: previewWallpaper.bubbleTexture
-                        sourceOrigin: Qt.vector2d(parent.x, parent.y)
-                    }
-                    PanelBorder { edgeColor: mainWindow.messageBubbleRim }
+                    accented: index === 0 && mainWindow.accentIncomingMessages
                     Text {
                         id: bubbleText
                         anchors.centerIn: parent
@@ -4502,8 +4531,10 @@ Window {
                 wallpaperPreferences.restore()
                 glassPreferences.restore()
                 chatScrollPreferences.restore()
+                codePreferences.restore()
                 mainWindow.smoothChatScrolling = Settings.getBoolSetting("smoothChatScrolling", false)
                 mainWindow.accentIncomingMessages = Settings.getBoolSetting("accentIncomingMessages", false)
+                mainWindow.useThemeCodeBackground = Settings.getBoolSetting("useThemeCodeBackground", true)
                 refreshHomeServerStatus()
                 UpdateManager.checkAutomatically()
             }
@@ -6742,7 +6773,8 @@ Window {
                                         readonly property var emoteLayout: (!isFile || isAlbum) && !isCall && !isDate && !isInfo
                                             && model.text
                                             ? Emotes.messageLayout(model.text, isAlbum ? 13 : 14, Fonts, model.textFormats,
-                                                mainWindow.accentIncomingMessages && !isOwn ? theme.background : theme.accent) : ({})
+                                                mainWindow.accentIncomingMessages && !isOwn ? theme.background : theme.accent,
+                                                model.text.includes("```") ? mainWindow.codePixelSize : codePreferences.defaultSize) : ({})
                                         readonly property bool sticker: !isAlbum && !isFile && !!emoteLayout.single?.id
                                         readonly property real stickerHeight: 8 * Math.round(14 * 1.28)
                                         readonly property real stickerWidth: sticker
@@ -10298,6 +10330,50 @@ Window {
                                 settingText: qsTr("Accent color for incoming messages")
                                 defaultValue: false
                                 onToggled: checked => mainWindow.accentIncomingMessages = checked
+                            }
+                        }
+                        SettingsPanel {
+                            heading: qsTr("Code")
+                            BoolSetting {
+                                accentColor: theme.accent
+                                settingName: "useThemeCodeBackground"
+                                settingText: qsTr("Use the active theme's background")
+                                defaultValue: true
+                                onToggled: checked => mainWindow.useThemeCodeBackground = checked
+                            }
+                            SettingsAdjustment {
+                                label: qsTr("Font size") + "\u00a0\u00a0" + codePreferences.pixelSize
+                                key: "pixelSize"
+                                preferences: codePreferences
+                                range: codePreferences.range
+                                accentColor: theme.accent
+                                settingsFontFamily: geologicaFont.name
+                            }
+                            PreviewConversation {
+                                id: codePreview
+                                readonly property int inset: Platform.isMobile ? 10 : 14
+                                Layout.fillWidth: true
+                                implicitHeight: sampleBubble.height + 2 * inset
+                                PreviewBubble {
+                                    id: sampleBubble
+                                    wallpaper: codePreview.wallpaper
+                                    x: codePreview.inset
+                                    y: codePreview.inset
+                                    width: parent.width - 2 * codePreview.inset
+                                    height: sampleCode.implicitHeight + 16
+                                    CodeBlock {
+                                        id: sampleCode
+                                        x: 8
+                                        y: 8
+                                        width: parent.width - 16
+                                        host: mainWindow
+                                        backdrop: codePreview.wallpaper
+                                        mobile: Platform.isMobile
+                                        language: "python"
+                                        code: "def stars(n):\n    return \"*\" * n\n\nprint(stars(5))"
+                                        onCopyCode: text => ClipboardHelper.setText(text)
+                                    }
+                                }
                             }
                         }
                         SettingsPanel {

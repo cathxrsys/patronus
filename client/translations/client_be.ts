@@ -604,6 +604,14 @@
         <translation>Крок пракруткі</translation>
     </message>
     <message>
+        <source>Font size</source>
+        <translation>Памер шрыфту</translation>
+    </message>
+    <message>
+        <source>Use the active theme&apos;s background</source>
+        <translation>Выкарыстоўваць фон актыўнай тэмы</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Акцэнтны колер уваходных паведамленняў</translation>
     </message>

@@ -1,0 +1,26 @@
+{
+  "aliases": ["rs"],
+  "lineComments": ["//"],
+  "blockComment": ["/*", "*/"],
+  "strings": ["\"", "'"],
+  "capitalTypes": true,
+  "variables": true,
+  "keywords": [
+    "as", "async", "const", "crate", "dyn", "enum", "extern", "fn", "impl", "in", "let",
+    "mod", "move", "mut", "pub", "ref", "self", "static", "struct", "super", "trait", "type",
+    "unsafe", "where"
+  ],
+  "control": [
+    "await", "break", "continue", "else", "for", "if", "loop", "match", "return", "use",
+    "while", "yield"
+  ],
+  "types": [
+    "bool", "char", "f32", "f64", "i8", "i16", "i32", "i64", "i128", "isize", "str", "u8",
+    "u16", "u32", "u64", "u128", "usize", "Self"
+  ],
+  "constants": ["true", "false", "None"],
+  "builtins": [
+    "println", "print", "eprintln", "format", "vec", "panic", "assert", "assert_eq", "dbg",
+    "todo", "unimplemented"
+  ]
+}

@@ -604,6 +604,14 @@
         <translation>Қадами ҳаракат</translation>
     </message>
     <message>
+        <source>Font size</source>
+        <translation>Андозаи ҳуруф</translation>
+    </message>
+    <message>
+        <source>Use the active theme&apos;s background</source>
+        <translation>Истифодаи заминаи мавзуи фаъол</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Ранги таъкидӣ барои паёмҳои воридотӣ</translation>
     </message>

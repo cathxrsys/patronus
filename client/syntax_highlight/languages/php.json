@@ -1,0 +1,23 @@
+{
+  "aliases": ["php8"],
+  "lineComments": ["//", "#"],
+  "blockComment": ["/*", "*/"],
+  "strings": ["\"", "'"],
+  "wordChars": "$",
+  "insensitive": true,
+  "variables": true,
+  "keywords": [
+    "abstract", "and", "array", "as", "callable", "class", "clone", "const", "declare",
+    "die", "echo", "empty", "enum", "eval", "extends", "final", "fn", "function", "global",
+    "implements", "include", "include_once", "instanceof", "interface", "isset", "list",
+    "namespace", "new", "or", "print", "private", "protected", "public", "readonly",
+    "require", "require_once", "static", "trait", "unset", "use", "var", "xor"
+  ],
+  "control": [
+    "break", "case", "catch", "continue", "default", "do", "else", "elseif", "endfor",
+    "endforeach", "endif", "endswitch", "endwhile", "exit", "finally", "for", "foreach",
+    "goto", "if", "match", "return", "switch", "throw", "try", "while", "yield"
+  ],
+  "types": ["bool", "float", "int", "mixed", "object", "string", "void"],
+  "constants": ["true", "false", "null"]
+}
