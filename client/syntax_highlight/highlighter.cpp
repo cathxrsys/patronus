@@ -9,9 +9,6 @@ SyntaxHighlighter::SyntaxHighlighter(QObject* parent)
           &SyntaxHighlighter::updateDocument);
   connect(this, &SyntaxHighlighter::languageChanged, this,
           &SyntaxHighlighter::updateDocument);
-  connect(this, &SyntaxHighlighter::contrastChanged, this, [this] {
-    if (document()) rehighlight();
-  });
 }
 
 void SyntaxHighlighter::updateDocument() {
@@ -38,6 +35,6 @@ void SyntaxHighlighter::highlightBlock(const QString& text) {
   }
   const auto line = syntax::tokenize(*rules_, text, previousBlockState());
   for (const auto& span : line.spans)
-    setFormat(span.start, span.length, syntax::color(span.kind, contrast_));
+    setFormat(span.start, span.length, syntax::color(span.kind));
   setCurrentBlockState(line.state);
 }

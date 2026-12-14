@@ -75,15 +75,14 @@ For example, a small extension of Python in `example.json` could look like this.
 - `wordChars` extends identifiers. `keys` colors keys followed by a colon,
   `capitalTypes` colors capitalized identifiers, `directives` handles preprocessor
   directives, and `markup` switches to the HTML/XML tag scanner.
-- The regular colors in `palette.h` follow Dark+ Pure Black (OLED) 1.0.1.
+- All themes use the Dark+ Pure Black (OLED) 1.0.1 colors in `palette.h`.
   Code blocks use the active theme's `codeBackground` by default. In Appearance
   → Code, turn off “Use the active theme's background” for a black background
   on highlighted blocks. This leaves token colors unchanged.
   The font size slider in the same panel updates the sample and message code
   blocks, including line numbers. It stores `codeFontSize` in pixels (10–20,
   default 12). Inline monospace text keeps the surrounding message size.
-  High-contrast mode has its own palette. Unknown and
-  unlabelled fences stay plain. The scanner skips individual lines longer
+  Unknown and unlabelled fences stay plain. The scanner skips individual lines longer
   than 4,096 UTF-16 units and displayed blocks longer than 65,536 units.
   A collapsed block displays only its first seven lines.
   Long lines wrap automatically without changing the source or line numbers.

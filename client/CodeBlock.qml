@@ -27,11 +27,10 @@ Rectangle {
         }
         return positions
     }
-    readonly property bool oled: highlighter.supported && !highlighter.highContrast
-    readonly property color ink: oled ? "#d4d4d4" : host.theme.text
+    readonly property color ink: highlighter.supported ? "#d4d4d4" : host.theme.text
     readonly property color subtle: host.theme.halfAccent
     radius: 9
-    color: oled && !host.useThemeCodeBackground ? "#000000" : host.theme.codeBackground
+    color: highlighter.supported && !host.useThemeCodeBackground ? "#000000" : host.theme.codeBackground
     PanelBorder {
         edgeColor: block.host.messageBubbleRim
         z: 1
@@ -150,7 +149,6 @@ Rectangle {
                 id: highlighter
                 textDocument: source.textDocument
                 language: block.language
-                highContrast: block.host.currentThemeKey === "highContrast"
             }
             onTapped: block.copy()
             TapHandler {
