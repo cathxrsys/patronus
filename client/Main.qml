@@ -3419,10 +3419,12 @@ Window {
     }
 
     component ChatRowBackground: Rectangle {
-        property bool selected: false
+        property bool pressed: false
+        property bool dragging: false
         radius: 6
-        color: selected ? Qt.alpha(theme.accent, 0.10) : theme.aroundZeroAccent
-        opacity: selected ? 1 : 0.75
+        color: dragging ? mainWindow.chatPanelSurface
+             : pressed ? Qt.alpha(theme.accent, 0.10) : theme.aroundZeroAccent
+        opacity: dragging || pressed ? 1 : 0.75
         PanelBorder {
             edgeColor: mainWindow.messageBubbleRim
         }
@@ -4559,13 +4561,9 @@ Window {
             readonly property real menuLeftMargin: Platform.isMobile ? safeAreaProbe.SafeArea.margins.left + 8 : 0
             readonly property real menuRightMargin: Platform.isMobile ? safeAreaProbe.SafeArea.margins.right + 8 : 0
             readonly property real menuBottomMargin: Platform.isMobile ? safeAreaProbe.SafeArea.margins.bottom + stack.inputInset + 8 : 0
-            component ChatContextMenu: Menu {
-                enter: MenuTransition {}
-                exit: MenuTransition { closing: true }
-                popupType: Popup.Item
-                topInset: 0
-                bottomInset: 0
-                padding: 0
+            component ChatContextMenu: BubbleMenu {
+                host: mainWindow
+                compact: Platform.isDesktop
                 topMargin: mainPagePage.menuTopMargin
                 leftMargin: mainPagePage.menuLeftMargin
                 rightMargin: mainPagePage.menuRightMargin
@@ -5111,35 +5109,21 @@ Window {
                                 hoverEnabled: !mainPagePage.isMobileLayout
                                 property bool serverConnected: server.length > 0 ? connections.isConnected(server) : false
                                 background: ChatRowBackground {
-                                    selected: chatDelegate.selectedChat
-                                    color: chatDelegate.dragging ? mainWindow.chatPanelSurface
-                                          : selected ? Qt.alpha(theme.accent, 0.10) : theme.aroundZeroAccent
-                                    opacity: chatDelegate.dragging || selected ? 1 : 0.75
-                                    visible: selected || chatDelegate.hovered || chatMouseArea.pressed
+                                    dragging: chatDelegate.dragging
+                                    visible: chatDelegate.selectedChat || chatDelegate.hovered || chatMouseArea.pressed
                                 }
                                 readonly property bool isPinned: model.pinned
                                 ChatContextMenu { // menu for each chat in the list
                                     id: optionsMenu3
                                     parent: chatColumns
-                                    component ChatMenuAction: MyMenuItem {
-                                        leftAlign: true
-                                        iconLeftMargin: 8
-                                        extraLabelMargin: 8
-                                        colorAccent: "white"
-                                    }
+                                    backdrop: chatColumns
                                     // Identify the target by stable (server, pubkey)
                                     // rather than row index: a message can bump a
                                     // contact to the top while this menu is open,
                                     // shifting indices out from under it.
                                     property string contactServer: ""
                                     property string contactPubKey: ""
-                                    background: GlassMenuBackground {
-                                        menu: optionsMenu3
-                                        implicitWidth: Math.max(pinChatAction.implicitWidth, notificationAction.implicitWidth,
-                                                                removeContactAction.implicitWidth)
-                                    }
-                                    ChatMenuAction {
-                                        id: pinChatAction
+                                    BubbleMenu.Entry {
                                         text: model.pinned ? qsTr("Unpin chat") : qsTr("Pin chat")
                                         iconSource: "resources/pin.svg"
                                         onTriggered: {
@@ -5149,15 +5133,13 @@ Window {
                                                 Qt.callLater(chats.positionViewAtBeginning)
                                         }
                                     }
-                                    ChatMenuAction {
-                                        id: notificationAction
+                                    BubbleMenu.Entry {
                                         text: model.notificationsMuted ? qsTr("Enable notifications") : qsTr("Mute notifications")
                                         iconSource: model.notificationsMuted ? "resources/bell.svg" : "resources/bell-off.svg"
                                         onTriggered: contactsModel.setNotificationsMuted(optionsMenu3.contactServer,
                                             optionsMenu3.contactPubKey, !model.notificationsMuted)
                                     }
-                                    ChatMenuAction {
-                                        id: removeContactAction
+                                    BubbleMenu.Entry {
                                         text: qsTr("Remove")
                                         onTriggered: {
                                             if (optionsMenu3.contactPubKey.length === 0)
@@ -5169,8 +5151,6 @@ Window {
                                             )
                                         }
                                         isRed: true
-                                        colorBackground: theme.background
-                                        colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
                                         iconSource: "resources/remove.svg"
                                     }
                                 }
@@ -6472,18 +6452,12 @@ Window {
                                 acceptedButtons: Qt.LeftButton
                                 onPressed: sharedMessageMenu.close()
                             }
-                            BubbleMenu {
+                            ChatContextMenu {
                                 id: sharedMessageMenu
                                 modal: false
                                 dim: false
                                 closePolicy: Popup.CloseOnEscape
-                                host: mainWindow
                                 backdrop: messagesContainer
-                                compact: Platform.isDesktop
-                                topMargin: mainPagePage.menuTopMargin
-                                leftMargin: mainPagePage.menuLeftMargin
-                                rightMargin: mainPagePage.menuRightMargin
-                                bottomMargin: mainPagePage.menuBottomMargin
                                 property var messageId: 0
                                 property string messageText: ""
                                 property bool messageIsOwn: false
@@ -9985,7 +9959,7 @@ Window {
                                     }
                                     background: ChatRowBackground {
                                         radius: Math.max(0, menuSurface.radius - sectionButton.highlightInset)
-                                        selected: sectionButton.down
+                                        pressed: sectionButton.down
                                         visible: sectionButton.highlighted || sectionButton.hovered
                                             || sectionButton.visualFocus || sectionButton.down
                                     }
