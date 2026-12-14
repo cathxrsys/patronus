@@ -1467,6 +1467,30 @@ You can compare it with the fingerprint shown on their device.</source>
         <translation>আচরণ</translation>
     </message>
     <message>
+        <source>Language, server, updates</source>
+        <translation>ভাষা, সার্ভার, আপডেট</translation>
+    </message>
+    <message>
+        <source>Photo, name, bio</source>
+        <translation>ছবি, নাম, পরিচিতি</translation>
+    </message>
+    <message>
+        <source>Theme, wallpaper, glass effects</source>
+        <translation>থিম, ওয়ালপেপার, গ্লাস ইফেক্ট</translation>
+    </message>
+    <message>
+        <source>Alerts and chat sounds</source>
+        <translation>সতর্কতা ও চ্যাটের শব্দ</translation>
+    </message>
+    <message>
+        <source>Auto-downloads, calls, previews</source>
+        <translation>স্বয়ংক্রিয় ডাউনলোড, কল, প্রিভিউ</translation>
+    </message>
+    <message>
+        <source>Microphone selection</source>
+        <translation>মাইক্রোফোন নির্বাচন</translation>
+    </message>
+    <message>
         <location line="+145" />
         <location line="+780" />
         <source>Save</source>

@@ -588,6 +588,30 @@
         <translation>Gedrag</translation>
     </message>
     <message>
+        <source>Language, server, updates</source>
+        <translation>Taal, server, updates</translation>
+    </message>
+    <message>
+        <source>Photo, name, bio</source>
+        <translation>Foto, naam, bio</translation>
+    </message>
+    <message>
+        <source>Theme, wallpaper, glass effects</source>
+        <translation>Thema, achtergrond, glaseffecten</translation>
+    </message>
+    <message>
+        <source>Alerts and chat sounds</source>
+        <translation>Meldingen en chatgeluiden</translation>
+    </message>
+    <message>
+        <source>Auto-downloads, calls, previews</source>
+        <translation>Automatische downloads, oproepen, voorbeelden</translation>
+    </message>
+    <message>
+        <source>Microphone selection</source>
+        <translation>Microfoonkeuze</translation>
+    </message>
+    <message>
         <source>Header gradient position</source>
         <translation>Positie van het kleurverloop in de kopbalk</translation>
     </message>

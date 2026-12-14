@@ -616,6 +616,30 @@
         <translation>Поведение</translation>
     </message>
     <message>
+        <source>Language, server, updates</source>
+        <translation>Язык, сервер, обновления</translation>
+    </message>
+    <message>
+        <source>Photo, name, bio</source>
+        <translation>Фото, имя, о себе</translation>
+    </message>
+    <message>
+        <source>Theme, wallpaper, glass effects</source>
+        <translation>Тема, обои, эффект стекла</translation>
+    </message>
+    <message>
+        <source>Alerts and chat sounds</source>
+        <translation>Оповещения и звуки в чатах</translation>
+    </message>
+    <message>
+        <source>Auto-downloads, calls, previews</source>
+        <translation>Автозагрузка, звонки, предпросмотр</translation>
+    </message>
+    <message>
+        <source>Microphone selection</source>
+        <translation>Выбор микрофона</translation>
+    </message>
+    <message>
         <source>Header gradient position</source>
         <translation>Положение градиента шапки</translation>
     </message>

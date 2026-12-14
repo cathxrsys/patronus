@@ -588,6 +588,30 @@
         <translation>Beteende</translation>
     </message>
     <message>
+        <source>Language, server, updates</source>
+        <translation>Språk, server, uppdateringar</translation>
+    </message>
+    <message>
+        <source>Photo, name, bio</source>
+        <translation>Foto, namn, presentation</translation>
+    </message>
+    <message>
+        <source>Theme, wallpaper, glass effects</source>
+        <translation>Tema, bakgrund, glaseffekter</translation>
+    </message>
+    <message>
+        <source>Alerts and chat sounds</source>
+        <translation>Aviseringar och chattljud</translation>
+    </message>
+    <message>
+        <source>Auto-downloads, calls, previews</source>
+        <translation>Automatisk hämtning, samtal, förhandsvisning</translation>
+    </message>
+    <message>
+        <source>Microphone selection</source>
+        <translation>Val av mikrofon</translation>
+    </message>
+    <message>
         <source>Header gradient position</source>
         <translation>Toningens position i rubrikfältet</translation>
     </message>

@@ -3888,7 +3888,7 @@ Window {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: preview.floating ? 8 : 0
-            height: preview.floating ? 56 : 48
+            height: preview.floating ? 46 : 48
             radius: preview.floating ? height / 2 : 0
             baseColor: preview.floating ? mainWindow.chatPanelSurface : theme.background
             color: glassPreferences.active ? "transparent" : baseColor
@@ -3902,9 +3902,12 @@ Window {
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 16
-                anchors.rightMargin: 16
+                anchors.rightMargin: preview.floating ? 2 : 16
                 spacing: 12
-                ColorImage { source: "resources/attach.svg"; accentColor: theme.accent }
+                ColorImage {
+                    source: preview.floating ? "resources/smile.svg" : "resources/attach.svg"
+                    accentColor: theme.accent
+                }
                 Text {
                     Layout.fillWidth: true
                     text: qsTr("Type a message...")
@@ -3913,7 +3916,18 @@ Window {
                     color: theme.halfAccent
                     elide: Text.ElideRight
                 }
-                ColorImage { source: "resources/send.svg"; accentColor: theme.accent }
+                ColorImage { visible: preview.floating; source: "resources/attach.svg"; accentColor: theme.accent }
+                Rectangle {
+                    implicitWidth: preview.floating ? 40 : 18
+                    implicitHeight: implicitWidth
+                    radius: width / 2
+                    color: preview.floating ? theme.accent : "transparent"
+                    ColorImage {
+                        anchors.centerIn: parent
+                        source: "resources/send.svg"
+                        accentColor: preview.floating ? theme.background : theme.accent
+                    }
+                }
             }
         }
     }
@@ -8127,7 +8141,9 @@ Window {
                         RowLayout {
                             id: chatInputBar
                             readonly property bool hasText: view.visibleEditorText.trim().length > 0
-                            readonly property int singleLineHeight: mainPagePage.isMobileLayout ? 38 : 48
+                            readonly property bool floating: mainChatContainer.floatingPanels
+                            readonly property int singleLineHeight: floating ? 38 : 48
+                            readonly property int actionWidth: floating ? 44 : 38
                             spacing: 2
                             // Android IME reset logic удалена
 
@@ -8261,27 +8277,27 @@ Window {
                                     contactsModel.getPubKeyFingerprint(chats.currentIndex), mediaOnly)
                             }
 
-                            // The two platforms put the same controls on opposite sides of the editor.
+                            // Floating bars put emoji on the left and attachments beside the send button.
                             component ComposerSlot: Item {
                                 visible: !voiceMessageManager.recording
-                                Layout.preferredWidth: Platform.isMobile ? 34 : 38
+                                Layout.preferredWidth: chatInputBar.floating ? 34 : 38
                                 Layout.preferredHeight: chatInputBar.singleLineHeight
                                 Layout.alignment: Qt.AlignBottom
                             }
                             ComposerSlot {
                                 id: leadingSlot
-                                Layout.leftMargin: Platform.isMobile ? 2 : 0
+                                Layout.leftMargin: chatInputBar.floating ? 2 : 0
                             }
 
                             BottomButton {
                                 id: emojiButton
-                                parent: Platform.isMobile ? leadingSlot : trailingSlot
+                                parent: chatInputBar.floating ? leadingSlot : trailingSlot
                                 anchors.fill: parent
                                 focusPolicy: Qt.NoFocus
                                 icon.source: (Platform.isMobile && emojiPicker.visible) ? "resources/keyboard.svg" : "resources/smile.svg"
                                 icon.color: theme.accent
-                                icon.width: Platform.isMobile ? 26 : 24
-                                icon.height: Platform.isMobile ? 26 : 24
+                                icon.width: chatInputBar.floating ? 26 : 24
+                                icon.height: chatInputBar.floating ? 26 : 24
 
                                 onClicked: {
                                     if (chats.currentIndex === -1)
@@ -8333,7 +8349,7 @@ Window {
                                     // Mobile: inset 8px from the left edge (paired with the
                                     // width below) so the docked panel doesn't sit flush to
                                     // the screen and matches the right-side gutter.
-                                    x: Platform.isMobile ? 8 : parent.width - width
+                                    x: Platform.isMobile ? 8 : chatInputBar.floating ? 0 : parent.width - width
                                     // Mobile: shift up by safeBottomInset so the panel's bottom
                                     // edge lands where the nav bar starts, mirroring the real
                                     // keyboard (a system surface that always sits above the nav
@@ -8500,10 +8516,10 @@ Window {
                                     width: messageInputScrollView.width
                                     selectedTextColor: theme.background
                                     cursorDelegate: chatCaret.cursorDelegate
-                                    leftPadding: mainPagePage.isMobileLayout ? 8 : 6
+                                    leftPadding: chatInputBar.floating ? 8 : 6
                                     rightPadding: 10
-                                    topPadding: Platform.isMobile ? 9 : 16
-                                    bottomPadding: Platform.isMobile ? 9 : 16
+                                    topPadding: chatInputBar.floating ? 9 : 16
+                                    bottomPadding: topPadding
                                     enabled: !voiceMessageManager.recording
                                     persistentSelection: true
                                     selectionColor: theme.accent
@@ -8596,7 +8612,7 @@ Window {
 
                                     inputMethodHints: Qt.ImhMultiLine
                                     // Emoji fallback in the composer too (matches message text).
-                                    font: Fonts.emoji("Roboto", Platform.isMobile ? 15 : 14, Font.Normal)
+                                    font: Fonts.emoji("Roboto", chatInputBar.floating ? 15 : 14, Font.Normal)
                                     color: theme.accent
                                     wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                                     onCursorRectangleChanged: {
@@ -8642,7 +8658,7 @@ Window {
                                             width: parent.width
                                             text: qsTr("Type a message...")
                                             color: theme.lowAccent
-                                            font.pixelSize: Platform.isMobile ? 14 : 13
+                                            font.pixelSize: chatInputBar.floating ? 14 : 13
                                             font.family: "Roboto"
                                             elide: Text.ElideRight
                                         }
@@ -8751,13 +8767,13 @@ Window {
                             ComposerSlot { id: trailingSlot }
                             BottomButton {
                                 id: attachButton
-                                parent: Platform.isMobile ? trailingSlot : leadingSlot
+                                parent: chatInputBar.floating ? trailingSlot : leadingSlot
                                 anchors.fill: parent
                                 focusPolicy: Qt.NoFocus
                                 icon.source: "resources/attach.svg"
                                 icon.color: theme.accent
-                                icon.width: Platform.isMobile ? 32 : 30
-                                icon.height: Platform.isMobile ? 32 : 30
+                                icon.width: chatInputBar.floating ? 32 : 30
+                                icon.height: chatInputBar.floating ? 32 : 30
                                 onClicked: {
                                     if (chats.currentIndex < 0) return
                                     if (Platform.isAndroid) {
@@ -8801,7 +8817,7 @@ Window {
                                 Popup {
                                     id: attachOptionsPopup
                                     parent: attachButton
-                                    x: 0
+                                    x: chatInputBar.floating ? parent.width - width : 0
                                     y: -height - 6
                                     width: Math.max(180, attachOptionsColumn.implicitWidth)
                                     height: attachOptionsColumn.implicitHeight
@@ -8869,10 +8885,9 @@ Window {
 
                             Item {
                                 // The waves overflow this fixed composer slot.
-                                readonly property int buttonWidth: Platform.isMobile ? 44 : 38
-                                Layout.preferredWidth: buttonWidth
-                                Layout.minimumWidth: buttonWidth
-                                Layout.maximumWidth: buttonWidth
+                                Layout.preferredWidth: chatInputBar.actionWidth
+                                Layout.minimumWidth: chatInputBar.actionWidth
+                                Layout.maximumWidth: chatInputBar.actionWidth
                                 Layout.preferredHeight: chatInputBar.singleLineHeight
                                 Layout.minimumHeight: chatInputBar.singleLineHeight
                                 Layout.maximumHeight: Layout.preferredHeight
@@ -8885,7 +8900,7 @@ Window {
                                     width: voiceMessageManager.recording ? 86 : parent.width
                                     height: voiceMessageManager.recording ? Math.max(parent.height, 86) : parent.height
                                     icon.source: voiceMessageManager.recording ? "resources/send.svg" : "resources/mic.svg"
-                                    icon.color: (Platform.isMobile || voiceMessageManager.recording) ? theme.background : (enabled ? theme.accent : theme.lowAccent)
+                                    icon.color: (chatInputBar.floating || voiceMessageManager.recording) ? theme.background : (enabled ? theme.accent : theme.lowAccent)
                                     icon.width: voiceMessageManager.recording ? 34 : 24
                                     icon.height: voiceMessageManager.recording ? 34 : 24
 
@@ -8989,7 +9004,7 @@ Window {
                                         }
 
                                         Rectangle {
-                                            visible: Platform.isMobile && !voiceMessageManager.recording
+                                            visible: chatInputBar.floating && !voiceMessageManager.recording
                                             anchors.centerIn: parent
                                             width: 40
                                             height: width
@@ -9030,27 +9045,24 @@ Window {
                             }
                             BottomButton { // send button
                                 id: sendButton
-                                Layout.preferredWidth: Platform.isMobile ? 44 : 38
-                                Layout.minimumWidth: Platform.isMobile ? 44 : 38
-                                Layout.maximumWidth: Platform.isMobile ? 44 : 38
+                                Layout.preferredWidth: chatInputBar.actionWidth
+                                Layout.minimumWidth: chatInputBar.actionWidth
+                                Layout.maximumWidth: chatInputBar.actionWidth
                                 Layout.preferredHeight: chatInputBar.singleLineHeight
                                 Layout.minimumHeight: chatInputBar.singleLineHeight
                                 Layout.maximumHeight: chatInputBar.singleLineHeight
                                 Layout.alignment: Qt.AlignBottom // bottom button
                                 Layout.rightMargin: 0
                                 icon.source: "resources/send.svg"
-                                icon.color: Platform.isMobile ? theme.background : theme.accent
+                                icon.color: chatInputBar.floating ? theme.background : theme.accent
                                 icon.width: 24
                                 icon.height: 24
                                 visible: chatInputBar.hasText && !voiceMessageManager.recording
 
-                                // Accent send circle (mobile): 40 = single-line pill height
-                                // (38 row + 2×4 overhang = 46) minus a 3px inset on top/right/
-                                // bottom; vertically centered on the bottom-pinned button, so it
-                                // sits inside the pill and never grows as the input expands.
+                                // Keep the action centered in the bottom row as the editor grows.
                                 Rectangle {
                                     z: -1
-                                    visible: Platform.isMobile && sendButton.enabled
+                                    visible: chatInputBar.floating && sendButton.enabled
                                     width: 40
                                     height: 40
                                     radius: height / 2
@@ -9825,12 +9837,18 @@ Window {
             }
 
             readonly property var sections: [
-                { key: "general", title: qsTr("General"), icon: "resources/settings.svg" },
-                { key: "profile", title: qsTr("Profile"), icon: "resources/profile.svg" },
-                { key: "appearance", title: qsTr("Appearance"), icon: "resources/brush.svg" },
-                { key: "notifications", title: qsTr("Notifications"), icon: "resources/bell.svg" },
-                { key: "behavior", title: qsTr("Behavior"), icon: "resources/sliders.svg" },
-                { key: "io", title: "IO", icon: "resources/mic.svg" }
+                { key: "general", title: qsTr("General"), icon: "resources/navigation/settings.svg",
+                  description: qsTr("Language, server, updates") },
+                { key: "profile", title: qsTr("Profile"), icon: "resources/profile.svg",
+                  description: qsTr("Photo, name, bio") },
+                { key: "appearance", title: qsTr("Appearance"), icon: "resources/brush.svg",
+                  description: qsTr("Theme, wallpaper, glass effects") },
+                { key: "notifications", title: qsTr("Notifications"), icon: "resources/bell.svg",
+                  description: qsTr("Alerts and chat sounds") },
+                { key: "behavior", title: qsTr("Behavior"), icon: "resources/sliders.svg",
+                  description: qsTr("Auto-downloads, calls, previews") },
+                { key: "io", title: "IO", icon: "resources/mic.svg",
+                  description: qsTr("Microphone selection") }
             ]
             property string section: Platform.isMobile ? "" : "general"
             readonly property var currentSection: sections.find(item => item.key === section)
@@ -9857,7 +9875,7 @@ Window {
             ScrollView {
                 id: sectionMenu
                 visible: !Platform.isMobile || !settingsPageRoot.section
-                width: Platform.isMobile ? parent.width : Math.min(244, parent.width * 0.3)
+                width: Platform.isMobile ? parent.width : Math.min(280, Math.max(220, parent.width * 0.32))
                 height: parent.height
                 clip: true
                 contentWidth: availableWidth
@@ -9890,47 +9908,103 @@ Window {
                         font.pixelSize: 26
                         font.weight: Font.Medium
                     }
-                    Repeater {
-                        model: settingsPageRoot.sections
-                        delegate: Button {
-                            id: sectionButton
-                            required property var modelData
-                            HoverHandler { cursorShape: Qt.PointingHandCursor }
-                            Layout.fillWidth: true
-                            implicitHeight: Math.max(52, contentItem.implicitHeight + 20)
-                            topInset: 0
-                            bottomInset: 0
-                            leftPadding: 14
-                            rightPadding: 14
-                            hoverEnabled: !Platform.isMobile
-                            highlighted: settingsPageRoot.section === modelData.key
-                            text: modelData.title
-                            onClicked: settingsPageRoot.selectSection(modelData.key)
-                            contentItem: RowLayout {
-                                spacing: 10
-                                ColorImage {
-                                    Layout.preferredWidth: 18
-                                    Layout.preferredHeight: 18
-                                    source: sectionButton.modelData.icon
-                                    accentColor: sectionLabel.color
-                                }
-                                Text {
-                                    id: sectionLabel
+                    Pane {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.topMargin: 10
+                        padding: 0
+                        background: Rectangle {
+                            id: menuSurface
+                            radius: 16
+                            color: theme.background
+                            PanelBorder { edgeColor: mainWindow.messageBubbleRim }
+                        }
+                        contentItem: ColumnLayout {
+                            spacing: 0
+                            Repeater {
+                                model: settingsPageRoot.sections
+                                delegate: Button {
+                                    id: sectionButton
+                                    required property var modelData
+                                    readonly property int highlightInset: 4
+                                    HoverHandler { cursorShape: Qt.PointingHandCursor }
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
-                                    text: sectionButton.text
-                                    color: sectionButton.highlighted ? theme.accent : theme.halfAccent
-                                    font.family: geologicaFont.name
-                                    font.pixelSize: 15
-                                    font.weight: sectionButton.highlighted ? Font.Medium : Font.Normal
-                                    wrapMode: Text.Wrap
+                                    implicitHeight: Math.max(56, implicitContentHeight + topPadding + bottomPadding)
+                                    topInset: highlightInset
+                                    bottomInset: highlightInset
+                                    leftInset: highlightInset
+                                    rightInset: highlightInset
+                                    verticalPadding: 8
+                                    leftPadding: Platform.isMobile ? 16 : 12
+                                    rightPadding: leftPadding
+                                    hoverEnabled: !Platform.isMobile
+                                    highlighted: settingsPageRoot.section === modelData.key
+                                    text: modelData.title
+                                    Accessible.description: modelData.description
+                                    onClicked: settingsPageRoot.selectSection(modelData.key)
+                                    contentItem: RowLayout {
+                                        spacing: Platform.isMobile ? 16 : 10
+                                        Rectangle {
+                                            implicitWidth: 28
+                                            implicitHeight: 28
+                                            radius: 10
+                                            color: Qt.alpha(theme.accent, 0.13)
+                                            ColorImage {
+                                                anchors.centerIn: parent
+                                                width: 20
+                                                height: 20
+                                                source: sectionButton.modelData.icon
+                                                accentColor: theme.accent
+                                            }
+                                        }
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            spacing: 3
+                                            Text {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                text: sectionButton.text
+                                                color: sectionButton.highlighted ? theme.accent : theme.halfAccent
+                                                font.family: geologicaFont.name
+                                                font.pixelSize: 15
+                                                font.weight: sectionButton.highlighted ? Font.Medium : Font.Normal
+                                                wrapMode: Text.Wrap
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                text: sectionButton.modelData.description
+                                                color: Qt.alpha(theme.text, 0.62)
+                                                font.family: geologicaFont.name
+                                                font.pixelSize: 12
+                                                wrapMode: Text.Wrap
+                                            }
+                                        }
+                                    }
+                                    background: ChatRowBackground {
+                                        radius: Math.max(0, menuSurface.radius - sectionButton.highlightInset)
+                                        selected: sectionButton.down
+                                        visible: sectionButton.highlighted || sectionButton.hovered
+                                            || sectionButton.visualFocus || sectionButton.down
+                                    }
                                 }
                             }
-                            background: ChatRowBackground {
-                                selected: sectionButton.highlighted
-                                visible: selected || sectionButton.hovered || sectionButton.down || sectionButton.visualFocus
-                            }
                         }
+                    }
+                    Text {
+                        readonly property string platformName: Platform.isMobile ? "Android"
+                            : Platform.useMacWindowFrame ? "macOS" : Platform.os === "windows" ? "Windows" : "Linux"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.topMargin: 14
+                        horizontalAlignment: Text.AlignHCenter
+                        text: "Patronus " + Qt.application.version + " · " + platformName
+                        color: Qt.alpha(theme.text, 0.5)
+                        font.family: geologicaFont.name
+                        font.pixelSize: 12
+                        wrapMode: Text.Wrap
                     }
                 }
             }
@@ -10047,17 +10121,18 @@ Window {
                             selected: settingsPageRoot.section === "io"
                             sourceComponent: ioContent
                         }
-                        BusyIndicator {
-                            Layout.alignment: Qt.AlignHCenter
-                            running: appearanceSection.selected && appearanceSection.status === Loader.Loading
-                            visible: running
-                        }
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 30
                             color: "transparent"
                         }
                     }
+                }
+
+                BusyIndicator {
+                    anchors.centerIn: parent
+                    running: appearanceSection.selected && appearanceSection.status === Loader.Loading
+                    visible: running
                 }
 
                 Component {

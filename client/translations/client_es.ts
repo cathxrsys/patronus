@@ -588,6 +588,30 @@
         <translation>Comportamiento</translation>
     </message>
     <message>
+        <source>Language, server, updates</source>
+        <translation>Idioma, servidor, actualizaciones</translation>
+    </message>
+    <message>
+        <source>Photo, name, bio</source>
+        <translation>Foto, nombre, biografía</translation>
+    </message>
+    <message>
+        <source>Theme, wallpaper, glass effects</source>
+        <translation>Tema, fondo, efecto de cristal</translation>
+    </message>
+    <message>
+        <source>Alerts and chat sounds</source>
+        <translation>Avisos y sonidos de los chats</translation>
+    </message>
+    <message>
+        <source>Auto-downloads, calls, previews</source>
+        <translation>Descarga automática, llamadas, vistas previas</translation>
+    </message>
+    <message>
+        <source>Microphone selection</source>
+        <translation>Selección del micrófono</translation>
+    </message>
+    <message>
         <source>Header gradient position</source>
         <translation>Posición del degradado del encabezado</translation>
     </message>

@@ -588,6 +588,30 @@
         <translation>行为</translation>
     </message>
     <message>
+        <source>Language, server, updates</source>
+        <translation>语言、服务器、更新</translation>
+    </message>
+    <message>
+        <source>Photo, name, bio</source>
+        <translation>头像、姓名、个人简介</translation>
+    </message>
+    <message>
+        <source>Theme, wallpaper, glass effects</source>
+        <translation>主题、壁纸、玻璃效果</translation>
+    </message>
+    <message>
+        <source>Alerts and chat sounds</source>
+        <translation>提醒和聊天提示音</translation>
+    </message>
+    <message>
+        <source>Auto-downloads, calls, previews</source>
+        <translation>自动下载、通话、预览</translation>
+    </message>
+    <message>
+        <source>Microphone selection</source>
+        <translation>选择麦克风</translation>
+    </message>
+    <message>
         <source>Header gradient position</source>
         <translation>顶栏渐变位置</translation>
     </message>

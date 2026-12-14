@@ -588,6 +588,30 @@
         <translation>Әрекет</translation>
     </message>
     <message>
+        <source>Language, server, updates</source>
+        <translation>Тіл, сервер, жаңартулар</translation>
+    </message>
+    <message>
+        <source>Photo, name, bio</source>
+        <translation>Фото, аты-жөні, өзі туралы</translation>
+    </message>
+    <message>
+        <source>Theme, wallpaper, glass effects</source>
+        <translation>Тақырып, тұсқағаз, шыны әсері</translation>
+    </message>
+    <message>
+        <source>Alerts and chat sounds</source>
+        <translation>Ескертулер мен чат дыбыстары</translation>
+    </message>
+    <message>
+        <source>Auto-downloads, calls, previews</source>
+        <translation>Автожүктеу, қоңыраулар, алдын ала қарау</translation>
+    </message>
+    <message>
+        <source>Microphone selection</source>
+        <translation>Микрофонды таңдау</translation>
+    </message>
+    <message>
         <source>Header gradient position</source>
         <translation>Жоғарғы панель градиентінің орны</translation>
     </message>

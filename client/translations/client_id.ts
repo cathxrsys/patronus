@@ -1467,6 +1467,30 @@ Bandingkan dengan sidik jari yang ditampilkan di perangkatnya.</translation>
         <translation>Perilaku</translation>
     </message>
     <message>
+        <source>Language, server, updates</source>
+        <translation>Bahasa, server, pembaruan</translation>
+    </message>
+    <message>
+        <source>Photo, name, bio</source>
+        <translation>Foto, nama, bio</translation>
+    </message>
+    <message>
+        <source>Theme, wallpaper, glass effects</source>
+        <translation>Tema, wallpaper, efek kaca</translation>
+    </message>
+    <message>
+        <source>Alerts and chat sounds</source>
+        <translation>Pemberitahuan dan suara obrolan</translation>
+    </message>
+    <message>
+        <source>Auto-downloads, calls, previews</source>
+        <translation>Unduhan otomatis, panggilan, pratinjau</translation>
+    </message>
+    <message>
+        <source>Microphone selection</source>
+        <translation>Pilihan mikrofon</translation>
+    </message>
+    <message>
         <location line="+145" />
         <location line="+780" />
         <source>Save</source>

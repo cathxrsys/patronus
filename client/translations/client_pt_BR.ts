@@ -1467,6 +1467,30 @@ Compare-a com a que aparece no dispositivo dele.</translation>
         <translation>Comportamento</translation>
     </message>
     <message>
+        <source>Language, server, updates</source>
+        <translation>Idioma, servidor, atualizações</translation>
+    </message>
+    <message>
+        <source>Photo, name, bio</source>
+        <translation>Foto, nome, biografia</translation>
+    </message>
+    <message>
+        <source>Theme, wallpaper, glass effects</source>
+        <translation>Tema, papel de parede, efeito de vidro</translation>
+    </message>
+    <message>
+        <source>Alerts and chat sounds</source>
+        <translation>Alertas e sons das conversas</translation>
+    </message>
+    <message>
+        <source>Auto-downloads, calls, previews</source>
+        <translation>Downloads automáticos, chamadas, prévias</translation>
+    </message>
+    <message>
+        <source>Microphone selection</source>
+        <translation>Seleção do microfone</translation>
+    </message>
+    <message>
         <location line="+145" />
         <location line="+780" />
         <source>Save</source>
