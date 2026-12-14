@@ -2327,12 +2327,13 @@ Window {
             host: mainWindow
             glass: glassPreferences
             backdrop: stack
-            family: geologicaFont.name
+            equalWidthWeight: 0.35
+            family: Platform.isAndroid ? "Roboto" : geologicaFont.name
             tabs: [
-                { key: "chats", icon: "resources/chats.svg", title: qsTr("Chats") },
-                { key: "qr", icon: "resources/qr.svg", title: qsTr("My QR") },
-                { key: "add", icon: "resources/add_contact.svg", title: qsTr("Add contact") },
-                { key: "settings", icon: "resources/settings.svg", title: qsTr("Settings") }
+                { key: "chats", title: qsTr("Chats") },
+                { key: "qr", title: qsTr("My QR") },
+                { key: "add", title: qsTr("Add contact"), shortTitle: qsTranslate("DesktopAttachments", "Add") },
+                { key: "settings", title: qsTr("Settings") }
             ]
             onChosen: key => mainWindow.openChatsTab(key)
             activeKey: {
@@ -2348,15 +2349,12 @@ Window {
                 return ""
             }
             visible: activeKey !== ""
-            // 18, not 22, so this pill's visual bottom lines up with the input
-            // bar's: the composer sits at 22 but its inputBarBg overhangs 4px
-            // lower (-4), landing at 18 — match that here.
-            // parent (the overlay Item) shrinks along with stack's bottom
+            // The parent (the overlay Item) shrinks along with stack's bottom
             // margin when the IME opens, which would otherwise drag this
             // pill up above the keyboard. Cancel out that keyboard-only
             // portion so the pill stays pinned in place (covered by the
             // keyboard) instead of floating over it.
-            anchors.bottomMargin: 18 - (stack.anchors.bottomMargin - mainWindow.safeBottomInset)
+            anchors.bottomMargin: bottomGap - (stack.anchors.bottomMargin - mainWindow.safeBottomInset)
         }
 
     }
@@ -4870,7 +4868,7 @@ Window {
                             visible: chats.count === 0
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            bottomMargin: updatePill.visible ? updatePill.height + updatePill.anchors.bottomMargin + 8 : (mainPagePage.isMobileLayout ? 76 + mainWindow.safeBottomInset : 0)
+                            bottomMargin: updatePill.visible ? updatePill.height + updatePill.anchors.bottomMargin + 8 : (mainPagePage.isMobileLayout ? bottomNavBar.occupiedHeight + mainWindow.safeBottomInset : 0)
                             clip: true
                             contentWidth: width
                             contentHeight: mainPagePage.isMobileLayout
@@ -5007,7 +5005,7 @@ Window {
                             Layout.fillHeight: true
                             // Trailing space so the last chat can scroll clear of the
                             // floating bottom nav bar (mobile) instead of hiding behind it.
-                            bottomMargin: updatePill.visible ? updatePill.height + updatePill.anchors.bottomMargin + 8 : (mainPagePage.isMobileLayout ? 92 : 0)
+                            bottomMargin: updatePill.visible ? updatePill.height + updatePill.anchors.bottomMargin + 8 : (mainPagePage.isMobileLayout ? bottomNavBar.occupiedHeight + 16 : 0)
                             model: contactsModel
                             spacing: 6
                             currentIndex: -1
@@ -9495,7 +9493,7 @@ Window {
                         interval: Qt.styleHints.mouseDoubleClickInterval
                     }
                     anchors.bottom: parent.bottom
-                    anchors.bottomMargin: mainPagePage.isMobileLayout ? bottomNavBar.height + 26 : 12
+                    anchors.bottomMargin: mainPagePage.isMobileLayout ? bottomNavBar.occupiedHeight + 8 : 12
                     x: sideBar.x + (sideBar.width - width) / 2
                     width: Math.min(sideBar.width - 24, Math.max(148, implicitContentWidth + 40))
                     height: 44
@@ -9769,7 +9767,7 @@ Window {
                 leftPadding: Platform.isMobile ? 12 : 16
                 rightPadding: leftPadding
                 topPadding: Platform.isMobile ? 8 : 20
-                bottomPadding: Platform.isMobile ? 90 : 20
+                bottomPadding: Platform.isMobile ? bottomNavBar.occupiedHeight + 14 : 20
                 ScrollBar.vertical: PatronusScrollBar {
                     parent: sectionMenu
                     x: sectionMenu.mirrored ? 0 : sectionMenu.width - width
@@ -11702,7 +11700,7 @@ Window {
                 id: contactViewport
                 anchors.fill: parent
                 anchors.topMargin: contactBack.y + contactBack.height + 8
-                anchors.bottomMargin: Platform.isMobile ? 80 + mainWindow.safeBottomInset : 16
+                anchors.bottomMargin: Platform.isMobile ? bottomNavBar.occupiedHeight + 4 + mainWindow.safeBottomInset : 16
                 clip: true
                 contentWidth: width
                 contentHeight: Math.max(height, contactLayout.implicitHeight + 40)

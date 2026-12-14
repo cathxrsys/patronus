@@ -537,7 +537,14 @@ qt_add_qml_module(patronus
         resources/sliders.svg
         resources/arrow_left.svg
         resources/arrow-left-only.svg
-        resources/chats.svg
+        resources/navigation/add-active.svg
+        resources/navigation/add.svg
+        resources/navigation/chats-active.svg
+        resources/navigation/chats.svg
+        resources/navigation/qr-active.svg
+        resources/navigation/qr.svg
+        resources/navigation/settings-active.svg
+        resources/navigation/settings.svg
         resources/add.svg
         resources/add_contact.svg
         resources/add_chat.svg
