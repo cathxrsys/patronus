@@ -500,6 +500,18 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Yesterday</source>
+        <translation>Вчера</translation>
+    </message>
+    <message>
+        <source>today at %1</source>
+        <translation>сегодня в %1</translation>
+    </message>
+    <message>
+        <source>yesterday at %1</source>
+        <translation>вчера в %1</translation>
+    </message>
+    <message>
         <source>Mono</source>
         <translation>Моноширинный</translation>
     </message>
@@ -606,6 +618,30 @@
     <message>
         <source>Behavior</source>
         <translation>Поведение</translation>
+    </message>
+    <message>
+        <source>Language, server, updates</source>
+        <translation>Язык, сервер, обновления</translation>
+    </message>
+    <message>
+        <source>Photo, name, bio</source>
+        <translation>Фото, имя, о себе</translation>
+    </message>
+    <message>
+        <source>Theme, wallpaper, glass effects</source>
+        <translation>Тема, обои, эффект стекла</translation>
+    </message>
+    <message>
+        <source>Alerts and chat sounds</source>
+        <translation>Оповещения и звуки в чатах</translation>
+    </message>
+    <message>
+        <source>Auto-downloads, calls, previews</source>
+        <translation>Автозагрузка, звонки, предпросмотр</translation>
+    </message>
+    <message>
+        <source>Microphone selection</source>
+        <translation>Выбор микрофона</translation>
     </message>
     <message>
         <source>Header gradient position</source>
@@ -2463,6 +2499,18 @@ We cannot guarantee the confidentiality of correspondence if the device on which
 <context>
     <name>VoiceClipPlayer</name>
     <message>
+        <source>Voice message is empty</source>
+        <translation>Голосовое сообщение пустое</translation>
+    </message>
+    <message>
+        <source>Audio output failed to start</source>
+        <translation>Не удалось запустить воспроизведение</translation>
+    </message>
+    <message>
+        <source>Audio output stopped unexpectedly</source>
+        <translation>Воспроизведение неожиданно остановилось</translation>
+    </message>
+    <message>
         <location filename="../src/voiceclipplayer.cpp" line="+258"/>
         <source>Audio output format not supported</source>
         <translation>Формат вывода аудио не поддерживается</translation>
@@ -2470,6 +2518,10 @@ We cannot guarantee the confidentiality of correspondence if the device on which
 </context>
 <context>
     <name>VoiceClipRecorder</name>
+    <message>
+        <source>Recording voice message</source>
+        <translation>Запись голосового сообщения</translation>
+    </message>
     <message>
         <location filename="../src/voicecliprecorder.cpp" line="+38"/>
         <source>Microphone access is required to record voice messages. Enable it in system settings.</source>
@@ -2493,6 +2545,10 @@ We cannot guarantee the confidentiality of correspondence if the device on which
 </context>
 <context>
     <name>VoiceMessageManager</name>
+    <message>
+        <source>Playback speed unavailable</source>
+        <translation>Скорость воспроизведения недоступна</translation>
+    </message>
     <message>
         <location filename="../src/voicemessagemanager.cpp" line="+70"/>
         <source>Voice messages are unavailable</source>
@@ -2859,6 +2915,25 @@ We cannot guarantee the confidentiality of correspondence if the device on which
     <message>
         <source>Send</source>
         <translation>Отправить</translation>
+    </message>
+</context>
+<context>
+    <name>VoicePlaybackControls</name>
+    <message>
+        <source>Play</source>
+        <translation>Воспроизвести</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Пауза</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрыть</translation>
+    </message>
+    <message>
+        <source>Playback speed</source>
+        <translation>Скорость воспроизведения</translation>
     </message>
 </context>
 </TS>

@@ -1059,7 +1059,7 @@ void FileTransferManager::sendBlobMessage(
               m_contactsModel->setLastMessageAt(upload->serverId,
                                                upload->contactPubKey,
                                                upload->previewText,
-                                               upload->timestamp);
+                                               upload->timestamp, {}, upload->messageId);
               m_messageModel->setFileTransferState(
                   upload->serverId, upload->contactPubKey, upload->messageId,
                   false, false, 0.0, QString());
@@ -1211,7 +1211,8 @@ void FileTransferManager::finalizeUpload(PendingUpload* upload,
       upload->serverId, upload->contactPubKey, upload->messageId, content);
 
   m_contactsModel->setLastMessageAt(upload->serverId, upload->contactPubKey,
-                                    upload->previewText, upload->timestamp);
+                                    upload->previewText, upload->timestamp,
+                                    {}, upload->messageId);
   m_pendingStatuses.insert(
       requestId, PendingMessageStatus{upload->serverId, upload->contactPubKey,
                                       upload->messageId});
@@ -1560,7 +1561,7 @@ void FileTransferManager::finalizeAlbum(AlbumUpload* album) {
   m_messageModel->completePendingAlbumMessage(
       album->serverId, album->contactPubKey, album->messageId, content);
   m_contactsModel->setLastMessageAt(album->serverId, album->contactPubKey,
-                                    previewText, album->timestamp);
+                                    previewText, album->timestamp, {}, album->messageId);
 
   if (requestId != 0) {
     m_pendingStatuses.insert(

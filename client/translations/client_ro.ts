@@ -500,6 +500,10 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Yesterday</source>
+        <translation>Ieri</translation>
+    </message>
+    <message>
         <source>Mono</source>
         <translation>Monospațiat</translation>
     </message>
@@ -586,6 +590,30 @@
     <message>
         <source>Behavior</source>
         <translation>Comportament</translation>
+    </message>
+    <message>
+        <source>Language, server, updates</source>
+        <translation>Limbă, server, actualizări</translation>
+    </message>
+    <message>
+        <source>Photo, name, bio</source>
+        <translation>Fotografie, nume, descriere</translation>
+    </message>
+    <message>
+        <source>Theme, wallpaper, glass effects</source>
+        <translation>Temă, fundal, efect de sticlă</translation>
+    </message>
+    <message>
+        <source>Alerts and chat sounds</source>
+        <translation>Alerte și sunete în conversații</translation>
+    </message>
+    <message>
+        <source>Auto-downloads, calls, previews</source>
+        <translation>Descărcări automate, apeluri, previzualizări</translation>
+    </message>
+    <message>
+        <source>Microphone selection</source>
+        <translation>Alegerea microfonului</translation>
     </message>
     <message>
         <source>Header gradient position</source>

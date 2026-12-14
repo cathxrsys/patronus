@@ -500,6 +500,10 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Yesterday</source>
+        <translation>Вчора</translation>
+    </message>
+    <message>
         <source>Mono</source>
         <translation>Моноширинний</translation>
     </message>
@@ -586,6 +590,30 @@
     <message>
         <source>Behavior</source>
         <translation>Поведінка</translation>
+    </message>
+    <message>
+        <source>Language, server, updates</source>
+        <translation>Мова, сервер, оновлення</translation>
+    </message>
+    <message>
+        <source>Photo, name, bio</source>
+        <translation>Фото, ім’я, про себе</translation>
+    </message>
+    <message>
+        <source>Theme, wallpaper, glass effects</source>
+        <translation>Тема, шпалери, ефект скла</translation>
+    </message>
+    <message>
+        <source>Alerts and chat sounds</source>
+        <translation>Сповіщення та звуки в чатах</translation>
+    </message>
+    <message>
+        <source>Auto-downloads, calls, previews</source>
+        <translation>Автозавантаження, дзвінки, попередній перегляд</translation>
+    </message>
+    <message>
+        <source>Microphone selection</source>
+        <translation>Вибір мікрофона</translation>
     </message>
     <message>
         <source>Header gradient position</source>

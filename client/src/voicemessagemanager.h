@@ -49,6 +49,8 @@ class VoiceMessageManager : public QObject {
   Q_INVOKABLE void togglePlayback(quint64 messageId, const QString& localPath);
   Q_INVOKABLE void seekPlayback(quint64 messageId, const QString& localPath,
                                 qreal positionRatio);
+  Q_INVOKABLE void toggleCurrentPlayback();
+  Q_INVOKABLE bool setPlaybackSpeed(qreal speed);
   Q_INVOKABLE void stopPlayback();
 
  signals:

@@ -10,13 +10,17 @@
 #include "mainsignals.h"
 
 class DatabaseManager;
+struct Message;
 
 struct Contact {
   QString firstName = "";
   QString lastName = "";
   QString lastMessage = "";
   QVariantList lastMessageFormats;
-  QString time = "";
+  // Zero for incoming messages, calls and service entries.
+  quint64 outgoingMessageId = 0;
+  bool received = false;
+  void setPreview(const Message& message);
   QString avatar = "";
   QString avatarSource = "";
   QByteArray avatarBlob;
@@ -62,7 +66,9 @@ class ContactsModel : public QAbstractListModel {
     LastNameRole,
     LastMessageRole,
     LastMessageFormatsRole,
-    TimeRole,
+    LastActivityRole,
+    LastMessageOwnRole,
+    ReceivedRole,
     AvatarRole,
     AvatarSourceRole,
     UnreadRole,
@@ -120,14 +126,14 @@ class ContactsModel : public QAbstractListModel {
   Q_INVOKABLE void updateContact(const QString& serverId,
                                  const QString& pubkeyFingerprint,
                                  const QVariantMap& contactData);
-  Q_INVOKABLE void setLastMessage(const QString& serverId,
-                                  const QString& pubkeyFingerprint,
-                                  const QString& message, const QString& time,
-                                  const QVariantList& formats = {});
-  Q_INVOKABLE void setLastMessageAt(const QString& serverId,
-                                    const QString& pubkeyFingerprint,
-                                    const QString& message, quint64 timestamp,
-                                    const QVariantList& formats = {});
+  void setLastMessage(const QString& serverId, const QString& pubkeyFingerprint,
+                      const Message& message);
+  void setLastMessageAt(const QString& serverId, const QString& pubkeyFingerprint,
+                        const QString& message, quint64 timestamp,
+                        const QVariantList& formats = {}, quint64 outgoingId = 0);
+  enum class Receipt { Sent, Delivered, Read };
+  void updateLastMessageStatus(const QString& serverId, const QString& pubkey,
+                               Receipt receipt, quint64 messageId);
   Q_INVOKABLE void setLastMessageNow(const QString& serverId,
                                      const QString& pubkeyFingerprint,
                                      const QString& message);

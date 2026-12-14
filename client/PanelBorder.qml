@@ -68,7 +68,8 @@ Canvas {
         // fadeIn: level goes 0 -> 1 across the arc (min -> full).
         // !fadeIn: level goes 1 -> 0 across the arc (full -> min).
         function strokeCorner(cx, cy, startAngle, endAngle, fadeIn) {
-            if (r <= 0)
+            // A collapsing tab can briefly be narrower than the stroke.
+            if (r <= inset)
                 return
             for (var i = 0; i < cornerSteps; i++) {
                 var p0 = i / cornerSteps

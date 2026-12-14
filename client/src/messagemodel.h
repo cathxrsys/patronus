@@ -101,7 +101,8 @@ class MessageModel : public QAbstractListModel {
     ReplyIsOwnRole,
     IsAlbumRole,
     AlbumItemsRole,
-    AlbumProgressRole
+    AlbumProgressRole,
+    TimestampRole
   };
 
   explicit MessageModel(QObject* parent = nullptr,
@@ -261,6 +262,8 @@ class MessageModel : public QAbstractListModel {
   // Row index of the message with this id, or -1. Used by reply quotes to jump
   // to the quoted message.
   Q_INVOKABLE int indexOfMessageId(quint64 id) const;
+  Q_INVOKABLE QVariantList formatsForReply(quint64 id,
+                                            const QString& preview) const;
 
   bool hasMessage(quint64 id) const;
 

@@ -500,6 +500,10 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Yesterday</source>
+        <translation>Дирӯз</translation>
+    </message>
+    <message>
         <source>Mono</source>
         <translation>Якпаҳно</translation>
     </message>
@@ -586,6 +590,30 @@
     <message>
         <source>Behavior</source>
         <translation>Рафтор</translation>
+    </message>
+    <message>
+        <source>Language, server, updates</source>
+        <translation>Забон, сервер, навсозиҳо</translation>
+    </message>
+    <message>
+        <source>Photo, name, bio</source>
+        <translation>Акс, ном, дар бораи худ</translation>
+    </message>
+    <message>
+        <source>Theme, wallpaper, glass effects</source>
+        <translation>Мавзуъ, пасзамина, эффекти шиша</translation>
+    </message>
+    <message>
+        <source>Alerts and chat sounds</source>
+        <translation>Огоҳиҳо ва садоҳои суҳбат</translation>
+    </message>
+    <message>
+        <source>Auto-downloads, calls, previews</source>
+        <translation>Боргирии худкор, зангҳо, пешнамоиш</translation>
+    </message>
+    <message>
+        <source>Microphone selection</source>
+        <translation>Интихоби микрофон</translation>
     </message>
     <message>
         <source>Header gradient position</source>

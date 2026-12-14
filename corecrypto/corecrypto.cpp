@@ -151,6 +151,7 @@ void CoreCrypto::secure_memory_zero(void* const pnt, const size_t len) {
 }
 
 void CoreCrypto::secure_memory_zero(std::string& buf) {
+  // Zero memory without compiler optimization
   volatile char* p = const_cast<volatile char*>(buf.data());
   for (size_t i = 0; i < buf.size(); ++i) p[i] = '\0';
   buf.clear();

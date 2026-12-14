@@ -500,6 +500,10 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Yesterday</source>
+        <translation>Eilen</translation>
+    </message>
+    <message>
         <source>Mono</source>
         <translation>Tasalevyinen</translation>
     </message>
@@ -586,6 +590,30 @@
     <message>
         <source>Behavior</source>
         <translation>Toiminta</translation>
+    </message>
+    <message>
+        <source>Language, server, updates</source>
+        <translation>Kieli, palvelin, päivitykset</translation>
+    </message>
+    <message>
+        <source>Photo, name, bio</source>
+        <translation>Kuva, nimi, esittely</translation>
+    </message>
+    <message>
+        <source>Theme, wallpaper, glass effects</source>
+        <translation>Teema, taustakuva, lasitehosteet</translation>
+    </message>
+    <message>
+        <source>Alerts and chat sounds</source>
+        <translation>Ilmoitukset ja keskusteluäänet</translation>
+    </message>
+    <message>
+        <source>Auto-downloads, calls, previews</source>
+        <translation>Automaattiset lataukset, puhelut, esikatselu</translation>
+    </message>
+    <message>
+        <source>Microphone selection</source>
+        <translation>Mikrofonin valinta</translation>
     </message>
     <message>
         <source>Header gradient position</source>

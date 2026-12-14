@@ -130,11 +130,7 @@ void VoiceMessageManager::togglePlayback(quint64 messageId,
   }
 
   if (m_playingMessageId == messageId) {
-    if (isPlaying()) {
-      pausePlayback();
-    } else if (isPlaybackPaused()) {
-      resumePlayback();
-    }
+    toggleCurrentPlayback();
     return;
   }
 
@@ -222,6 +218,23 @@ void VoiceMessageManager::resumePlayback() {
     emit playingChanged();
   }
   emit playingStateChanged();
+}
+
+void VoiceMessageManager::toggleCurrentPlayback() {
+  if (isPlaying()) {
+    pausePlayback();
+  } else if (isPlaybackPaused()) {
+    resumePlayback();
+  }
+}
+
+bool VoiceMessageManager::setPlaybackSpeed(qreal speed) {
+  if (!(speed >= 0.5 && speed <= 2.0)) return false;
+  if (!m_player.setPlaybackSpeed(speed)) {
+    emit errorOccurred(tr("Playback speed unavailable"));
+    return false;
+  }
+  return true;
 }
 
 void VoiceMessageManager::stopPlayback() {

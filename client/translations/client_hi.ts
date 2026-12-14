@@ -492,6 +492,10 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Yesterday</source>
+        <translation>कल</translation>
+    </message>
+    <message>
         <source>Mono</source>
         <translation>मोनोस्पेस</translation>
     </message>
@@ -1465,6 +1469,30 @@ You can compare it with the fingerprint shown on their device.</source>
         <location line="+1" />
         <source>Behavior</source>
         <translation>व्यवहार</translation>
+    </message>
+    <message>
+        <source>Language, server, updates</source>
+        <translation>भाषा, सर्वर, अपडेट</translation>
+    </message>
+    <message>
+        <source>Photo, name, bio</source>
+        <translation>फ़ोटो, नाम, परिचय</translation>
+    </message>
+    <message>
+        <source>Theme, wallpaper, glass effects</source>
+        <translation>थीम, वॉलपेपर, ग्लास इफ़ेक्ट</translation>
+    </message>
+    <message>
+        <source>Alerts and chat sounds</source>
+        <translation>अलर्ट और चैट की आवाज़ें</translation>
+    </message>
+    <message>
+        <source>Auto-downloads, calls, previews</source>
+        <translation>ऑटो-डाउनलोड, कॉल, प्रीव्यू</translation>
+    </message>
+    <message>
+        <source>Microphone selection</source>
+        <translation>माइक्रोफ़ोन का चुनाव</translation>
     </message>
     <message>
         <location line="+145" />

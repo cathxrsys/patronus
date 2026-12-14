@@ -16,6 +16,7 @@ import App.Ui 1.0
 import Qr 1.0
 
 import "qrcode.js" as QRLib
+import "MessageDisplay.js" as MessageDisplay
 
 Window {
     id: mainWindow
@@ -292,6 +293,26 @@ Window {
         case "file":  return qsTr("File")
         case "album": return qsTr("Album")
         default:      return preview
+        }
+    }
+
+    // Keep the original text for sending and render a single, non-interactive
+    // line locally. The same renderer handles the draft and the quoted bubble.
+    component ReplyPreview: Loader {
+        id: line
+        required property string label
+        required property var formats
+        required property color foreground
+        property bool animate: true
+        readonly property var layout: active ? Emotes.previewLayout(label, 12, Fonts, formats) : ({})
+        sourceComponent: EmoteText {
+            content: line.layout.html ? line.layout : ({ html: Fonts.richText(line.label.split("\n", 1)[0], 12) })
+            pixelSize: 12
+            singleLine: true
+            color: line.foreground
+            playing: visible && line.animate && Application.state === Qt.ApplicationActive
+            Accessible.role: Accessible.StaticText
+            Accessible.name: line.label
         }
     }
 
@@ -802,6 +823,8 @@ Window {
         }
     }
     function finalizeAccountReset() {
+        voiceMessageManager.stopPlayback()
+        voiceMessageManager.cancelRecording()
         connections.removeAllServers()
         db.wipeAllData()
         Settings.clearCache()
@@ -2327,12 +2350,12 @@ Window {
             host: mainWindow
             glass: glassPreferences
             backdrop: stack
-            family: geologicaFont.name
+            family: Platform.isAndroid ? "Roboto" : geologicaFont.name
             tabs: [
-                { key: "chats", icon: "resources/chats.svg", title: qsTr("Chats") },
-                { key: "qr", icon: "resources/qr.svg", title: qsTr("My QR") },
-                { key: "add", icon: "resources/add_contact.svg", title: qsTr("Add contact") },
-                { key: "settings", icon: "resources/settings.svg", title: qsTr("Settings") }
+                { key: "chats", title: qsTr("Chats") },
+                { key: "qr", title: qsTr("My QR") },
+                { key: "add", title: qsTr("Add contact"), shortTitle: qsTranslate("DesktopAttachments", "Add") },
+                { key: "settings", title: qsTr("Settings") }
             ]
             onChosen: key => mainWindow.openChatsTab(key)
             activeKey: {
@@ -2348,15 +2371,12 @@ Window {
                 return ""
             }
             visible: activeKey !== ""
-            // 18, not 22, so this pill's visual bottom lines up with the input
-            // bar's: the composer sits at 22 but its inputBarBg overhangs 4px
-            // lower (-4), landing at 18 — match that here.
-            // parent (the overlay Item) shrinks along with stack's bottom
+            // The parent (the overlay Item) shrinks along with stack's bottom
             // margin when the IME opens, which would otherwise drag this
             // pill up above the keyboard. Cancel out that keyboard-only
             // portion so the pill stays pinned in place (covered by the
             // keyboard) instead of floating over it.
-            anchors.bottomMargin: 18 - (stack.anchors.bottomMargin - mainWindow.safeBottomInset)
+            anchors.bottomMargin: bottomGap - (stack.anchors.bottomMargin - mainWindow.safeBottomInset)
         }
 
     }
@@ -3400,10 +3420,12 @@ Window {
     }
 
     component ChatRowBackground: Rectangle {
-        property bool selected: false
+        property bool pressed: false
+        property bool dragging: false
         radius: 6
-        color: selected ? Qt.alpha(theme.accent, 0.10) : theme.aroundZeroAccent
-        opacity: selected ? 1 : 0.75
+        color: dragging ? mainWindow.chatPanelSurface
+             : pressed ? Qt.alpha(theme.accent, 0.10) : theme.aroundZeroAccent
+        opacity: dragging || pressed ? 1 : 0.75
         PanelBorder {
             edgeColor: mainWindow.messageBubbleRim
         }
@@ -3691,6 +3713,41 @@ Window {
         }
     }
 
+    QtObject {
+        id: voicePreferences
+        property real speed: 1
+        property string author: ""
+        property string sentAt: ""
+
+        function describe(own, first, last, timestamp) {
+            author = mainWindow.replyAuthorName(own, first, last)
+            const when = new Date(Number(timestamp) * 1000)
+            const today = new Date()
+            const yesterday = new Date()
+            yesterday.setDate(today.getDate() - 1)
+            const time = Qt.formatTime(when, "hh:mm")
+            if (when.toDateString() === today.toDateString())
+                sentAt = qsTr("today at %1").arg(time)
+            else if (when.toDateString() === yesterday.toDateString())
+                sentAt = qsTr("yesterday at %1").arg(time)
+            else
+                sentAt = Qt.formatDateTime(when, "dd.MM.yy hh:mm")
+        }
+
+        function restore() {
+            const saved = Number(Settings.getTextSetting("voicePlaybackSpeed", "1"))
+            speed = saved >= 0.5 && saved <= 2 ? Math.round(saved * 10) / 10 : 1
+            voiceMessageManager.setPlaybackSpeed(speed)
+        }
+
+        function choose(rate) {
+            if (speed === rate || !voiceMessageManager.setPlaybackSpeed(rate))
+                return
+            speed = rate
+            Settings.setTextSetting("voicePlaybackSpeed", String(rate))
+        }
+    }
+
     component GlassChatHeader: Rectangle {
         id: header
         required property bool floating
@@ -3834,7 +3891,7 @@ Window {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: preview.floating ? 8 : 0
-            height: preview.floating ? 56 : 48
+            height: preview.floating ? 46 : 48
             radius: preview.floating ? height / 2 : 0
             baseColor: preview.floating ? mainWindow.chatPanelSurface : theme.background
             color: glassPreferences.active ? "transparent" : baseColor
@@ -3848,9 +3905,12 @@ Window {
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 16
-                anchors.rightMargin: 16
+                anchors.rightMargin: preview.floating ? 2 : 16
                 spacing: 12
-                ColorImage { source: "resources/attach.svg"; accentColor: theme.accent }
+                ColorImage {
+                    source: preview.floating ? "resources/smile.svg" : "resources/attach.svg"
+                    accentColor: theme.accent
+                }
                 Text {
                     Layout.fillWidth: true
                     text: qsTr("Type a message...")
@@ -3859,7 +3919,18 @@ Window {
                     color: theme.halfAccent
                     elide: Text.ElideRight
                 }
-                ColorImage { source: "resources/send.svg"; accentColor: theme.accent }
+                ColorImage { visible: preview.floating; source: "resources/attach.svg"; accentColor: theme.accent }
+                Rectangle {
+                    implicitWidth: preview.floating ? 40 : 18
+                    implicitHeight: implicitWidth
+                    radius: width / 2
+                    color: preview.floating ? theme.accent : "transparent"
+                    ColorImage {
+                        anchors.centerIn: parent
+                        source: "resources/send.svg"
+                        accentColor: preview.floating ? theme.background : theme.accent
+                    }
+                }
             }
         }
     }
@@ -4491,13 +4562,9 @@ Window {
             readonly property real menuLeftMargin: Platform.isMobile ? safeAreaProbe.SafeArea.margins.left + 8 : 0
             readonly property real menuRightMargin: Platform.isMobile ? safeAreaProbe.SafeArea.margins.right + 8 : 0
             readonly property real menuBottomMargin: Platform.isMobile ? safeAreaProbe.SafeArea.margins.bottom + stack.inputInset + 8 : 0
-            component ChatContextMenu: Menu {
-                enter: MenuTransition {}
-                exit: MenuTransition { closing: true }
-                popupType: Popup.Item
-                topInset: 0
-                bottomInset: 0
-                padding: 0
+            component ChatContextMenu: BubbleMenu {
+                host: mainWindow
+                compact: Platform.isDesktop
                 topMargin: mainPagePage.menuTopMargin
                 leftMargin: mainPagePage.menuLeftMargin
                 rightMargin: mainPagePage.menuRightMargin
@@ -4532,6 +4599,7 @@ Window {
                 glassPreferences.restore()
                 chatScrollPreferences.restore()
                 codePreferences.restore()
+                voicePreferences.restore()
                 mainWindow.smoothChatScrolling = Settings.getBoolSetting("smoothChatScrolling", false)
                 mainWindow.accentIncomingMessages = Settings.getBoolSetting("accentIncomingMessages", false)
                 mainWindow.useThemeCodeBackground = Settings.getBoolSetting("useThemeCodeBackground", true)
@@ -4826,11 +4894,6 @@ Window {
                                         colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
                                     }
                                     ChatsMenuItem {
-                                        text: qsTr("Settings")
-                                        onTriggered: stack.push(settingsPage)
-                                        iconSource: "resources/settings.svg"
-                                    }
-                                    ChatsMenuItem {
                                         text: qsTr("Updates")
                                         onTriggered: stack.push(updatesPage)
                                         iconSource: "resources/update.svg"
@@ -4839,16 +4902,6 @@ Window {
                                         text: qsTr("Donate")
                                         onTriggered: stack.push(donatePage)
                                         iconSource: "resources/donate.svg"
-                                    }
-                                    ChatsMenuItem {
-                                        text: qsTr("Add contact")
-                                        onTriggered: stack.push(addContactPage)
-                                        iconSource: "resources/add_contact.svg"
-                                    }
-                                    ChatsMenuItem {
-                                        text: qsTr("My QR")
-                                        onTriggered: stack.push(qrCodePage)
-                                        iconSource: "resources/qr.svg"
                                     }
                                     ChatsMenuItem {
                                         text: qsTr("Troubleshooting")
@@ -4870,7 +4923,7 @@ Window {
                             visible: chats.count === 0
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            bottomMargin: updatePill.visible ? updatePill.height + updatePill.anchors.bottomMargin + 8 : (mainPagePage.isMobileLayout ? 76 + mainWindow.safeBottomInset : 0)
+                            bottomMargin: updatePill.visible ? updatePill.height + updatePill.anchors.bottomMargin + 8 : (mainPagePage.isMobileLayout ? bottomNavBar.occupiedHeight + mainWindow.safeBottomInset : 0)
                             clip: true
                             contentWidth: width
                             contentHeight: mainPagePage.isMobileLayout
@@ -5002,12 +5055,33 @@ Window {
                         }
                         ListView { // chats list
                             id: chats
+                            readonly property var dateLocale: Qt.locale(languageChanger.currentLocale)
+                            property date today: new Date()
+                            function refreshDay() {
+                                const now = new Date()
+                                today = now
+                                const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+                                dayTimer.interval = midnight.getTime() - now.getTime()
+                                dayTimer.restart()
+                            }
+                            Component.onCompleted: refreshDay()
+                            Timer {
+                                id: dayTimer
+                                onTriggered: chats.refreshDay()
+                            }
+                            Connections {
+                                target: Application
+                                function onStateChanged() {
+                                    if (Application.state === Qt.ApplicationActive)
+                                        chats.refreshDay()
+                                }
+                            }
                             visible: count > 0
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             // Trailing space so the last chat can scroll clear of the
                             // floating bottom nav bar (mobile) instead of hiding behind it.
-                            bottomMargin: updatePill.visible ? updatePill.height + updatePill.anchors.bottomMargin + 8 : (mainPagePage.isMobileLayout ? 92 : 0)
+                            bottomMargin: updatePill.visible ? updatePill.height + updatePill.anchors.bottomMargin + 8 : (mainPagePage.isMobileLayout ? bottomNavBar.occupiedHeight + 16 : 0)
                             model: contactsModel
                             spacing: 6
                             currentIndex: -1
@@ -5057,35 +5131,21 @@ Window {
                                 hoverEnabled: !mainPagePage.isMobileLayout
                                 property bool serverConnected: server.length > 0 ? connections.isConnected(server) : false
                                 background: ChatRowBackground {
-                                    selected: chatDelegate.selectedChat
-                                    color: chatDelegate.dragging ? mainWindow.chatPanelSurface
-                                          : selected ? Qt.alpha(theme.accent, 0.10) : theme.aroundZeroAccent
-                                    opacity: chatDelegate.dragging || selected ? 1 : 0.75
-                                    visible: selected || chatDelegate.hovered || chatMouseArea.pressed
+                                    dragging: chatDelegate.dragging
+                                    visible: chatDelegate.selectedChat || chatDelegate.hovered || chatMouseArea.pressed
                                 }
                                 readonly property bool isPinned: model.pinned
                                 ChatContextMenu { // menu for each chat in the list
                                     id: optionsMenu3
                                     parent: chatColumns
-                                    component ChatMenuAction: MyMenuItem {
-                                        leftAlign: true
-                                        iconLeftMargin: 8
-                                        extraLabelMargin: 8
-                                        colorAccent: "white"
-                                    }
+                                    backdrop: chatColumns
                                     // Identify the target by stable (server, pubkey)
                                     // rather than row index: a message can bump a
                                     // contact to the top while this menu is open,
                                     // shifting indices out from under it.
                                     property string contactServer: ""
                                     property string contactPubKey: ""
-                                    background: GlassMenuBackground {
-                                        menu: optionsMenu3
-                                        implicitWidth: Math.max(pinChatAction.implicitWidth, notificationAction.implicitWidth,
-                                                                removeContactAction.implicitWidth)
-                                    }
-                                    ChatMenuAction {
-                                        id: pinChatAction
+                                    BubbleMenu.Entry {
                                         text: model.pinned ? qsTr("Unpin chat") : qsTr("Pin chat")
                                         iconSource: "resources/pin.svg"
                                         onTriggered: {
@@ -5095,15 +5155,13 @@ Window {
                                                 Qt.callLater(chats.positionViewAtBeginning)
                                         }
                                     }
-                                    ChatMenuAction {
-                                        id: notificationAction
+                                    BubbleMenu.Entry {
                                         text: model.notificationsMuted ? qsTr("Enable notifications") : qsTr("Mute notifications")
                                         iconSource: model.notificationsMuted ? "resources/bell.svg" : "resources/bell-off.svg"
                                         onTriggered: contactsModel.setNotificationsMuted(optionsMenu3.contactServer,
                                             optionsMenu3.contactPubKey, !model.notificationsMuted)
                                     }
-                                    ChatMenuAction {
-                                        id: removeContactAction
+                                    BubbleMenu.Entry {
                                         text: qsTr("Remove")
                                         onTriggered: {
                                             if (optionsMenu3.contactPubKey.length === 0)
@@ -5115,8 +5173,6 @@ Window {
                                             )
                                         }
                                         isRed: true
-                                        colorBackground: theme.background
-                                        colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
                                         iconSource: "resources/remove.svg"
                                     }
                                 }
@@ -5348,33 +5404,27 @@ Window {
                                                     font.weight: Font.Bold
                                                 }
                                             }
-                                            Image { // checked
-                                                source: "resources/checked.svg"
-                                                Layout.preferredHeight: 12
-                                                Layout.preferredWidth: height
-                                                mipmap: true
-                                                fillMode: Image.PreserveAspectFit
-                                                smooth: true
-                                                antialiasing: true
-                                                visible: false
-                                            }
-                                            Image { // double checked
-                                                source: "resources/double_checked.svg"
-                                                Layout.preferredHeight: 12
-                                                Layout.preferredWidth: height
-                                                mipmap: true
-                                                fillMode: Image.PreserveAspectFit
-                                                smooth: true
-                                                antialiasing: true
-                                                visible: false
-                                            }
-                                            Text { // time
-                                                text: time
-                                                color: theme.halfAccent
-                                                font.pixelSize: 10
-                                                font.family: "Roboto"
-                                                font.weight: Font.Normal
+                                            RowLayout {
+                                                spacing: 3
                                                 opacity: chatDelegate.selectedChat ? 1 : 0.6
+                                                visible: model.lastActivity > 0
+                                                ControlsImpl.IconImage {
+                                                    visible: model.lastMessageOwn
+                                                    Layout.preferredWidth: 14
+                                                    Layout.preferredHeight: 14
+                                                    source: MessageDisplay.statusIcon(model.sended, model.received, model.readed)
+                                                    sourceSize: Qt.size(48, 48)
+                                                    smooth: true
+                                                    mipmap: true
+                                                    color: theme.halfAccent
+                                                }
+                                                Text {
+                                                    text: MessageDisplay.chatDate(model.lastActivity, chats.today, chats.dateLocale, qsTr("Yesterday"))
+                                                    color: theme.halfAccent
+                                                    font.pixelSize: 10
+                                                    font.family: "Roboto"
+                                                    font.weight: Font.Normal
+                                                }
                                             }
                                         }
                                         RowLayout {
@@ -5742,6 +5792,47 @@ Window {
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignRight
 
+                        // Reveal the player through the lower edge of the chat header.
+                        // Both glass layers sample only messagesContainer.
+                        Item {
+                            id: voicePanel
+                            anchors.top: chatHeaderRect.bottom
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            clip: true
+                            readonly property bool opened: voiceMessageManager.playing || voiceMessageManager.playbackPaused
+                            height: opened ? voiceHeader.height + (voiceHeader.floating ? 6 : 0) : 0
+                            visible: height > 0
+                            enabled: opened
+                            Behavior on height {
+                                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                            }
+                            WallpaperGlass {
+                                anchors.fill: voiceHeader
+                                visible: glassPreferences.active
+                                preferences: glassPreferences
+                                backdropItem: messagesContainer
+                                cornerRadius: voiceHeader.radius
+                                backdrop: theme.background
+                            }
+                            GlassChatHeader {
+                                id: voiceHeader
+                                floating: chatHeaderRect.floating
+                                height: 34
+                                anchors.topMargin: voicePanel.height - height
+                                VoicePlaybackControls {
+                                    id: voiceControls
+                                    anchors.fill: parent
+                                    host: mainWindow
+                                    player: voiceMessageManager
+                                    preferences: voicePreferences
+                                    backdrop: messagesContainer
+                                    family: geologicaFont.name
+                                    author: voicePreferences.author
+                                    sentAt: voicePreferences.sentAt
+                                }
+                            }
+                        }
                         WallpaperGlass {
                             anchors.fill: chatHeaderRect
                             visible: glassPreferences.active
@@ -6377,18 +6468,12 @@ Window {
                                 acceptedButtons: Qt.LeftButton
                                 onPressed: sharedMessageMenu.close()
                             }
-                            BubbleMenu {
+                            ChatContextMenu {
                                 id: sharedMessageMenu
                                 modal: false
                                 dim: false
                                 closePolicy: Popup.CloseOnEscape
-                                host: mainWindow
                                 backdrop: messagesContainer
-                                compact: Platform.isDesktop
-                                topMargin: mainPagePage.menuTopMargin
-                                leftMargin: mainPagePage.menuLeftMargin
-                                rightMargin: mainPagePage.menuRightMargin
-                                bottomMargin: mainPagePage.menuBottomMargin
                                 property var messageId: 0
                                 property string messageText: ""
                                 property bool messageIsOwn: false
@@ -6459,7 +6544,7 @@ Window {
                                 anchors.fill: parent
                                 // Keep the resting endpoints clear of controls, but draw the
                                 // neighboring rows through the glass as the conversation scrolls.
-                                anchors.topMargin: chatHeaderRect.y + chatHeaderRect.height + 10
+                                anchors.topMargin: voicePanel.y + voicePanel.height + 10
                                 anchors.bottomMargin: revokedNotice.visible ? revokedNotice.height + revokedNotice.bottomClearance
                                     : chatInputBar.bottomClearance + chatInputBar.height + composeExtras.anchors.bottomMargin + composeExtras.height
                                 transform: Translate {
@@ -6601,6 +6686,13 @@ Window {
                                         enabled: !swipeHandler.active
                                         NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
                                     }
+                                    function describeVoice() {
+                                        if (chats.currentIndex < 0)
+                                            return
+                                        voicePreferences.describe(model.isOwn,
+                                            contactsModel.getFirstName(chats.currentIndex),
+                                            contactsModel.getLastName(chats.currentIndex), model.timestamp)
+                                    }
                                     function scrollToReplied(mid) {
                                         messagesList.jumpToRepliedMid(mid)
                                     }
@@ -6713,6 +6805,7 @@ Window {
                                     DragHandler {
                                         id: swipeHandler
                                         enabled: messagesList.enabled && mainPagePage.isMobileLayout && !isDate && !isInfo
+                                            && !(isAudio && messageContentLoader.item?.seeking)
                                             && !mainWindow.activeSelection?.draggingSelection
                                         target: null
                                         xAxis.enabled: true
@@ -6797,7 +6890,8 @@ Window {
                                         readonly property bool hasReply: model.replyTo && model.replyTo > 0
                                         readonly property real replyMinWidth: hasReply
                                             ? Math.min(maxPossibleWidth,
-                                                Math.max(replyAuthorMetrics.boundingRect.width, replyPreviewMetrics.boundingRect.width) + 34)
+                                                Math.max(replyAuthorMetrics.boundingRect.width,
+                                                    quotedPreview.layout.width ?? replyPreviewMetrics.boundingRect.width) + 34)
                                             : 0
                                         // messageLayout measures styled text, emoji and code gutters.
                                         readonly property real fullTextWidth: Math.max(
@@ -6851,9 +6945,8 @@ Window {
                                         }
                                         TextMetrics {
                                             id: replyPreviewMetrics
-                                            text: bubble.hasReply ? mainWindow.replyLabel(model.replyKind, model.replyPreview) : ""
-                                            font.pixelSize: 12
-                                            font.family: geologicaFont.name
+                                            text: quotedPreview.label.split("\n", 1)[0]
+                                            font: Fonts.emoji("Roboto", 12, Font.Normal)
                                         }
                                         TextMetrics {
                                             id: callTitleMetrics
@@ -6937,14 +7030,14 @@ Window {
                                                         elide: Text.ElideRight
                                                         width: parent.width
                                                     }
-                                                    Text {
-                                                        text: mainWindow.replyLabel(model.replyKind, model.replyPreview)
-                                                        color: bubble.foreground
+                                                    ReplyPreview {
+                                                        id: quotedPreview
+                                                        active: bubble.hasReply
+                                                        label: active ? mainWindow.replyLabel(model.replyKind, model.replyPreview) : ""
+                                                        formats: active ? messageModel.formatsForReply(model.replyTo, model.replyPreview) : []
+                                                        foreground: bubble.foreground
+                                                        animate: delegateItem.isInViewport && !mainPagePage.keyboardInMotion
                                                         opacity: 0.85
-                                                        font.family: "Roboto"
-                                                        font.pixelSize: 12
-                                                        elide: Text.ElideRight
-                                                        maximumLineCount: 1
                                                         width: parent.width
                                                     }
                                                 }
@@ -7235,6 +7328,7 @@ Window {
                                                 id: audioContentComponent
 
                                                 Column {
+                                                    readonly property alias seeking: waveformArea.pressed
                                                     width: contentColumn.width
                                                     spacing: 8
                                                     // Nudge the voice clip down a touch when it sits under a
@@ -7294,6 +7388,7 @@ Window {
                                                                             messageId
                                                                         )
                                                                     } else {
+                                                                        delegateItem.describeVoice()
                                                                         voiceMessageManager.togglePlayback(messageId, fileLocalPath)
                                                                     }
                                                                 }
@@ -7311,12 +7406,12 @@ Window {
 
                                                                 readonly property bool isCurrentPlaybackMessage: voiceMessageManager.playingMessageId === messageId
                                                                 readonly property int waveformBarCount: 90
-                                                                readonly property real playbackRatio: (isCurrentPlaybackMessage && voiceMessageManager.playbackDurationMs > 0)
-                                                                    ? (voiceMessageManager.playbackPositionMs / voiceMessageManager.playbackDurationMs)
-                                                                    : 0
-                                                                readonly property int playedBarCount: (isCurrentPlaybackMessage && voiceMessageManager.playbackPositionMs > 0)
-                                                                    ? Math.max(1, Math.ceil(playbackRatio * waveformBarCount))
-                                                                    : 0
+                                                                readonly property int duration: isCurrentPlaybackMessage
+                                                                    ? voiceMessageManager.playbackDurationMs : audioDurationMs
+                                                                readonly property int position: waveformArea.pressed
+                                                                    ? Math.round(waveformArea.ratio * duration)
+                                                                    : (isCurrentPlaybackMessage ? voiceMessageManager.playbackPositionMs : 0)
+                                                                readonly property real playbackRatio: duration > 0 ? position / duration : 0
 
                                                                 Item {
                                                                     id: waveformTrack
@@ -7324,7 +7419,7 @@ Window {
                                                                     height: 24
                                                                     clip: true
                                                                     readonly property int actualBarCount: (audioWaveform && audioWaveform.length > 0) ? audioWaveform.length : audioWaveformRow.waveformBarCount
-                                                                    readonly property int activeBarCount: audioWaveformRow.playedBarCount
+                                                                    readonly property int activeBarCount: Math.ceil(audioWaveformRow.playbackRatio * actualBarCount)
                                                                     readonly property real barSpacing: 1
                                                                     readonly property real barWidth: Math.max(1, (width - ((actualBarCount - 1) * barSpacing)) / actualBarCount)
 
@@ -7365,16 +7460,19 @@ Window {
                                                                         }
                                                                     }
 
-                                                                    MouseArea {
+                                                                    VoiceSeekArea {
                                                                         id: waveformArea
-                                                                        pressAndHoldInterval: mainPagePage.menuHoldMs
-                                                                        onPressAndHold: mouse => delegateItem.holdMedia(waveformArea, mouse)
                                                                         anchors.fill: parent
                                                                         enabled: fileDownloaded && !fileTransferPending
-                                                                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                                                        onPressed: function(mouse) {
-                                                                            const ratio = width > 0 ? Math.max(0, Math.min(1, mouse.x / width)) : 0
-                                                                            voiceMessageManager.seekPlayback(messageId, fileLocalPath, ratio)
+                                                                        Binding {
+                                                                            target: voiceControls
+                                                                            property: "seekPreview"
+                                                                            when: waveformArea.pressed && audioWaveformRow.isCurrentPlaybackMessage
+                                                                            value: waveformArea.ratio
+                                                                        }
+                                                                        onSeekRequested: position => {
+                                                                            delegateItem.describeVoice()
+                                                                            voiceMessageManager.seekPlayback(messageId, fileLocalPath, position)
                                                                         }
                                                                     }
                                                                 }
@@ -7385,10 +7483,10 @@ Window {
                                                                 text: fileTransferPending
                                                                     ? fileTransferStatusText
                                                                     : (fileDownloaded
-                                                                       ? (((voiceMessageManager.playingMessageId === messageId && voiceMessageManager.playbackDurationMs > 0)
-                                                                           ? (mainWindow.formatDuration(voiceMessageManager.playbackPositionMs)
+                                                                       ? (((audioWaveformRow.isCurrentPlaybackMessage || waveformArea.pressed)
+                                                                           ? (mainWindow.formatDuration(audioWaveformRow.position)
                                                                               + " / "
-                                                                              + mainWindow.formatDuration(voiceMessageManager.playbackDurationMs))
+                                                                              + mainWindow.formatDuration(audioWaveformRow.duration))
                                                                            : mainWindow.formatDuration(audioDurationMs))
                                                                           + " • "
                                                                           + mainWindow.formatFileSize(fileSize))
@@ -7739,9 +7837,8 @@ Window {
                                                     width: 12; height: 12
                                                     accentColor: theme.accent
                                                     anchors.verticalCenter: parent.verticalCenter
-                                                    source: isSended ? (isReaded ? "resources/double_checked.svg" : (isReceived ? "resources/checked.svg" : "resources/internet.svg"))
-                                                                    : "resources/sending.svg"
-                                                    
+                                                    source: MessageDisplay.statusIcon(isSended, isReceived, isReaded)
+
                                                     effectMaskSpreadAtMin: 1.2
                                                     effectMaskThresholdMin: 0.55
 
@@ -7767,6 +7864,7 @@ Window {
                             property bool active: false
                             property double replyToId: 0
                             property string preview: ""
+                            property var formats: []
                             property string kind: ""
                             property bool isOwn: false
                             function start(id, own, k, p) {
@@ -7774,6 +7872,7 @@ Window {
                                 isOwn = own
                                 kind = k || ""
                                 preview = p || ""
+                                formats = messageModel.formatsForReply(id, preview)
                                 active = true
                                 messageInput.forceActiveFocus()
                             }
@@ -7781,6 +7880,7 @@ Window {
                                 active = false
                                 replyToId = 0
                                 preview = ""
+                                formats = []
                                 kind = ""
                                 isOwn = false
                             }
@@ -7893,12 +7993,11 @@ Window {
                                     anchors.rightMargin: 8
                                     anchors.verticalCenter: parent.verticalCenter
                                     onClicked: replyDraft.clear()
-                                    ColorImage {
-                                        source: "resources/close.svg"
-                                        accentColor: theme.halfAccent
-                                        width: 12
-                                        height: 12
+                                    cursorShape: Qt.PointingHandCursor
+                                    CloseGlyph {
                                         anchors.centerIn: parent
+                                        width: 12
+                                        color: theme.halfAccent
                                     }
                                 }
                                 Column {
@@ -7917,13 +8016,12 @@ Window {
                                         elide: Text.ElideRight
                                         width: parent.width
                                     }
-                                    Text {
-                                        text: mainWindow.replyLabel(replyDraft.kind, replyDraft.preview)
-                                        color: theme.halfAccent
-                                        font.family: geologicaFont.name
-                                        font.pixelSize: 12
-                                        elide: Text.ElideRight
-                                        maximumLineCount: 1
+                                    ReplyPreview {
+                                        active: replyDraft.active
+                                        label: mainWindow.replyLabel(replyDraft.kind, replyDraft.preview)
+                                        formats: replyDraft.formats
+                                        foreground: theme.halfAccent
+                                        animate: !mainPagePage.keyboardInMotion
                                         width: parent.width
                                     }
                                 }
@@ -8032,7 +8130,9 @@ Window {
                         RowLayout {
                             id: chatInputBar
                             readonly property bool hasText: view.visibleEditorText.trim().length > 0
-                            readonly property int singleLineHeight: mainPagePage.isMobileLayout ? 38 : 48
+                            readonly property bool floating: mainChatContainer.floatingPanels
+                            readonly property int singleLineHeight: floating ? 38 : 48
+                            readonly property int actionWidth: floating ? 44 : 38
                             spacing: 2
                             // Android IME reset logic удалена
 
@@ -8098,7 +8198,6 @@ Window {
 
                                 messageModel.sendMessage(mid, contactServer, contactPubKey, oldText, messageTimestamp, rTo, rPreview, rKind, rIsOwn, formats)
                                 messagesList.positionViewAtEnd()
-                                contactsModel.setLastMessageAt(contactServer, contactPubKey, oldText, messageTimestamp, formats)
                                 chats.revealCurrentChat()
                                 MainSignals.emitMessageSended(mid, contactServer, contactPubKey, oldText, messageTimestamp, rTo, rPreview, rKind, rIsOwn, formats)
                                 Qt.callLater(function() {
@@ -8166,27 +8265,27 @@ Window {
                                     contactsModel.getPubKeyFingerprint(chats.currentIndex), mediaOnly)
                             }
 
-                            // The two platforms put the same controls on opposite sides of the editor.
+                            // Floating bars put emoji on the left and attachments beside the send button.
                             component ComposerSlot: Item {
                                 visible: !voiceMessageManager.recording
-                                Layout.preferredWidth: Platform.isMobile ? 34 : 38
+                                Layout.preferredWidth: chatInputBar.floating ? 34 : 38
                                 Layout.preferredHeight: chatInputBar.singleLineHeight
                                 Layout.alignment: Qt.AlignBottom
                             }
                             ComposerSlot {
                                 id: leadingSlot
-                                Layout.leftMargin: Platform.isMobile ? 2 : 0
+                                Layout.leftMargin: chatInputBar.floating ? 2 : 0
                             }
 
                             BottomButton {
                                 id: emojiButton
-                                parent: Platform.isMobile ? leadingSlot : trailingSlot
+                                parent: chatInputBar.floating ? leadingSlot : trailingSlot
                                 anchors.fill: parent
                                 focusPolicy: Qt.NoFocus
                                 icon.source: (Platform.isMobile && emojiPicker.visible) ? "resources/keyboard.svg" : "resources/smile.svg"
                                 icon.color: theme.accent
-                                icon.width: Platform.isMobile ? 26 : 24
-                                icon.height: Platform.isMobile ? 26 : 24
+                                icon.width: chatInputBar.floating ? 26 : 24
+                                icon.height: chatInputBar.floating ? 26 : 24
 
                                 onClicked: {
                                     if (chats.currentIndex === -1)
@@ -8238,7 +8337,7 @@ Window {
                                     // Mobile: inset 8px from the left edge (paired with the
                                     // width below) so the docked panel doesn't sit flush to
                                     // the screen and matches the right-side gutter.
-                                    x: Platform.isMobile ? 8 : parent.width - width
+                                    x: Platform.isMobile ? 8 : chatInputBar.floating ? 0 : parent.width - width
                                     // Mobile: shift up by safeBottomInset so the panel's bottom
                                     // edge lands where the nav bar starts, mirroring the real
                                     // keyboard (a system surface that always sits above the nav
@@ -8405,10 +8504,10 @@ Window {
                                     width: messageInputScrollView.width
                                     selectedTextColor: theme.background
                                     cursorDelegate: chatCaret.cursorDelegate
-                                    leftPadding: mainPagePage.isMobileLayout ? 8 : 6
+                                    leftPadding: chatInputBar.floating ? 8 : 6
                                     rightPadding: 10
-                                    topPadding: Platform.isMobile ? 9 : 16
-                                    bottomPadding: Platform.isMobile ? 9 : 16
+                                    topPadding: chatInputBar.floating ? 9 : 16
+                                    bottomPadding: topPadding
                                     enabled: !voiceMessageManager.recording
                                     persistentSelection: true
                                     selectionColor: theme.accent
@@ -8501,7 +8600,7 @@ Window {
 
                                     inputMethodHints: Qt.ImhMultiLine
                                     // Emoji fallback in the composer too (matches message text).
-                                    font: Fonts.emoji("Roboto", Platform.isMobile ? 15 : 14, Font.Normal)
+                                    font: Fonts.emoji("Roboto", chatInputBar.floating ? 15 : 14, Font.Normal)
                                     color: theme.accent
                                     wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                                     onCursorRectangleChanged: {
@@ -8547,7 +8646,7 @@ Window {
                                             width: parent.width
                                             text: qsTr("Type a message...")
                                             color: theme.lowAccent
-                                            font.pixelSize: Platform.isMobile ? 14 : 13
+                                            font.pixelSize: chatInputBar.floating ? 14 : 13
                                             font.family: "Roboto"
                                             elide: Text.ElideRight
                                         }
@@ -8656,13 +8755,13 @@ Window {
                             ComposerSlot { id: trailingSlot }
                             BottomButton {
                                 id: attachButton
-                                parent: Platform.isMobile ? trailingSlot : leadingSlot
+                                parent: chatInputBar.floating ? trailingSlot : leadingSlot
                                 anchors.fill: parent
                                 focusPolicy: Qt.NoFocus
                                 icon.source: "resources/attach.svg"
                                 icon.color: theme.accent
-                                icon.width: Platform.isMobile ? 32 : 30
-                                icon.height: Platform.isMobile ? 32 : 30
+                                icon.width: chatInputBar.floating ? 32 : 30
+                                icon.height: chatInputBar.floating ? 32 : 30
                                 onClicked: {
                                     if (chats.currentIndex < 0) return
                                     if (Platform.isAndroid) {
@@ -8706,7 +8805,7 @@ Window {
                                 Popup {
                                     id: attachOptionsPopup
                                     parent: attachButton
-                                    x: 0
+                                    x: chatInputBar.floating ? parent.width - width : 0
                                     y: -height - 6
                                     width: Math.max(180, attachOptionsColumn.implicitWidth)
                                     height: attachOptionsColumn.implicitHeight
@@ -8774,10 +8873,9 @@ Window {
 
                             Item {
                                 // The waves overflow this fixed composer slot.
-                                readonly property int buttonWidth: Platform.isMobile ? 44 : 38
-                                Layout.preferredWidth: buttonWidth
-                                Layout.minimumWidth: buttonWidth
-                                Layout.maximumWidth: buttonWidth
+                                Layout.preferredWidth: chatInputBar.actionWidth
+                                Layout.minimumWidth: chatInputBar.actionWidth
+                                Layout.maximumWidth: chatInputBar.actionWidth
                                 Layout.preferredHeight: chatInputBar.singleLineHeight
                                 Layout.minimumHeight: chatInputBar.singleLineHeight
                                 Layout.maximumHeight: Layout.preferredHeight
@@ -8790,7 +8888,7 @@ Window {
                                     width: voiceMessageManager.recording ? 86 : parent.width
                                     height: voiceMessageManager.recording ? Math.max(parent.height, 86) : parent.height
                                     icon.source: voiceMessageManager.recording ? "resources/send.svg" : "resources/mic.svg"
-                                    icon.color: (Platform.isMobile || voiceMessageManager.recording) ? theme.background : (enabled ? theme.accent : theme.lowAccent)
+                                    icon.color: (chatInputBar.floating || voiceMessageManager.recording) ? theme.background : (enabled ? theme.accent : theme.lowAccent)
                                     icon.width: voiceMessageManager.recording ? 34 : 24
                                     icon.height: voiceMessageManager.recording ? 34 : 24
 
@@ -8894,7 +8992,7 @@ Window {
                                         }
 
                                         Rectangle {
-                                            visible: Platform.isMobile && !voiceMessageManager.recording
+                                            visible: chatInputBar.floating && !voiceMessageManager.recording
                                             anchors.centerIn: parent
                                             width: 40
                                             height: width
@@ -8935,27 +9033,24 @@ Window {
                             }
                             BottomButton { // send button
                                 id: sendButton
-                                Layout.preferredWidth: Platform.isMobile ? 44 : 38
-                                Layout.minimumWidth: Platform.isMobile ? 44 : 38
-                                Layout.maximumWidth: Platform.isMobile ? 44 : 38
+                                Layout.preferredWidth: chatInputBar.actionWidth
+                                Layout.minimumWidth: chatInputBar.actionWidth
+                                Layout.maximumWidth: chatInputBar.actionWidth
                                 Layout.preferredHeight: chatInputBar.singleLineHeight
                                 Layout.minimumHeight: chatInputBar.singleLineHeight
                                 Layout.maximumHeight: chatInputBar.singleLineHeight
                                 Layout.alignment: Qt.AlignBottom // bottom button
                                 Layout.rightMargin: 0
                                 icon.source: "resources/send.svg"
-                                icon.color: Platform.isMobile ? theme.background : theme.accent
+                                icon.color: chatInputBar.floating ? theme.background : theme.accent
                                 icon.width: 24
                                 icon.height: 24
                                 visible: chatInputBar.hasText && !voiceMessageManager.recording
 
-                                // Accent send circle (mobile): 40 = single-line pill height
-                                // (38 row + 2×4 overhang = 46) minus a 3px inset on top/right/
-                                // bottom; vertically centered on the bottom-pinned button, so it
-                                // sits inside the pill and never grows as the input expands.
+                                // Keep the action centered in the bottom row as the editor grows.
                                 Rectangle {
                                     z: -1
-                                    visible: Platform.isMobile && sendButton.enabled
+                                    visible: chatInputBar.floating && sendButton.enabled
                                     width: 40
                                     height: 40
                                     radius: height / 2
@@ -9495,7 +9590,7 @@ Window {
                         interval: Qt.styleHints.mouseDoubleClickInterval
                     }
                     anchors.bottom: parent.bottom
-                    anchors.bottomMargin: mainPagePage.isMobileLayout ? bottomNavBar.height + 26 : 12
+                    anchors.bottomMargin: mainPagePage.isMobileLayout ? bottomNavBar.occupiedHeight + 8 : 12
                     x: sideBar.x + (sideBar.width - width) / 2
                     width: Math.min(sideBar.width - 24, Math.max(148, implicitContentWidth + 40))
                     height: 44
@@ -9730,12 +9825,18 @@ Window {
             }
 
             readonly property var sections: [
-                { key: "general", title: qsTr("General"), icon: "resources/settings.svg" },
-                { key: "profile", title: qsTr("Profile"), icon: "resources/profile.svg" },
-                { key: "appearance", title: qsTr("Appearance"), icon: "resources/brush.svg" },
-                { key: "notifications", title: qsTr("Notifications"), icon: "resources/bell.svg" },
-                { key: "behavior", title: qsTr("Behavior"), icon: "resources/sliders.svg" },
-                { key: "io", title: "IO", icon: "resources/mic.svg" }
+                { key: "general", title: qsTr("General"), icon: "resources/navigation/settings.svg",
+                  description: qsTr("Language, server, updates") },
+                { key: "profile", title: qsTr("Profile"), icon: "resources/profile.svg",
+                  description: qsTr("Photo, name, bio") },
+                { key: "appearance", title: qsTr("Appearance"), icon: "resources/brush.svg",
+                  description: qsTr("Theme, wallpaper, glass effects") },
+                { key: "notifications", title: qsTr("Notifications"), icon: "resources/bell.svg",
+                  description: qsTr("Alerts and chat sounds") },
+                { key: "behavior", title: qsTr("Behavior"), icon: "resources/sliders.svg",
+                  description: qsTr("Auto-downloads, calls, previews") },
+                { key: "io", title: "IO", icon: "resources/mic.svg",
+                  description: qsTr("Microphone selection") }
             ]
             property string section: Platform.isMobile ? "" : "general"
             readonly property var currentSection: sections.find(item => item.key === section)
@@ -9762,14 +9863,14 @@ Window {
             ScrollView {
                 id: sectionMenu
                 visible: !Platform.isMobile || !settingsPageRoot.section
-                width: Platform.isMobile ? parent.width : Math.min(244, parent.width * 0.3)
+                width: Platform.isMobile ? parent.width : Math.min(280, Math.max(220, parent.width * 0.32))
                 height: parent.height
                 clip: true
                 contentWidth: availableWidth
                 leftPadding: Platform.isMobile ? 12 : 16
                 rightPadding: leftPadding
                 topPadding: Platform.isMobile ? 8 : 20
-                bottomPadding: Platform.isMobile ? 90 : 20
+                bottomPadding: Platform.isMobile ? bottomNavBar.occupiedHeight + 14 : 20
                 ScrollBar.vertical: PatronusScrollBar {
                     parent: sectionMenu
                     x: sectionMenu.mirrored ? 0 : sectionMenu.width - width
@@ -9795,47 +9896,103 @@ Window {
                         font.pixelSize: 26
                         font.weight: Font.Medium
                     }
-                    Repeater {
-                        model: settingsPageRoot.sections
-                        delegate: Button {
-                            id: sectionButton
-                            required property var modelData
-                            HoverHandler { cursorShape: Qt.PointingHandCursor }
-                            Layout.fillWidth: true
-                            implicitHeight: Math.max(52, contentItem.implicitHeight + 20)
-                            topInset: 0
-                            bottomInset: 0
-                            leftPadding: 14
-                            rightPadding: 14
-                            hoverEnabled: !Platform.isMobile
-                            highlighted: settingsPageRoot.section === modelData.key
-                            text: modelData.title
-                            onClicked: settingsPageRoot.selectSection(modelData.key)
-                            contentItem: RowLayout {
-                                spacing: 10
-                                ColorImage {
-                                    Layout.preferredWidth: 18
-                                    Layout.preferredHeight: 18
-                                    source: sectionButton.modelData.icon
-                                    accentColor: sectionLabel.color
-                                }
-                                Text {
-                                    id: sectionLabel
+                    Pane {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.topMargin: 10
+                        padding: 0
+                        background: Rectangle {
+                            id: menuSurface
+                            radius: 16
+                            color: theme.background
+                            PanelBorder { edgeColor: mainWindow.messageBubbleRim }
+                        }
+                        contentItem: ColumnLayout {
+                            spacing: 0
+                            Repeater {
+                                model: settingsPageRoot.sections
+                                delegate: Button {
+                                    id: sectionButton
+                                    required property var modelData
+                                    readonly property int highlightInset: 4
+                                    HoverHandler { cursorShape: Qt.PointingHandCursor }
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
-                                    text: sectionButton.text
-                                    color: sectionButton.highlighted ? theme.accent : theme.halfAccent
-                                    font.family: geologicaFont.name
-                                    font.pixelSize: 15
-                                    font.weight: sectionButton.highlighted ? Font.Medium : Font.Normal
-                                    wrapMode: Text.Wrap
+                                    implicitHeight: Math.max(56, implicitContentHeight + topPadding + bottomPadding)
+                                    topInset: highlightInset
+                                    bottomInset: highlightInset
+                                    leftInset: highlightInset
+                                    rightInset: highlightInset
+                                    verticalPadding: 8
+                                    leftPadding: Platform.isMobile ? 16 : 12
+                                    rightPadding: leftPadding
+                                    hoverEnabled: !Platform.isMobile
+                                    highlighted: settingsPageRoot.section === modelData.key
+                                    text: modelData.title
+                                    Accessible.description: modelData.description
+                                    onClicked: settingsPageRoot.selectSection(modelData.key)
+                                    contentItem: RowLayout {
+                                        spacing: Platform.isMobile ? 16 : 10
+                                        Rectangle {
+                                            implicitWidth: 28
+                                            implicitHeight: 28
+                                            radius: 10
+                                            color: Qt.alpha(theme.accent, 0.13)
+                                            ColorImage {
+                                                anchors.centerIn: parent
+                                                width: 20
+                                                height: 20
+                                                source: sectionButton.modelData.icon
+                                                accentColor: theme.accent
+                                            }
+                                        }
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            spacing: 3
+                                            Text {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                text: sectionButton.text
+                                                color: sectionButton.highlighted ? theme.accent : theme.halfAccent
+                                                font.family: geologicaFont.name
+                                                font.pixelSize: 15
+                                                font.weight: sectionButton.highlighted ? Font.Medium : Font.Normal
+                                                wrapMode: Text.Wrap
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                text: sectionButton.modelData.description
+                                                color: Qt.alpha(theme.text, 0.62)
+                                                font.family: geologicaFont.name
+                                                font.pixelSize: 12
+                                                wrapMode: Text.Wrap
+                                            }
+                                        }
+                                    }
+                                    background: ChatRowBackground {
+                                        radius: Math.max(0, menuSurface.radius - sectionButton.highlightInset)
+                                        pressed: sectionButton.down
+                                        visible: sectionButton.highlighted || sectionButton.hovered
+                                            || sectionButton.visualFocus || sectionButton.down
+                                    }
                                 }
                             }
-                            background: ChatRowBackground {
-                                selected: sectionButton.highlighted
-                                visible: selected || sectionButton.hovered || sectionButton.down || sectionButton.visualFocus
-                            }
                         }
+                    }
+                    Text {
+                        readonly property string platformName: Platform.isMobile ? "Android"
+                            : Platform.useMacWindowFrame ? "macOS" : Platform.os === "windows" ? "Windows" : "Linux"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.topMargin: 14
+                        horizontalAlignment: Text.AlignHCenter
+                        text: "Patronus " + Qt.application.version + " · " + platformName
+                        color: Qt.alpha(theme.text, 0.5)
+                        font.family: geologicaFont.name
+                        font.pixelSize: 12
+                        wrapMode: Text.Wrap
                     }
                 }
             }
@@ -9952,17 +10109,18 @@ Window {
                             selected: settingsPageRoot.section === "io"
                             sourceComponent: ioContent
                         }
-                        BusyIndicator {
-                            Layout.alignment: Qt.AlignHCenter
-                            running: appearanceSection.selected && appearanceSection.status === Loader.Loading
-                            visible: running
-                        }
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 30
                             color: "transparent"
                         }
                     }
+                }
+
+                BusyIndicator {
+                    anchors.centerIn: parent
+                    running: appearanceSection.selected && appearanceSection.status === Loader.Loading
+                    visible: running
                 }
 
                 Component {
@@ -11702,7 +11860,7 @@ Window {
                 id: contactViewport
                 anchors.fill: parent
                 anchors.topMargin: contactBack.y + contactBack.height + 8
-                anchors.bottomMargin: Platform.isMobile ? 80 + mainWindow.safeBottomInset : 16
+                anchors.bottomMargin: Platform.isMobile ? bottomNavBar.occupiedHeight + 4 + mainWindow.safeBottomInset : 16
                 clip: true
                 contentWidth: width
                 contentHeight: Math.max(height, contactLayout.implicitHeight + 40)

@@ -500,6 +500,10 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Yesterday</source>
+        <translation>Wczoraj</translation>
+    </message>
+    <message>
         <source>Mono</source>
         <translation>Stała szerokość</translation>
     </message>
@@ -586,6 +590,30 @@
     <message>
         <source>Behavior</source>
         <translation>Zachowanie</translation>
+    </message>
+    <message>
+        <source>Language, server, updates</source>
+        <translation>Język, serwer, aktualizacje</translation>
+    </message>
+    <message>
+        <source>Photo, name, bio</source>
+        <translation>Zdjęcie, imię, opis</translation>
+    </message>
+    <message>
+        <source>Theme, wallpaper, glass effects</source>
+        <translation>Motyw, tapeta, efekt szkła</translation>
+    </message>
+    <message>
+        <source>Alerts and chat sounds</source>
+        <translation>Alerty i dźwięki czatów</translation>
+    </message>
+    <message>
+        <source>Auto-downloads, calls, previews</source>
+        <translation>Automatyczne pobieranie, połączenia, podgląd</translation>
+    </message>
+    <message>
+        <source>Microphone selection</source>
+        <translation>Wybór mikrofonu</translation>
     </message>
     <message>
         <source>Header gradient position</source>
