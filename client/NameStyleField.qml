@@ -145,6 +145,7 @@ ColumnLayout {
                 // Each preset is shown rendered in its own style.
                 delegate: MenuItem {
                     id: presetItem
+                    hoverEnabled: !Platform.isMobile
                     required property var modelData
                     width: pickerButton.width
                     height: 42
@@ -153,7 +154,7 @@ ColumnLayout {
                     rightPadding: 12
 
                     background: Rectangle {
-                        color: presetItem.highlighted
+                        color: presetItem.hoverEnabled && presetItem.highlighted
                                ? Qt.lighter(root.backgroundColor, 1.3)
                                : root.backgroundColor
                     }

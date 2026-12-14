@@ -5,6 +5,8 @@ import QtQuick.Layouts
 
 MenuItem {
     id: control
+    hoverEnabled: !Platform.isMobile
+    readonly property bool showHighlight: hoverEnabled && highlighted
 
     FontLoader {
         id: geologicaFont
@@ -16,6 +18,7 @@ MenuItem {
     }
 
     HoverHandler {
+        enabled: control.hoverEnabled
         cursorShape: Qt.PointingHandCursor
     }
 
@@ -83,7 +86,7 @@ MenuItem {
             text: control.text
             font.family: geologicaFont.name
             font.pixelSize: 12
-            color: isRed ? control.colorRedAccent : (control.highlighted ? control.colorAccent : control.colorAccent)
+            color: isRed ? control.colorRedAccent : control.colorAccent
             horizontalAlignment: leftAlign ? Text.AlignLeft : Text.AlignRight
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignVCenter
@@ -96,7 +99,9 @@ MenuItem {
             text: control.hotKey
             font.family: geologicaFont.name
             font.pixelSize: 10
-            color: !control.hotKeyVisible ? "transparent" : (isRed ? control.colorRedAccent : (control.highlighted ? control.colorAccent : Qt.darker(control.colorAccent, 1.2)))
+            color: !control.hotKeyVisible ? "transparent"
+                   : control.isRed ? control.colorRedAccent
+                   : control.showHighlight ? control.colorAccent : Qt.darker(control.colorAccent, 1.2)
             horizontalAlignment: Text.AlignRight
             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
 
@@ -105,12 +110,9 @@ MenuItem {
     }
 
     background: Rectangle {
-        // Transparent when not highlighted so the menu's elevated
-        // chatPanelSurface shows through; hover = that surface lifted ~3%
-        // toward white (a subtle brighten), applied as a translucent white
-        // overlay so it works on every theme — the old colorHighlighted
-        // (adjustContrast of the background) went black on dark themes.
-        color: control.highlighted ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
+        // A menu can keep its current item highlighted after a touch,
+        // even when hover events are disabled.
+        color: control.showHighlight ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
         radius: 8
         anchors.fill: parent
         anchors.margins: 2

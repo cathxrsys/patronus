@@ -65,7 +65,8 @@ ComboBox {
     delegate: ItemDelegate {
         id: option
         required property int index
-        highlighted: control.highlightedIndex === index
+        hoverEnabled: !Platform.isMobile
+        highlighted: hoverEnabled && control.highlightedIndex === index
 
         width: control.width
         padding: 10

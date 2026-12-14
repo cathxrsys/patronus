@@ -15,6 +15,13 @@ Item {
     readonly property alias desktopEditMenu: menu
     DesktopEditMenu { id: menu; host: scene }
     BubbleMenu {
+        id: singleActionMenu
+        host: scene
+        backdrop: area
+        compact: false
+        BubbleMenu.Entry { text: "Contact info"; hoverEnabled: false }
+    }
+    BubbleMenu {
         id: messageMenu
         host: scene
         backdrop: area
@@ -189,9 +196,27 @@ Item {
             compare(menu.x, 56)
             compare(area.selectedText, "hello")
         }
+        function test_singleActionTouchHighlight() {
+            const entry = singleActionMenu.itemAt(0)
+            for (let i = 0; i < 2; ++i) {
+                singleActionMenu.open()
+                tryCompare(singleActionMenu, "opened", true)
+                // Qt may keep the only row current even without a pointer.
+                singleActionMenu.currentIndex = 0
+                verify(entry.highlighted)
+                compare(entry.background.color.a, 0)
+                const finger = touchEvent(entry)
+                finger.press(0, entry, 20, 20).commit()
+                compare(entry.background.color.a, 0)
+                finger.release(0, entry, 20, 20).commit()
+                tryCompare(singleActionMenu, "visible", false)
+            }
+        }
         function test_messageMenuStyle() {
             messageMenu.open()
             tryCompare(messageMenu, "opened", true)
+            messageMenu.currentIndex = 0
+            verify(messageMenu.itemAt(0).background.color.a > 0)
             compare(messageMenu.background.bottomLeftRadius, 14)
             compare(messageMenu.background.color, scene.messageBubbleFill)
             compare(messageMenu.height, 3 * 32 + 6)

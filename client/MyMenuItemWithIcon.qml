@@ -5,6 +5,8 @@ import QtQuick.Layouts
 
 MenuItem {
     id: control
+    hoverEnabled: !Platform.isMobile
+    readonly property bool showHighlight: hoverEnabled && highlighted
 
     FontLoader {
         id: geologicaFont
@@ -27,6 +29,7 @@ MenuItem {
     implicitHeight: 30
 
     HoverHandler {
+        enabled: control.hoverEnabled
         cursorShape: Qt.PointingHandCursor
     }
 
@@ -53,7 +56,7 @@ MenuItem {
             text: control.text
             font.family: geologicaFont.name
             font.pixelSize: 12
-            color: control.isRed ? theme.redAccent : (control.highlighted ? control.accentColor : control.Material.foreground)
+            color: control.isRed ? theme.redAccent : (control.showHighlight ? control.accentColor : control.Material.foreground)
             //horizontalAlignment: leftAlign ? Text.AlignLeft : Text.AlignRight
             Layout.alignment: leftAlign ? Qt.AlignLeft | Qt.AlignVCenter : Qt.AlignRight | Qt.AlignVCenter
 
@@ -65,7 +68,7 @@ MenuItem {
             text: control.hotKey
             font.family: geologicaFont.name
             font.pixelSize: 10
-            color: control.isRed ? theme.redAccent : (control.highlighted ? control.accentColor : control.Material.foreground)
+            color: control.isRed ? theme.redAccent : (control.showHighlight ? control.accentColor : control.Material.foreground)
             horizontalAlignment: Text.AlignRight
             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
 
@@ -76,7 +79,7 @@ MenuItem {
     background: Rectangle {
         // Transparent base lets the menu's elevated chatPanelSurface show through;
         // hover brightens the surface ~3% via a theme-agnostic white overlay.
-        color: control.highlighted ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
+        color: control.showHighlight ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
         radius: 8
         anchors.fill: parent
         anchors.margins: 2
