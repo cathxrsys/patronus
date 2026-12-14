@@ -604,6 +604,14 @@
         <translation>Pas de derulare</translation>
     </message>
     <message>
+        <source>Word wrap</source>
+        <translation>Încadrare automată a textului</translation>
+    </message>
+    <message>
+        <source>Use the active theme&apos;s background</source>
+        <translation>Folosește fundalul temei active</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Culoare de accent pentru mesajele primite</translation>
     </message>

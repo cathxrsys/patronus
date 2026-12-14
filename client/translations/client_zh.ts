@@ -604,6 +604,14 @@
         <translation>滚动步长</translation>
     </message>
     <message>
+        <source>Word wrap</source>
+        <translation>自动换行</translation>
+    </message>
+    <message>
+        <source>Use the active theme&apos;s background</source>
+        <translation>使用当前主题的背景</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>为收到的消息使用强调色</translation>
     </message>

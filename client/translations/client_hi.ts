@@ -1545,6 +1545,14 @@ You can compare it with the fingerprint shown on their device.</source>
         <translation>स्क्रॉल की दूरी</translation>
     </message>
     <message>
+        <source>Word wrap</source>
+        <translation>वर्ड रैप</translation>
+    </message>
+    <message>
+        <source>Use the active theme&apos;s background</source>
+        <translation>सक्रिय थीम की पृष्ठभूमि इस्तेमाल करें</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>प्राप्त संदेशों के लिए ऐक्सेंट रंग</translation>
     </message>

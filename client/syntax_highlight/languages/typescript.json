@@ -1,0 +1,10 @@
+{
+  "aliases": ["ts", "tsx", "mts", "cts"],
+  "extends": "javascript",
+  "keywords": [
+    "abstract", "accessor", "asserts", "declare", "enum", "implements", "infer", "interface",
+    "is", "keyof", "module", "namespace", "override", "private", "protected", "public",
+    "readonly", "satisfies", "type", "unique", "using"
+  ],
+  "types": ["any", "bigint", "boolean", "never", "number", "object", "string", "symbol", "unknown"]
+}

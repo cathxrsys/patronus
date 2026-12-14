@@ -1,0 +1,29 @@
+{
+  "aliases": ["mysql", "sqlite", "postgres", "postgresql", "plsql", "tsql"],
+  "lineComments": ["--"],
+  "blockComment": ["/*", "*/"],
+  "multilineStrings": ["'", "\"", "`"],
+  "insensitive": true,
+  "keywords": [
+    "add", "all", "alter", "analyze", "and", "any", "as", "asc", "authorization", "begin",
+    "between", "by", "cascade", "case", "check", "column", "commit", "constraint", "create",
+    "cross", "database", "default", "delete", "desc", "distinct", "drop", "else", "end",
+    "except", "exists", "explain", "fetch", "for", "foreign", "from", "full", "grant",
+    "group", "having", "if", "in", "index", "inner", "insert", "intersect", "into", "is",
+    "join", "key", "left", "like", "limit", "not", "offset", "on", "or", "order", "outer",
+    "over", "partition", "primary", "procedure", "references", "returning", "right",
+    "rollback", "row", "rows", "schema", "select", "set", "table", "then", "transaction",
+    "trigger", "truncate", "union", "unique", "update", "using", "values", "view", "when",
+    "where", "with"
+  ],
+  "types": [
+    "bigint", "binary", "bit", "blob", "bool", "boolean", "char", "date", "datetime",
+    "decimal", "double", "float", "int", "integer", "json", "numeric", "real", "smallint",
+    "text", "time", "timestamp", "varchar"
+  ],
+  "constants": ["true", "false", "null"],
+  "builtins": [
+    "avg", "coalesce", "count", "max", "min", "sum", "now", "lower", "upper", "concat",
+    "length", "round"
+  ]
+}

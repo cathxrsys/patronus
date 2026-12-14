@@ -1,0 +1,25 @@
+{
+  "aliases": [],
+  "lineComments": ["//"],
+  "strings": ["\"", "'"],
+  "wordChars": "@",
+  "capitalTypes": true,
+  "variables": true,
+  "keywords": [
+    "addrspace", "align", "allowzero", "and", "anyframe", "anytype", "asm", "async",
+    "callconv", "comptime", "const", "enum", "error", "export", "extern", "fn", "inline",
+    "linksection", "noalias", "noinline", "nosuspend", "opaque", "or", "orelse", "packed",
+    "pub", "resume", "struct", "suspend", "test", "threadlocal", "union", "unreachable",
+    "usingnamespace", "var", "volatile"
+  ],
+  "control": [
+    "await", "break", "catch", "continue", "defer", "else", "errdefer", "for", "if",
+    "return", "switch", "try", "while"
+  ],
+  "types": [
+    "bool", "void", "type", "usize", "isize", "i8", "i16", "i32", "i64", "i128", "u8", "u16",
+    "u32", "u64", "u128", "f16", "f32", "f64", "f128", "anyerror", "noreturn",
+    "comptime_int", "comptime_float"
+  ],
+  "constants": ["true", "false", "null", "undefined"]
+}

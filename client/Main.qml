@@ -732,6 +732,7 @@ Window {
 
     property bool smoothChatScrolling: false
     property bool accentIncomingMessages: false
+    property bool useThemeCodeBackground: true
     property bool liveMediaPreviewEnabled: Settings.getBoolSetting("liveMediaPreview", true)
 
     function setTheme(themeKey) {
@@ -4504,6 +4505,7 @@ Window {
                 chatScrollPreferences.restore()
                 mainWindow.smoothChatScrolling = Settings.getBoolSetting("smoothChatScrolling", false)
                 mainWindow.accentIncomingMessages = Settings.getBoolSetting("accentIncomingMessages", false)
+                mainWindow.useThemeCodeBackground = Settings.getBoolSetting("useThemeCodeBackground", true)
                 refreshHomeServerStatus()
                 UpdateManager.checkAutomatically()
             }
@@ -10298,6 +10300,16 @@ Window {
                                 settingText: qsTr("Accent color for incoming messages")
                                 defaultValue: false
                                 onToggled: checked => mainWindow.accentIncomingMessages = checked
+                            }
+                        }
+                        SettingsPanel {
+                            heading: qsTr("Code")
+                            BoolSetting {
+                                accentColor: theme.accent
+                                settingName: "useThemeCodeBackground"
+                                settingText: qsTr("Use the active theme's background")
+                                defaultValue: true
+                                onToggled: checked => mainWindow.useThemeCodeBackground = checked
                             }
                         }
                         SettingsPanel {

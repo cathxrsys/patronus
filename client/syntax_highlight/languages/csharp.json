@@ -1,0 +1,28 @@
+{
+  "aliases": ["cs", "c#", "dotnet"],
+  "lineComments": ["//"],
+  "blockComment": ["/*", "*/"],
+  "strings": ["\"", "'"],
+  "directives": true,
+  "capitalTypes": true,
+  "multilineStrings": ["\"\"\"", ["@\"", "\""]],
+  "variables": true,
+  "keywords": [
+    "abstract", "as", "async", "base", "checked", "class", "const", "delegate", "enum",
+    "event", "explicit", "extern", "fixed", "get", "global", "implicit", "in", "init",
+    "interface", "internal", "is", "lock", "namespace", "new", "operator", "out", "override",
+    "params", "partial", "private", "protected", "public", "readonly", "record", "ref",
+    "required", "sealed", "set", "sizeof", "stackalloc", "static", "struct", "this",
+    "typeof", "unchecked", "unsafe", "var", "virtual", "volatile", "where"
+  ],
+  "control": [
+    "await", "break", "case", "catch", "continue", "default", "do", "else", "finally", "for",
+    "foreach", "goto", "if", "return", "switch", "throw", "try", "using", "when", "while",
+    "yield"
+  ],
+  "types": [
+    "bool", "byte", "char", "decimal", "double", "dynamic", "float", "int", "long", "object",
+    "sbyte", "short", "string", "uint", "ulong", "ushort", "void"
+  ],
+  "constants": ["true", "false", "null"]
+}

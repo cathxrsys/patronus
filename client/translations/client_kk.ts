@@ -604,6 +604,14 @@
         <translation>Айналдыру қадамы</translation>
     </message>
     <message>
+        <source>Word wrap</source>
+        <translation>Жолдарды тасымалдау</translation>
+    </message>
+    <message>
+        <source>Use the active theme&apos;s background</source>
+        <translation>Белсенді тақырыптың фонын пайдалану</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Кіріс хабарлар үшін екпін түсі</translation>
     </message>

@@ -1,0 +1,23 @@
+{
+  "aliases": [],
+  "lineComments": ["//"],
+  "blockComment": ["/*", "*/"],
+  "strings": ["\"", "'"],
+  "capitalTypes": true,
+  "multilineStrings": ["\"\"\"", "'''"],
+  "variables": true,
+  "keywords": [
+    "abstract", "as", "async", "base", "class", "const", "covariant", "deferred", "enum",
+    "extends", "extension", "external", "factory", "final", "get", "hide", "implements",
+    "in", "interface", "is", "late", "library", "mixin", "new", "of", "on", "operator",
+    "part", "required", "sealed", "set", "show", "static", "super", "sync", "this",
+    "typedef", "var"
+  ],
+  "control": [
+    "assert", "await", "break", "case", "catch", "continue", "default", "do", "else",
+    "export", "finally", "for", "if", "import", "rethrow", "return", "switch", "throw",
+    "try", "when", "while", "with", "yield"
+  ],
+  "types": ["bool", "double", "dynamic", "int", "num", "void"],
+  "constants": ["true", "false", "null"]
+}

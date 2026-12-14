@@ -1,0 +1,25 @@
+{
+  "aliases": ["js", "jsx", "mjs", "cjs", "node", "nodejs"],
+  "lineComments": ["//"],
+  "blockComment": ["/*", "*/"],
+  "strings": ["\"", "'"],
+  "multilineStrings": ["`"],
+  "wordChars": "$",
+  "capitalTypes": true,
+  "variables": true,
+  "keywords": [
+    "async", "class", "const", "debugger", "delete", "extends", "function", "get", "in",
+    "instanceof", "let", "new", "set", "static", "super", "this", "typeof", "var", "void"
+  ],
+  "control": [
+    "as", "await", "break", "case", "catch", "continue", "default", "do", "else", "export",
+    "finally", "for", "from", "if", "import", "of", "return", "switch", "throw", "try",
+    "while", "with", "yield"
+  ],
+  "constants": ["true", "false", "null", "undefined", "NaN", "Infinity"],
+  "builtins": [
+    "require", "parseInt", "parseFloat",
+    "isNaN", "isFinite", "setTimeout", "setInterval", "clearTimeout", "clearInterval",
+    "fetch"
+  ]
+}

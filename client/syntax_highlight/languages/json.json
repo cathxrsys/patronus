@@ -1,0 +1,6 @@
+{
+  "aliases": ["jsonl", "ndjson"],
+  "strings": ["\""],
+  "keys": true,
+  "constants": ["true", "false", "null"]
+}

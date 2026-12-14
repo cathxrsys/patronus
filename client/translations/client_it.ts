@@ -604,6 +604,14 @@
         <translation>Passo di scorrimento</translation>
     </message>
     <message>
+        <source>Word wrap</source>
+        <translation>A capo automatico</translation>
+    </message>
+    <message>
+        <source>Use the active theme&apos;s background</source>
+        <translation>Usa lo sfondo del tema attivo</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Colore di accento per i messaggi ricevuti</translation>
     </message>

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Material
+import App.Ui 1.0
 
 Rectangle {
     id: block
@@ -11,7 +12,7 @@ Rectangle {
     required property string language
     readonly property alias editor: source
     signal copyCode(string text)
-    signal foldToggled()
+    signal layoutToggled()
     readonly property var lines: code.split("\n")
     readonly property bool foldable: lines.length >= 10
     property bool expanded: false
@@ -26,16 +27,20 @@ Rectangle {
         }
         return positions
     }
-    readonly property color ink: host.theme.text
+    readonly property bool oled: highlighter.supported && !highlighter.highContrast
+    readonly property color ink: oled ? "#d4d4d4" : host.theme.text
     readonly property color subtle: host.theme.halfAccent
     radius: 9
-    color: host.theme.codeBackground
+    color: oled && !host.useThemeCodeBackground ? "#000000" : host.theme.codeBackground
     PanelBorder {
         edgeColor: block.host.messageBubbleRim
         z: 1
     }
     implicitHeight: header.height + listing.height + (foldable ? footer.height : 10)
-    onCodeChanged: expanded = false
+    onCodeChanged: {
+        expanded = false
+        wrapButton.checked = true
+    }
     function copy() {
         block.copyCode(code)
         copied.restart()
@@ -50,7 +55,7 @@ Rectangle {
             anchors.left: parent.left
             anchors.leftMargin: 12
             anchors.verticalCenter: parent.verticalCenter
-            anchors.right: copyIcon.left
+            anchors.right: wrapButton.left
             anchors.rightMargin: 10
             text: block.language || qsTranslate("Main", "Code")
             textFormat: Text.PlainText
@@ -60,15 +65,51 @@ Rectangle {
             font.weight: Font.Medium
             color: block.subtle
         }
-        ColorImage {
-            id: copyIcon
+        MouseArea {
+            anchors.left: parent.left
+            anchors.right: wrapButton.left
+            height: parent.height
+            cursorShape: Qt.PointingHandCursor
+            onClicked: block.copy()
+        }
+        AbstractButton {
+            id: wrapButton
+            anchors.right: copyButton.left
+            width: 36
+            height: parent.height
+            checkable: true
+            checked: true
+            text: qsTranslate("Main", "Word wrap")
+            Accessible.name: text
+            ToolTip.text: text
+            ToolTip.delay: 500
+            ToolTip.visible: !block.mobile && hovered
+            onToggled: block.layoutToggled()
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            ColorImage {
+                anchors.centerIn: parent
+                width: 19
+                height: 19
+                source: wrapButton.checked ? "resources/text-wrap.svg" : "resources/text-wrap-disabled.svg"
+                accentColor: wrapButton.down ? block.host.theme.accent : block.subtle
+            }
+        }
+        AbstractButton {
+            id: copyButton
             anchors.right: parent.right
-            anchors.rightMargin: 10
-            anchors.verticalCenter: parent.verticalCenter
-            source: copied.running ? "resources/checked.svg" : "resources/copy.svg"
-            accentColor: copied.running ? block.host.theme.accent : block.subtle
-            width: 15
-            height: 15
+            width: 36
+            height: parent.height
+            text: copied.running ? qsTranslate("Main", "Copied") : qsTranslate("Main", "Copy")
+            Accessible.name: text
+            onClicked: block.copy()
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            ColorImage {
+                anchors.centerIn: parent
+                source: copied.running ? "resources/checked.svg" : "resources/copy.svg"
+                accentColor: copied.running ? block.host.theme.accent : block.subtle
+                width: 15
+                height: 15
+            }
         }
         Rectangle {
             anchors.bottom: parent.bottom
@@ -76,21 +117,13 @@ Rectangle {
             height: 1
             color: block.host.messageBubbleRim
         }
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: block.copy()
-        }
-        Accessible.role: Accessible.Button
-        Accessible.name: copied.running ? qsTranslate("Main", "Copied") : qsTranslate("Main", "Copy")
-        Accessible.onPressAction: block.copy()
     }
 
     Item {
         id: listing
         anchors.top: header.bottom
         width: parent.width
-        height: source.y + source.height
+        height: viewport.y + viewport.height + (viewport.overflow ? scrollBar.height : 0)
         readonly property real gutter: 17 + Math.max(2, String(block.lines.length).length) * 7.3
         Repeater {
             model: block.starts
@@ -101,7 +134,7 @@ Rectangle {
                 y: {
                     const layoutWidth = source.width
                     const layoutHeight = source.contentHeight
-                    return source.y + source.positionToRectangle(Math.min(modelData, source.length)).y
+                    return viewport.y + source.positionToRectangle(Math.min(modelData, source.length)).y
                 }
                 width: listing.gutter - 10
                 horizontalAlignment: Text.AlignRight
@@ -111,30 +144,63 @@ Rectangle {
                 opacity: 0.55
             }
         }
-        MessageText {
-            id: source
+        Flickable {
+            id: viewport
             x: listing.gutter
             y: 8
             width: Math.max(1, parent.width - x - 10)
-            host: block.host
-            backdrop: block.backdrop
-            mobile: block.mobile
-            textFormat: TextEdit.PlainText
-            text: block.folded ? block.lines.slice(0, block.visibleLineCount).join("\n") : block.code
-            font.family: "JetBrains Mono"
-            font.pixelSize: 12
-            color: block.ink
-            onTapped: block.copy()
-            TapHandler {
-                enabled: !block.mobile
-                onTapped: if (source.selectionStart === source.selectionEnd) block.copy()
+            height: source.height
+            contentWidth: Math.max(width, source.width)
+            contentHeight: height
+            readonly property bool overflow: !wrapButton.checked && contentWidth > width
+            clip: overflow
+            interactive: overflow
+            flickableDirection: Flickable.HorizontalFlick
+            boundsBehavior: Flickable.StopAtBounds
+            onOverflowChanged: if (!overflow) {
+                cancelFlick()
+                contentX = 0
+            }
+            ScrollBar.horizontal: PatronusScrollBar {
+                id: scrollBar
+                parent: listing
+                x: viewport.x
+                y: viewport.y + viewport.height
+                width: viewport.width
+                implicitHeight: 8
+                thumbColor: block.subtle
+                interactive: !block.mobile
+            }
+            MessageText {
+                id: source
+                wrapMode: wrapButton.checked ? TextEdit.WrapAtWordBoundaryOrAnywhere : TextEdit.NoWrap
+                width: wrapButton.checked ? viewport.width : undefined
+                host: block.host
+                backdrop: block.backdrop
+                mobile: block.mobile
+                textFormat: TextEdit.PlainText
+                text: block.folded ? block.lines.slice(0, block.visibleLineCount).join("\n") : block.code
+                font.family: "JetBrains Mono"
+                font.pixelSize: 12
+                color: block.ink
+                SyntaxHighlighter {
+                    id: highlighter
+                    textDocument: source.textDocument
+                    language: block.language
+                    highContrast: block.host.currentThemeKey === "highContrast"
+                }
+                onTapped: block.copy()
+                TapHandler {
+                    enabled: !block.mobile
+                    onTapped: if (source.selectionStart === source.selectionEnd) block.copy()
+                }
             }
         }
         Rectangle {
             visible: block.folded && !source.showingHandles
-            anchors.bottom: parent.bottom
+            anchors.bottom: viewport.bottom
             width: parent.width
-            height: Math.min(54, parent.height)
+            height: Math.min(54, viewport.height)
             gradient: Gradient {
                 GradientStop { position: 0; color: Qt.alpha(block.color, 0) }
                 GradientStop { position: 1; color: block.color }
@@ -157,7 +223,7 @@ Rectangle {
                            : qsTranslate("Main", "Collapse")
         onClicked: {
             block.expanded = !block.expanded
-            block.foldToggled()
+            block.layoutToggled()
         }
         MouseArea {
             anchors.fill: parent

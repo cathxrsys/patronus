@@ -604,6 +604,14 @@
         <translation>Pas de défilement</translation>
     </message>
     <message>
+        <source>Word wrap</source>
+        <translation>Retour automatique à la ligne</translation>
+    </message>
+    <message>
+        <source>Use the active theme&apos;s background</source>
+        <translation>Utiliser le fond du thème actif</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Couleur d’accentuation pour les messages reçus</translation>
     </message>

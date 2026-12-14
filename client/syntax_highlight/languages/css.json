@@ -1,0 +1,15 @@
+{
+  "aliases": [],
+  "blockComment": ["/*", "*/"],
+  "strings": ["\"", "'"],
+  "keys": true,
+  "wordChars": "-#@",
+  "keywords": [
+    "@import", "@media", "@keyframes", "@supports", "@font-face", "@layer", "@charset",
+    "@container", "@page", "@namespace", "@property", "@scope"
+  ],
+  "constants": [
+    "important", "inherit", "initial", "unset", "revert", "none", "auto", "transparent",
+    "currentColor"
+  ]
+}

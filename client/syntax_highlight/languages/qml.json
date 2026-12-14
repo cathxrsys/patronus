@@ -1,0 +1,11 @@
+{
+  "aliases": ["qtquick"],
+  "extends": "javascript",
+  "keys": true,
+  "keywords": ["property", "readonly", "required", "alias", "signal", "on", "component", "pragma"],
+  "types": [
+    "bool", "color", "date", "double", "enumeration", "font", "int", "list", "matrix4x4",
+    "point", "quaternion", "real", "rect", "size", "string", "url", "var", "vector2d",
+    "vector3d", "vector4d"
+  ]
+}

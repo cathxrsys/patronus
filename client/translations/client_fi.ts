@@ -604,6 +604,14 @@
         <translation>Vieritysaskel</translation>
     </message>
     <message>
+        <source>Word wrap</source>
+        <translation>Rivitys</translation>
+    </message>
+    <message>
+        <source>Use the active theme&apos;s background</source>
+        <translation>Käytä aktiivisen teeman taustaa</translation>
+    </message>
+    <message>
         <source>Accent color for incoming messages</source>
         <translation>Saapuvien viestien korostusväri</translation>
     </message>

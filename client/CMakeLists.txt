@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.19)
 
 project(client VERSION 1.2.0 LANGUAGES C CXX)
 
@@ -299,6 +299,8 @@ set(TS_FILES
 set_source_files_properties(Platform.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(../icons/main.png PROPERTIES QT_RESOURCE_ALIAS main.png)
 
+add_subdirectory(syntax_highlight)
+
 qt_add_executable(patronus
     main.cpp
     src/clipboardhelper.h
@@ -573,6 +575,9 @@ qt_add_qml_module(patronus
         resources/loading.svg
         resources/donate.svg
         resources/copy.svg
+        resources/text-wrap.svg
+        resources/text-wrap-disabled.svg
+        resources/text-wrap.LICENSE
         resources/format.svg
         resources/chevron-down.svg
         resources/brush.svg
@@ -691,6 +696,7 @@ if(ANDROID)
 endif()
 
 target_link_libraries(patronus PRIVATE
+    syntax_highlight
     Qt6::Core
     Qt6::Gui
     Qt6::Network

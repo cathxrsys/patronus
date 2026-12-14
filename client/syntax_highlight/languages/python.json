@@ -1,0 +1,27 @@
+{
+  "aliases": ["py", "python3", "py3", "pyw"],
+  "lineComments": ["#"],
+  "strings": ["\"", "'"],
+  "multilineStrings": ["\"\"\"", "'''"],
+  "capitalTypes": true,
+  "variables": true,
+  "keywords": ["and", "async", "class", "def", "global", "is", "lambda", "nonlocal", "not", "or"],
+  "control": [
+    "as", "assert", "await", "break", "case", "continue", "del", "elif", "else", "except",
+    "finally", "for", "from", "if", "import", "in", "match", "pass", "raise", "return",
+    "try", "while", "with", "yield"
+  ],
+  "types": [
+    "bool", "bytearray", "bytes", "complex", "dict", "float", "frozenset", "int", "list",
+    "memoryview", "object", "range", "set", "slice", "str", "tuple", "type"
+  ],
+  "constants": ["True", "False", "None", "Ellipsis", "NotImplemented", "__debug__"],
+  "builtins": [
+    "abs", "all", "any", "ascii", "bin", "breakpoint", "callable", "chr", "classmethod",
+    "compile", "delattr", "dir", "divmod", "enumerate", "eval", "exec", "filter", "format",
+    "getattr", "globals", "hasattr", "hash", "help", "hex", "id", "input", "isinstance",
+    "issubclass", "iter", "len", "locals", "map", "max", "min", "next", "oct", "open", "ord",
+    "pow", "print", "property", "repr", "reversed", "round", "setattr", "sorted",
+    "staticmethod", "sum", "super", "vars", "zip", "__import__"
+  ]
+}

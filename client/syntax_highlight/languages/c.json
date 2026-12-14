@@ -1,0 +1,24 @@
+{
+  "aliases": ["h"],
+  "lineComments": ["//"],
+  "blockComment": ["/*", "*/"],
+  "strings": ["\"", "'"],
+  "directives": true,
+  "variables": true,
+  "keywords": [
+    "alignas", "alignof", "auto", "const", "constexpr", "enum", "extern", "inline",
+    "register", "restrict", "sizeof", "static", "static_assert", "struct", "thread_local",
+    "typedef", "typeof", "typeof_unqual", "union", "volatile", "_Atomic", "_Bool",
+    "_Complex", "_Generic", "_Noreturn", "_Static_assert"
+  ],
+  "control": [
+    "break", "case", "continue", "default", "do", "else", "for", "goto", "if", "return",
+    "switch", "while"
+  ],
+  "types": [
+    "bool", "char", "double", "float", "int", "long", "short", "signed", "unsigned", "void",
+    "size_t", "ssize_t", "int8_t", "int16_t", "int32_t", "int64_t", "uint8_t", "uint16_t",
+    "uint32_t", "uint64_t", "FILE", "wchar_t"
+  ],
+  "constants": ["true", "false", "NULL", "nullptr", "EOF"]
+}

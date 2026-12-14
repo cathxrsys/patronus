@@ -76,7 +76,7 @@ Column {
                     code: section.modelData.code
                     language: section.modelData.language
                     onCopyCode: text => body.copyCode(text)
-                    onFoldToggled: {
+                    onLayoutToggled: {
                         body.forceLayout()
                         body.codeToggled()
                     }

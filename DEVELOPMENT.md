@@ -43,3 +43,54 @@ Inside a block, links, shortcodes and inline styles are ignored. Both code
 styles use [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) Regular.
 Keep its SIL Open Font License and copyright notice in
 `client/resources/fonts/JetBrainsMono-OFL.txt` alongside the bundled font.
+
+## Syntax highlighting in messages
+
+The client requires CMake 3.19 or newer to read the language aliases during
+configuration. Add a JSON file to `client/syntax_highlight/languages/` and
+rebuild. The filename stem is the primary fence label. The required `aliases`
+array can be empty. All labels are case-insensitive and must be unique.
+The client loads a grammar on first use and shares it between code blocks.
+
+For example, a small extension of Python in `example.json` could look like this.
+
+```json
+{
+  "aliases": ["ex"],
+  "extends": "python",
+  "keywords": ["export"],
+  "builtins": ["inspect"]
+}
+```
+
+- `extends` copies another language's rules. Entries in `keywords`, `control`,
+  `builtins`, `types` and `constants` add to or override inherited words. Other fields
+  replace inherited settings. Use `insensitive` for case-insensitive words.
+- `lineComments` lists prefixes. `blockComment` is an opening and closing pair.
+  Both `strings` and `multilineStrings` accept delimiters or nested pairs of
+  delimiters. See Lua for a pair and Python for triple quotes. The longest
+  opener wins. The default `escape` is a backslash. An empty string disables it.
+- `control` distinguishes control flow from declarations. Enable `variables`
+  to color otherwise unclassified identifiers as variables.
+- `wordChars` extends identifiers. `keys` colors keys followed by a colon,
+  `capitalTypes` colors capitalized identifiers, `directives` handles preprocessor
+  directives, and `markup` switches to the HTML/XML tag scanner.
+- The regular colors in `palette.h` follow Dark+ Pure Black (OLED) 1.0.1.
+  Code blocks use the active theme's `codeBackground` by default. In Appearance
+  → Code, turn off “Use the active theme's background” for a black background
+  on highlighted blocks. This leaves token colors unchanged.
+  High-contrast mode has its own palette. Unknown and
+  unlabelled fences stay plain. The scanner skips individual lines longer
+  than 4,096 UTF-16 units and displayed blocks longer than 65,536 units.
+  A collapsed block displays only its first seven lines.
+- Word wrap starts enabled for each block. The header button switches between
+  wrapping and horizontal scrolling without changing the source or line numbers.
+
+Run the optional Qt tests from the repository root with a configured desktop
+build and Qt Test installed.
+
+```sh
+cmake -S client -B client/build-debug -DPATRONUS_SYNTAX_TESTS=ON
+cmake --build client/build-debug --target tst_syntax
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software client/build-debug/syntax_highlight/tst_syntax
+```
