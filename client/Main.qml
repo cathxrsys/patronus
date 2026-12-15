@@ -2404,6 +2404,7 @@ Window {
     Component { // troubleshooting page — live connection-health chain + copyable log
         id: troubleshootingPage
         Page {
+            id: tsPage
             objectName: "troubleshootingPage"
             Rectangle {
                 id: tsRoot
@@ -2468,8 +2469,8 @@ Window {
                 function portSub() {
                     switch (diagnostics.portState) {
                     case 1: return qsTr("Connecting…")
-                    case 2: return qsTr("Port %1 open · %2 ms").arg(diagnostics.port).arg(diagnostics.portLatencyMs)
-                    case 3: return qsTr("Port %1 unreachable").arg(diagnostics.port)
+                    case 2: return "TCP · " + qsTr("Port %1 open · %2 ms").arg(diagnostics.port).arg(diagnostics.portLatencyMs)
+                    case 3: return "TCP · " + qsTr("Port %1 unreachable").arg(diagnostics.port)
                     default: return "—"
                     }
                 }
@@ -2531,9 +2532,30 @@ Window {
                     function onConnectionStatusChanged(serverId, status) {
                         if (serverId === tsRoot.serverAddr) {
                             // A dropped link means the last ping failed (timed out).
+                            const wasConnected = tsRoot.pingState === 2
                             tsRoot.pingState = connections.isConnected(serverId) ? 2 : 3
                             tsRoot.connVersion++
+                            if (wasConnected && tsRoot.pingState === 3 && probeTimer.running)
+                                diagnostics.runChecks(tsRoot.serverAddr)
                         }
+                    }
+                }
+
+                Timer {
+                    id: probeTimer
+                    interval: 10000
+                    repeat: true
+                    triggeredOnStart: true
+                    running: tsPage.StackView.status === StackView.Active
+                             && mainWindow.visible && mainWindow.visibility !== Window.Minimized
+                             && (!Platform.isMobile || Qt.application.state === Qt.ApplicationActive)
+                    onTriggered: {
+                        if (!diagnostics.running)
+                            diagnostics.runChecks(tsRoot.serverAddr)
+                    }
+                    onRunningChanged: {
+                        if (!running)
+                            diagnostics.cancel()
                     }
                 }
 
@@ -2541,7 +2563,6 @@ Window {
                     tsRoot.pingState = tsRoot.serverAddr.length === 0
                         ? 0
                         : (connections.isConnected(tsRoot.serverAddr) ? 2 : 3)
-                    diagnostics.runChecks(tsRoot.serverAddr)
                     // Desktop shows the log permanently in its own right-hand pane.
                     if (!Platform.isMobile) {
                         tsRoot.showLog = true

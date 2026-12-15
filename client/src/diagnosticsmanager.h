@@ -1,12 +1,13 @@
 #pragma once
 
-#include <QDateTime>
+#include <QElapsedTimer>
 #include <QObject>
 #include <QString>
 
 class QTcpSocket;
 class QTimer;
 class QHostInfo;
+class QHostAddress;
 
 // Backend for the Troubleshooting page. Runs the network-level checks QML can't
 // do on its own — DNS resolution of the server host and a TCP "port ping" — and
@@ -67,7 +68,7 @@ class DiagnosticsManager : public QObject {
  private:
   void resetResults();
   void onDnsResult(const QHostInfo& info);
-  void startPortPing(const QString& ip);
+  void startPortPing(const QHostAddress& ip);
   void finishPort(StepState result, int latencyMs);
   void teardownProbe();
   void setDnsState(StepState state);
@@ -85,5 +86,5 @@ class DiagnosticsManager : public QObject {
   int m_dnsLookupId = -1;
   QTcpSocket* m_probe = nullptr;
   QTimer* m_probeTimeout = nullptr;
-  QDateTime m_portStartedAt;
+  QElapsedTimer m_portStartedAt;
 };

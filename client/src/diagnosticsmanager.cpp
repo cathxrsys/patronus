@@ -176,6 +176,10 @@ void DiagnosticsManager::resetResults() {
 }
 
 void DiagnosticsManager::onDnsResult(const QHostInfo& info) {
+  // A cancelled lookup can still have a queued result when a recheck starts.
+  if (info.lookupId() != m_dnsLookupId) {
+    return;
+  }
   m_dnsLookupId = -1;
 
   if (info.error() != QHostInfo::NoError || info.addresses().isEmpty()) {
@@ -197,17 +201,16 @@ void DiagnosticsManager::onDnsResult(const QHostInfo& info) {
 
   m_resolvedIp = chosen.toString();
   setDnsState(Ok);
-  startPortPing(m_resolvedIp);
+  startPortPing(chosen);
 }
 
-void DiagnosticsManager::startPortPing(const QString& ip) {
+void DiagnosticsManager::startPortPing(const QHostAddress& ip) {
   setPortState(InProgress);
-  m_portStartedAt = QDateTime::currentDateTime();
+  m_portStartedAt.start();
 
   m_probe = new QTcpSocket(this);
   connect(m_probe, &QTcpSocket::connected, this, [this]() {
-    finishPort(Ok, static_cast<int>(m_portStartedAt.msecsTo(
-                        QDateTime::currentDateTime())));
+    finishPort(Ok, static_cast<int>(m_portStartedAt.elapsed()));
   });
   connect(m_probe, &QAbstractSocket::errorOccurred, this,
           [this](QAbstractSocket::SocketError) { finishPort(Failed, -1); });
