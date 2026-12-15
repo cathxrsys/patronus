@@ -116,7 +116,7 @@ static void capture(QQuickWindow *window, const QString &name, bool mobile) {
 extern "C" Q_DECL_EXPORT void qt_testability_init() {
     auto timer = new QTimer(qApp);
     timer->setInterval(800);
-    QObject::connect(timer, &QTimer::timeout, [timer, stage = 0,
+    QObject::connect(timer, &QTimer::timeout, [timer, stage = -1,
             call = static_cast<QObject *>(nullptr)]() mutable {
         QQuickWindow *main = nullptr;
         for (auto window : QGuiApplication::allWindows()) {
@@ -140,6 +140,20 @@ extern "C" Q_DECL_EXPORT void qt_testability_init() {
         }
         if (mobile != eval("mobilePreviewEnabled").toBool())
             qFatal("Mobile preview requires a Debug build");
+        if (stage == -1) {
+            // Seed with SQLite first. Desktop protects the temporary profile,
+            // then mobile preview reopens it with the same demo password.
+            eval("var password = 'screenshot-demo'; "
+                 "if (AppSession.locked) AppSession.unlock(password); "
+                 "else AppSession.changePassword('', password)");
+            ++stage;
+            return;
+        }
+        if (stage == 0) {
+            if (eval("AppSession.busy").toBool()) return;
+            if (!eval("AppSession.protectedProfile && !AppSession.locked").toBool())
+                qFatal("Could not open protected screenshot profile");
+        }
         if (mobile && stage == 0) {
             // Reserve the simulated system bars inside the phone's nominal screen.
             const int appHeight = main->property("mobilePreviewSize").toSize().height()
@@ -156,6 +170,8 @@ extern "C" Q_DECL_EXPORT void qt_testability_init() {
             if (!eval("!!currentMainPage() && contactsModel.isSaved(0) && contactsModel.getFirstName(1).length > 0").toBool()) return;
             if (qEnvironmentVariableIsSet("CAPTURE_REQUIRE_CONNECTION") &&
                 !eval("connections.isAuthenticated(contactsModel.getServer(1))").toBool()) return;
+            auto lock = main->findChild<QQuickItem *>("headerLock");
+            if (!lock || !lock->isVisible()) qFatal("Missing chat list lock button");
             // Leave room for the archive between the photo and the voice note.
             if (!mobile) main->resize(1024, 736);
             if (mobile) capture(main, "mobile-chats", true);
