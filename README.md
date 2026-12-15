@@ -84,7 +84,7 @@ Legend: `✅` yes, `❌` no, `❗` partial / conditional / not clearly documente
 
 | Messenger | E2E For Content | E2E By Default | No Server Plaintext Access | Self-Hosted | Protects Chats And Account From Simple Offline Disk Extraction By App Means | No Central Server / No Single Point Of Failure | Metadata Hiding | Mobile Push | Cross-Platform |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Patronus | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | ✅ | ✅ |
+| Patronus | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
 | Signal | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | ❗ | ✅ | ✅ |
 | WhatsApp | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ | ✅ | ✅ |
 | Telegram | ❗ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ✅ | ✅ |
@@ -115,7 +115,7 @@ Legend: `✅` yes, `❌` no, `❗` partial / conditional / not clearly documente
 
 Implementation Notes For Patronus:
 
-1. Protection against simple offline disk extraction already exists in the codebase, but it is not yet enabled in the current practical client builds.
+1. To [protect local data](#local-data-protection) on Linux, Windows or Android, set a password under **Settings → Security** on each device. This protection is off by default.
 2. Patronus prioritizes secrecy of message content over hiding the fact that communication took place.
 3. The desktop application builds well on macOS, but the practical repository workflow for macOS will be written later, and built-in macOS updates will also be implemented later.
 4. iOS remains a target platform, but the iPhone client will be implemented later because installing such an application on iPhone without the App Store is technically difficult.
@@ -151,6 +151,17 @@ Text messages, files, calls, video, voice messages, avatar, `first_name`, `last_
 The ratchet layer in this project follows the same core principles as PQDH and Double Ratchet in Signal, adapted to this codebase and deployment model.
 
 The main idea of this messenger should be understood clearly: it is built around privacy and secrecy of correspondence first. Feature parity with mass-market messengers is not the primary goal. Confidentiality is.
+
+### Local data protection
+
+The local password is optional. End-to-end encryption works with or without it.
+
+- **With a password**, Patronus uses SQLCipher to encrypt the local database, including chat history, the account's private key and attachment keys. The recovery phrase cannot unlock this database if you forget the password.
+- **Without a password**, the database is unencrypted. New attachments are still stored encrypted, but anyone who copies the database can read the keys needed to decrypt them. There is no default password.
+
+The password covers data stored inside Patronus. Original files and exported copies remain outside this protection.
+
+You can lock Patronus manually or set an inactivity timer. **Full lock** closes the database and disconnects the client. **Lock interface only** keeps the database open and keys in memory so the client can receive messages and show notifications. Both modes require the password when you restart the app.
 
 ## Self-Hosted Server
 
@@ -637,7 +648,7 @@ Android client prerequisites expected by the scripts:
 
 ### Prepare `client/third_party` For Android
 
-If `client/third_party/` is not included in the public repository, the target user must prepare these Android dependencies manually before running `build_android_debug.sh` or `build_android_release.sh`.
+The repository includes [SQLCipher sources](client/third_party/sqlcipher/README.md). Prepare the Android libraries under `client/third_party/android/` separately before running `build_android_debug.sh` or `build_android_release.sh`.
 
 The scripts and CMake files expect this exact prefix layout for ABI `arm64-v8a`:
 
@@ -1114,7 +1125,7 @@ Patronus — это мессенджер с приоритетом на безо
 
 | Мессенджер | E2E для содержимого | E2E по умолчанию | Нет доступа сервера к открытому содержимому | Self-hosted | Защищает переписку и аккаунт от простого офлайн-извлечения диска средствами приложения | Нет единого централизованного сервера / единой точки отказа | Скрытие метаданных | Мобильные push-уведомления | Кроссплатформенность |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Patronus | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | ✅ | ✅ |
+| Patronus | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
 | Signal | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | ❗ | ✅ | ✅ |
 | WhatsApp | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ | ✅ | ✅ |
 | Telegram | ❗ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ✅ | ✅ |
@@ -1145,7 +1156,7 @@ Patronus — это мессенджер с приоритетом на безо
 
 Примечания по статусу Patronus:
 
-1. Защита от простого офлайн-извлечения диска уже реализована в кодовой базе, но в текущих практических сборках клиента она ещё не включена.
+1. Чтобы включить [защиту локальных данных](#защита-локальных-данных) на Linux, Windows или Android, установите пароль в разделе **Настройки → Безопасность** на каждом устройстве. По умолчанию эта защита отключена.
 2. Patronus в первую очередь защищает содержание переписки, а не пытается скрыть сам факт коммуникации.
 3. Desktop-приложение хорошо собирается на macOS, но практический workflow для macOS будет описан позже, и встроенные обновления для macOS тоже будут реализованы позже.
 4. iOS остаётся целевой платформой, но клиент для iPhone будет реализован позже, потому что установка такого приложения на iPhone без App Store технически сложна.
@@ -1181,6 +1192,17 @@ Patronus — это мессенджер с приоритетом на безо
 Ratchet-слой в этом проекте работает по тем же базовым принципам, по которым работают PQDH и Double Ratchet в Signal, с адаптацией под данный код и модель развёртывания.
 
 Главная идея проекта должна читаться однозначно: этот мессенджер в первую очередь ориентирован на безопасность и тайну переписки. Погоня за внешним сходством с массовыми мессенджерами не является целью. Конфиденциальность является.
+
+### Защита локальных данных
+
+Пароль на устройстве необязателен. Сквозное шифрование переписки работает и без него.
+
+- **С паролем** Patronus шифрует локальную базу данных с помощью SQLCipher. В ней хранятся история переписки, закрытый ключ аккаунта и ключи вложений. Если вы забудете пароль, восстановить доступ к этой базе с помощью мнемонической фразы не получится.
+- **Без пароля** база хранится в открытом виде. Новые вложения по-прежнему зашифрованы, но любой, у кого есть копия базы, может прочитать ключи для их расшифровки. Пароля по умолчанию нет.
+
+Пароль защищает данные внутри Patronus. Защита не распространяется на исходные файлы и экспортированные копии.
+
+Patronus можно блокировать вручную или по таймеру бездействия. **Полная блокировка** закрывает базу и отключает клиент от сервера. В режиме **«Блокировать только интерфейс»** база остаётся открытой, а ключи — в памяти, чтобы клиент мог получать сообщения и показывать уведомления. После перезапуска приложения оба режима требуют пароль.
 
 ## Собственный сервер
 
@@ -1661,7 +1683,7 @@ build_windows_release.bat
 
 ### Подготовка `client/third_party` для Android
 
-Если `client/third_party/` не будет входить в публичный репозиторий, целевой пользователь должен подготовить эти Android-зависимости вручную до запуска `build_android_debug.sh` или `build_android_release.sh`.
+В репозиторий входят [исходники SQLCipher](client/third_party/sqlcipher/README.md). Перед запуском `build_android_debug.sh` или `build_android_release.sh` отдельно подготовьте библиотеки для Android в `client/third_party/android/`.
 
 Скрипты и CMake-файлы ожидают именно такую структуру prefix для ABI `arm64-v8a`:
 
