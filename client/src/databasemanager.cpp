@@ -439,6 +439,13 @@ bool DatabaseManager::openDatabase(const QString& path,
 
 void DatabaseWorker::loadContacts() {
   QList<Contact> contacts = m_contactStore.loadContactsBase();
+  Contact saved;
+  saved.server = savedchat::server;
+  saved.pubkeyFingerprint = savedchat::key;
+  QSqlQuery rank(m_database);
+  if (rank.exec("SELECT value FROM intsettings WHERE name = 'savedChatPinRank'") && rank.next())
+    saved.pinRank = rank.value(0).toLongLong();
+  contacts.append(saved);
   for (Contact& contact : contacts) {
     const Message lastMessage = m_messageStore.loadLastMessage(
         contact.server, contact.pubkeyFingerprint);
@@ -714,7 +721,7 @@ Message DatabaseManager::getLastMessage(const QString& serverId,
 
   const QVariantMap row = selectOne(
                               "SELECT * FROM messages WHERE serverAddress = ? "
-                              "AND fromPubKey = ? ORDER BY t DESC LIMIT 1",
+                              "AND fromPubKey = ? ORDER BY t DESC, rowid DESC LIMIT 1",
                               {serverId, contactPubKey})
                               .toMap();
   if (row.isEmpty()) {
@@ -810,6 +817,14 @@ pqdh::KeyPairs DatabaseManager::getPrekey(const QString& prekeyId) {
 pqdh::KeyPairs DatabaseManager::getPrekey(
     const std::vector<uint8_t>& prekeyId) {
   return getPrekey(qutils::from_vector(prekeyId));
+}
+
+bool DatabaseManager::updatePin(const QString& server, const QString& peer,
+                                quint64 id, bool pinned, PinScope scope,
+                                const Message& notice) {
+  return runWorkerBlocking(m_worker, [this, server, peer, id, pinned, scope, notice]() {
+    return m_worker->updatePin(server, peer, id, pinned, scope, notice);
+  });
 }
 
 quint64 DatabaseManager::addTypedMessage(

@@ -1,5 +1,7 @@
 #include "databaseschemaservice.h"
 
+#include "contactsmodel.h"
+
 #include <QPair>
 #include <QSet>
 #include <QSqlDatabase>
@@ -144,6 +146,15 @@ bool DatabaseSchemaService::ensureSchema(QSqlDatabase* database,
     return false;
   }
 
+  // Seed the first position once. A stored zero means the user unpinned it.
+  if (!query.exec(QStringLiteral(
+          "INSERT OR IGNORE INTO intsettings(name, value) "
+          "SELECT 'savedChatPinRank', (SELECT COALESCE(MAX(pinRank), 0) + 1 FROM contacts) "
+          "WHERE NOT EXISTS (SELECT 1 FROM intsettings WHERE name = 'savedChatPinRank')"))) {
+    if (lastError) *lastError = query.lastError().text();
+    return false;
+  }
+
   // Migration for databases created before the `revoked` column existed. SQLite
   // has no "ADD COLUMN IF NOT EXISTS", so probe the table first and only ALTER
   // when the column is missing (the CREATE above already includes it on fresh
@@ -261,6 +272,12 @@ bool DatabaseSchemaService::ensureSchema(QSqlDatabase* database,
 
     const QList<QPair<QString, QString>> requiredColumns = {
         {QStringLiteral("content"), QStringLiteral("BLOB")},
+        {"ownReaction", "TEXT NOT NULL DEFAULT ''"},
+        {"peerReaction", "TEXT NOT NULL DEFAULT ''"},
+        {"pinned", "INTEGER NOT NULL DEFAULT 0"},
+        {"localPinned", "INTEGER NOT NULL DEFAULT 0"},
+        {"reactionPending", "INTEGER NOT NULL DEFAULT 0"},
+        {"pinPending", "INTEGER NOT NULL DEFAULT 0"},
         {QStringLiteral("readTime"), QStringLiteral("INTEGER DEFAULT 0")},
         {QStringLiteral("timerValue"), QStringLiteral("INTEGER DEFAULT 0")},
         {QStringLiteral("callDurationSec"),
@@ -285,6 +302,19 @@ bool DatabaseSchemaService::ensureSchema(QSqlDatabase* database,
         if (lastError != nullptr) {
           *lastError = alter.lastError().text();
         }
+        return false;
+      }
+    }
+
+    // Saved Messages used the shared column before private pins existed.
+    if (existing.contains("pinned") && !existing.contains("localPinned")) {
+      QSqlQuery migrate(*database);
+      migrate.prepare("UPDATE messages SET localPinned = 1, pinned = 0, pinPending = 0 "
+                      "WHERE serverAddress = ? AND fromPubKey = ? AND pinned = 1");
+      migrate.addBindValue(savedchat::server);
+      migrate.addBindValue(savedchat::key);
+      if (!migrate.exec()) {
+        if (lastError) *lastError = migrate.lastError().text();
         return false;
       }
     }

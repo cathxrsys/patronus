@@ -570,6 +570,10 @@ class DatabaseWorker : public QObject {
     m_contactStore.updateContactTimerValue(serverId, contactPubKey, timerValue);
   }
 
+  bool updatePin(const QString& server, const QString& peer, quint64 id,
+                 bool pinned, PinScope scope, const Message& notice) {
+    return m_messageStore.updatePin(server, peer, id, pinned, scope, notice);
+  }
   Message getLastMessage(const QString& serverId,
                          const QString& contactPubKey) {
     return m_messageStore.loadLastMessage(serverId, contactPubKey);
@@ -757,6 +761,8 @@ class DatabaseManager : public QObject {
                                         const QString& nameStyle,
                                         const QByteArray& avatarBlob);
 
+  bool updatePin(const QString& server, const QString& peer, quint64 id,
+                 bool pinned, PinScope scope, const Message& notice);
   Q_INVOKABLE quint64 addTypedMessage(
       const quint64 mid, const QString& serverId, const QString& toPubKey,
       const QString& text, MessageModel::MESSAGE_TYPE type, quint64 timestamp,

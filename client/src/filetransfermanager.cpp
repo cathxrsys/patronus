@@ -526,6 +526,10 @@ FileTransferManager::FileTransferManager(ConnectionManager* connectionManager,
               retryPendingAlbumMessages(serverId);
             }
           });
+  connect(m_db, &DatabaseManager::defaultsReseeded, this, [this]() {
+    const auto root = filesDirectory();
+    if (!root.isEmpty()) QDir(root + "/saved").removeRecursively();
+  });
   connect(m_messageModel, &MessageModel::messagesLoaded, this,
           &FileTransferManager::onChatOpened);
   connect(&MainSignals::instance(), &MainSignals::localMessageDelete, this,
@@ -916,6 +920,76 @@ void FileTransferManager::sendFile(const QString& serverId,
                   MessageModel::MESSAGE_TYPE::FILE, document);
 }
 
+// Copy picker/camera files out of temporary storage without ever creating an
+// upload, access token request, or network retry entry for Saved Messages.
+void FileTransferManager::saveLocalMedia(AlbumMessageData media,
+                                        MessageModel::MESSAGE_TYPE type,
+                                        const ReplyInfo& reply) {
+  const auto id = m_messageModel->uniqId();
+  const QString root = filesDirectory();
+  if (root.isEmpty()) {
+    postInfoMessage(savedchat::server, savedchat::key, tr("Could not save attachment"));
+    return;
+  }
+  const QString directory = root + "/saved/" + QString::number(id);
+  auto* watcher = new QFutureWatcher<AlbumMessageData>(this);
+  connect(m_db, &DatabaseManager::databaseClosed, watcher, &QFutureWatcherBase::cancel);
+  connect(m_db, &DatabaseManager::defaultsReseeded, watcher, &QFutureWatcherBase::cancel);
+  connect(watcher, &QFutureWatcherBase::finished, this,
+          [this, watcher, directory, id, type, reply]() {
+    watcher->deleteLater();
+    if (watcher->isCanceled() || !m_db->isOpen()) {
+      QDir(directory).removeRecursively();
+      return;
+    }
+    const auto media = watcher->result();
+    const auto& server = savedchat::server;
+    const auto& key = savedchat::key;
+    if (media.items.isEmpty()) {
+      postInfoMessage(server, key, tr("Could not save attachment"));
+      return;
+    }
+    const bool album = type == MessageModel::ALBUM;
+    const QString preview = album && !media.caption.isEmpty() ? media.caption
+        : media.items.size() > 1 ? tr("Album") : filemessage::previewText(media.items.first());
+    const QByteArray content = album ? filemessage::serializeAlbum(media)
+                                     : filemessage::serialize(media.items.first());
+    const auto now = QDateTime::currentSecsSinceEpoch();
+    if (m_db->addTypedMessage(id, server, key, album ? media.caption : preview,
+                              type, now, true, true,
+                              true, true, content, reply) == quint64(-1)) {
+      QDir(directory).removeRecursively();
+      postInfoMessage(server, key, tr("Could not save attachment"));
+      return;
+    }
+    if (m_messageModel->isCurrentChat(server, key))
+      m_messageModel->addMessage(id, album ? media.caption : preview,
+          QDateTime::fromSecsSinceEpoch(now).toString("HH:mm"), true, true,
+          false, false, true, true, true, type, content, now, reply);
+    m_contactsModel->setLastMessageAt(server, key, preview, now);
+  });
+  watcher->setFuture(QtConcurrent::run([media, directory, type]() mutable {
+    QDir dir(directory);
+    if (dir.exists() || !dir.mkpath(".")) return AlbumMessageData{};
+    for (int i = 0; i < media.items.size(); ++i) {
+      auto& item = media.items[i];
+      const QString path = dir.filePath(QString::number(i) + "_" +
+                                        QFileInfo(item.localPath).fileName());
+      // Voice clips are created by our recorder for this send. Picked files
+      // belong to the user and must always remain at their original path.
+      const bool recording = type == MessageModel::AUDIO &&
+          QFileInfo(item.localPath).absolutePath() == apppaths::filesDirectory() &&
+          item.fileName.startsWith("voice_") && item.fileName.endsWith(voiceclip::kDefaultExtension);
+      if (!(recording ? QFile::rename(item.localPath, path) : QFile::copy(item.localPath, path))) {
+        dir.removeRecursively();
+        return AlbumMessageData{};
+      }
+      item.localPath = path;
+    }
+    return media;
+  }));
+}
+
 void FileTransferManager::sendBlobMessage(
     const QString& serverId, const QString& contactPubKey,
     const QString& filePath, MessageModel::MESSAGE_TYPE messageType,
@@ -929,6 +1003,15 @@ void FileTransferManager::sendBlobMessage(
       postInfoMessage(serverId, contactPubKey,
                       tr("Selected file does not exist"));
     }
+    return;
+  }
+
+  if (savedchat::matches(serverId, contactPubKey)) {
+    FileMessageData item = initialFileData;
+    if (item.fileName.isEmpty()) item.fileName = sourceInfo.fileName();
+    item.fileSize = sourceInfo.size();
+    item.localPath = filePath;
+    saveLocalMedia({{}, {item}}, messageType, reply);
     return;
   }
 
@@ -1434,6 +1517,12 @@ void FileTransferManager::sendAlbum(const QString& serverId,
   }
   if (previewAlbum.items.isEmpty()) {
     postInfoMessage(serverId, contactPubKey, tr("No files to send"));
+    return;
+  }
+
+  if (savedchat::matches(serverId, contactPubKey)) {
+    saveLocalMedia(previewAlbum, MessageModel::ALBUM,
+                   {replyTo, replyPreview, replyKind, replyIsOwn});
     return;
   }
 
@@ -2042,7 +2131,8 @@ void FileTransferManager::retryPendingAlbumMessages(const QString& serverId) {
 
 void FileTransferManager::onChatOpened(const QString& serverId,
                                        const QString& contactPubKey) {
-  if (serverId.isEmpty() || contactPubKey.isEmpty()) {
+  if (savedchat::matches(serverId, contactPubKey) ||
+      serverId.isEmpty() || contactPubKey.isEmpty()) {
     return;
   }
 
@@ -2121,6 +2211,11 @@ void FileTransferManager::onChatOpened(const QString& serverId,
 
 void FileTransferManager::onMessageDeleteRequested(
     quint64 messageId, const QString& serverId, const QString& contactPubKey) {
+  if (savedchat::matches(serverId, contactPubKey)) {
+    const auto root = filesDirectory();
+    if (!root.isEmpty()) QDir(root + "/saved/" + QString::number(messageId)).removeRecursively();
+    return;
+  }
   // A deleted message must never trigger a deferred open or save.
   for (auto* download : std::as_const(m_activeDownloads)) {
     if (download->messageId == messageId && download->serverId == serverId &&

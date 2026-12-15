@@ -394,6 +394,7 @@ int main(int argc, char* argv[]) {
   // Contacts can finish loading after a server is already authenticated.
   QObject::connect(&contactsModel, &ContactsModel::modelReset, &connectionManager, [&]() {
     for (int i = 0; i < contactsModel.rowCount(); ++i) {
+      if (contactsModel.isSaved(i)) continue;
       const QString serverId = contactsModel.getServer(i);
       if (connectionManager.isAuthenticated(serverId)) {
         connectionManager.isOnline(serverId, contactsModel.getPubKeyFingerprint(i));

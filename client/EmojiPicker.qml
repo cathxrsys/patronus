@@ -21,6 +21,7 @@ Popup {
     signal picked(string emoji)
     signal backspace()
     property TextEdit keyboardTarget: null
+    property bool reactionMode: false
 
     // close() starts the popup's exit transition. Only return focus once
     // the popup has actually closed, and only for the keyboard button.
@@ -180,6 +181,8 @@ Popup {
                 readonly property int columns: Math.max(6, Math.floor(width / root.minCell))
                 cellWidth: Math.floor(width / columns)
                 cellHeight: cellWidth
+                readonly property int emoteSize: cellWidth - 8
+                readonly property int emojiSize: Math.round(cellWidth * (Platform.isMobile ? 0.52 : 0.64))
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: PatronusScrollBar { thumbColor: theme.accent }
 
@@ -211,8 +214,8 @@ Popup {
                                                    && y < grid.contentY + grid.height
                     PickerEmote {
                         anchors.centerIn: parent
-                        width: parent.width - 8
-                        height: parent.height - 8
+                        width: grid.emoteSize
+                        height: width
                         source: root.visible && parent.inView && modelData.source
                                 ? modelData.source : ""
                         playing: parent.inView && grid.canAnimate && grid.activeRows > 0
@@ -223,7 +226,7 @@ Popup {
                         visible: !modelData.source
                         text: modelData.source ? "" : modelData.e
                         font.family: Fonts.emojiFamily
-                        font.pixelSize: Math.round(grid.cellWidth * 0.44)
+                        font.pixelSize: grid.emojiSize
                     }
                     ToolTip.visible: cellHover.hovered && !!modelData.source
                     ToolTip.text: modelData.code || modelData.e || ""
@@ -240,7 +243,7 @@ Popup {
 
             AbstractButton {
                 id: erase
-                visible: Platform.isMobile && !root.filtered
+                visible: Platform.isMobile && !root.filtered && !root.reactionMode
                 width: 44
                 height: width
                 anchors.right: parent.right
@@ -278,6 +281,8 @@ Popup {
             opacity: 0.6
         }
         RowLayout {
+            id: categories
+            readonly property int iconSize: 16
             visible: !root.filtered
             Layout.fillWidth: true
             Layout.leftMargin: root.pad / 2
@@ -304,16 +309,17 @@ Popup {
                     }
                     PickerEmote {
                         anchors.centerIn: parent
-                        width: parent.height - 8
+                        width: categories.iconSize + 2
                         height: width
                         source: root.visible && modelData.key === "custom" ? Emotes.tabIcon : ""
                         playing: grid.canAnimate && grid.activeRows > 0
+                        opacity: parent.active ? 1.0 : 0.72
                     }
                     Text {
                         anchors.centerIn: parent
                         text: modelData.icon
                         font.family: Fonts.emojiFamily
-                        font.pixelSize: Platform.isMobile ? 14 : 12
+                        font.pixelSize: categories.iconSize
                         opacity: parent.active ? 1.0 : 0.72
                     }
                     HoverHandler { id: tabHover; enabled: !Platform.isMobile }

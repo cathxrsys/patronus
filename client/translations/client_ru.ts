@@ -149,6 +149,14 @@
 <context>
     <name>ContactsModel</name>
     <message>
+        <source>Saved Messages</source>
+        <translation>Избранное</translation>
+    </message>
+    <message>
+        <source>Save messages and files on this device</source>
+        <translation>Сохраняйте сообщения и файлы на этом устройстве</translation>
+    </message>
+    <message>
         <location filename="../src/contactsmodel.cpp" line="+83"/>
         <location line="+172"/>
         <source>Contact added. Write your first message!</source>
@@ -332,6 +340,10 @@
 <context>
     <name>FileTransferManager</name>
     <message>
+        <source>Could not save attachment</source>
+        <translation>Не удалось сохранить вложение</translation>
+    </message>
+    <message>
         <location filename="../src/filetransfermanager.cpp" line="+230"/>
         <source>Choose a chat before sending a file</source>
         <translation>Выберите чат перед отправкой файла</translation>
@@ -499,6 +511,34 @@
 </context>
 <context>
     <name>Main</name>
+    <message>
+        <source>Pinned message</source>
+        <translation>Закреплённое сообщение</translation>
+    </message>
+    <message>
+        <source>Pinned message #%1</source>
+        <translation>Закреплённое сообщение #%1</translation>
+    </message>
+    <message>
+        <source>Pin this message?</source>
+        <translation>Закрепить это сообщение?</translation>
+    </message>
+    <message>
+        <source>Pin only for me</source>
+        <translation>Закрепить только для меня</translation>
+    </message>
+    <message>
+        <source>%1 “%2”</source>
+        <translation>%1 «%2»</translation>
+    </message>
+    <message>
+        <source>Pin</source>
+        <translation>Закрепить</translation>
+    </message>
+    <message>
+        <source>Unpin</source>
+        <translation>Открепить</translation>
+    </message>
     <message>
         <source>Yesterday</source>
         <translation>Вчера</translation>
@@ -2141,6 +2181,18 @@ We cannot guarantee the confidentiality of correspondence if the device on which
 <context>
     <name>MessageModel</name>
     <message>
+        <source>%1 pinned a message</source>
+        <translation>%1 закрепил(а) сообщение</translation>
+    </message>
+    <message>
+        <source>Anonymous</source>
+        <translation>Аноним</translation>
+    </message>
+    <message>
+        <source>Could not save message</source>
+        <translation>Не удалось сохранить сообщение</translation>
+    </message>
+    <message>
         <location filename="../src/messagemodel.cpp" line="+120"/>
         <source>Timer is disabled</source>
         <translation>Таймер отключен</translation>
@@ -2934,6 +2986,13 @@ We cannot guarantee the confidentiality of correspondence if the device on which
     <message>
         <source>Playback speed</source>
         <translation>Скорость воспроизведения</translation>
+    </message>
+</context>
+<context>
+    <name>ReactionBar</name>
+    <message>
+        <source>More reactions</source>
+        <translation>Все реакции</translation>
     </message>
 </context>
 </TS>

@@ -513,6 +513,10 @@ qt_add_qml_module(patronus
         NameStylePresets.js
         EmojiData.js
         EmojiPicker.qml
+        ChatDownButton.qml
+        StyledCheckBox.qml
+        ReactionBar.qml
+        MessageReactions.qml
         AttachmentSheet.qml
         MobileTabBar.qml
         AttachmentCamera.qml
@@ -573,6 +577,7 @@ qt_add_qml_module(patronus
         resources/send.svg
         resources/pin-solid.svg
         resources/pin.svg
+        resources/bookmark.svg
         resources/remove.svg
         resources/clear.svg
         resources/secure.svg

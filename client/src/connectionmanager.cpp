@@ -44,6 +44,31 @@ ConnectionManager::ConnectionManager(QObject* parent,
           &QObject::deleteLater);
   m_transportThread->start();
 
+  if (m_messageModel) {
+    connect(m_messageModel, &MessageModel::sendUpdate, this,
+            [this](const QString& server, const QString& peer, quint64 mid,
+                   const QVariant& value) {
+      if (!isAuthenticated(server) || savedchat::matches(server, peer)) return;
+      nlohmann::json payload{{"message_id", mid}};
+      if (value.typeId() == QMetaType::Bool) {
+        payload["type"] = "pin_message";
+        payload["pinned"] = value.toBool();
+      } else {
+        payload["type"] = "reaction";
+        payload["emoji"] = value.toString().toStdString();
+      }
+      const auto request = e2eSendJsonWithPush(server, peer,
+          QString::fromStdString(payload.dump()), PushKind::Silent);
+      if (request) m_pendingUpdates.insert(request, {server, peer, mid, value});
+    });
+    connect(this, &ConnectionManager::requestStateChanged, this,
+            [this](uint32_t request, const QString& state) {
+      if (!m_pendingUpdates.contains(request)) return;
+      const auto update = m_pendingUpdates.take(request);
+      if (state == "received" || state == "delivered")
+        m_messageModel->acknowledgeUpdate(update.server, update.peer, update.id, update.value);
+    });
+  }
   connect(m_transport, &ConnectionTransport::textMessageReceived, this,
           [this](const QString& serverId, const QString& message) {
             emit messageReceived(serverId, message);
@@ -70,6 +95,7 @@ ConnectionManager::ConnectionManager(QObject* parent,
             if (success) {
               updatePeriodicPrekeySyncTimer();
               retryPendingTextMessages(serverId);
+              if (m_messageModel) m_messageModel->retryUpdates(serverId);
               retryPendingMemberEnrollments(serverId);
               requestPrekeysSync(serverId);
             }
@@ -696,6 +722,7 @@ void ConnectionManager::handlePendingRetryRequestState(uint32_t requestId,
 }
 
 void ConnectionManager::clearPendingRetryRequests(const QString& serverId) {
+  m_pendingUpdates.removeIf([&](auto it) { return it.value().server == serverId; });
   for (auto it = m_pendingRetryRequests.begin();
        it != m_pendingRetryRequests.end();) {
     if (it.value().serverId != serverId) {
@@ -1236,6 +1263,7 @@ uint32_t ConnectionManager::e2eSendMessageWithPush(
     const QString& serverId, const QString& toPubKey,
     const QByteArray& plaintext, dr::EncryptedMessageFormat format,
     PushKind pushKind, QJSValue callback) {
+  if (savedchat::matches(serverId, toPubKey)) return 0;
   qDebug() << "[ConnectionManager] [e2eSendMessage] Sending message to server"
            << serverId << "for pubkey" << toPubKey
            << "pushKind=" << static_cast<int>(pushKind);
@@ -1732,6 +1760,7 @@ void ConnectionManager::onOnlineRequest(const QString& serverAddress,
 void ConnectionManager::onMessageDelete(const quint64 message_id,
                                         const QString& serverId,
                                         const QString& contactPubKey) {
+  if (savedchat::matches(serverId, contactPubKey)) return;
   qDebug() << "[ConnectionManager] [onMessageDelete] Delete message request "
               "sent for message_id"
            << message_id << "and contactPubKey" << contactPubKey;

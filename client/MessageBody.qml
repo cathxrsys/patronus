@@ -11,6 +11,7 @@ Column {
     required property bool playing
     property int pixelSize: 14
     signal openLink(string url)
+    signal tapped(point position)
     signal copyCode(string text)
     signal codeToggled()
     spacing: 6
@@ -57,6 +58,7 @@ Column {
             Component {
                 id: prose
                 MessageText {
+                    id: proseText
                     host: body.host
                     backdrop: body.backdrop
                     mobile: body.mobile
@@ -65,6 +67,7 @@ Column {
                     color: body.foreground
                     playing: body.playing
                     onOpenLink: url => body.openLink(url)
+                    onTapped: position => body.tapped(proseText.mapToItem(body, position))
                 }
             }
             Component {

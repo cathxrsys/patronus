@@ -277,6 +277,8 @@ class FileTransferManager : public QObject {
   // reconnect. Called when queuing offline and after each item uploads during a
   // retry so a fresh disconnect resumes from the last saved point.
   void persistAlbumUpload(AlbumUpload* album);
+  void saveLocalMedia(AlbumMessageData media, MessageModel::MESSAGE_TYPE type,
+                      const ReplyInfo& reply);
   void sendBlobMessage(const QString& serverId, const QString& contactPubKey,
                        const QString& filePath,
                        MessageModel::MESSAGE_TYPE messageType,

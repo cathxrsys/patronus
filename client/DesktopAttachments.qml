@@ -323,41 +323,15 @@ Popup {
             }
         }
 
-        CheckBox {
+        StyledCheckBox {
             id: asFiles
+            theme: popup.host.theme
             visible: popup.mediaMode
             Layout.topMargin: 12
             Layout.fillWidth: true
             Layout.preferredHeight: 36
-            padding: 0
             text: qsTr("Send as files")
             font.family: popup.font.family
-            font.pixelSize: 14
-            indicator: Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 22
-                height: 22
-                radius: 3
-                color: asFiles.checked ? popup.accent : "transparent"
-                border.width: asFiles.checked ? 0 : 2
-                border.color: asFiles.hovered || asFiles.visualFocus ? popup.accent : popup.host.theme.lowAccent
-                ColorImage {
-                    anchors.centerIn: parent
-                    visible: asFiles.checked
-                    width: 16
-                    height: width
-                    source: "resources/checked.svg"
-                    accentColor: popup.surface
-                }
-            }
-            contentItem: Text {
-                leftPadding: 34
-                text: asFiles.text
-                color: popup.ink
-                font: asFiles.font
-                verticalAlignment: Text.AlignVCenter
-            }
-            HoverHandler { cursorShape: Qt.PointingHandCursor }
             onToggled: {
                 popup.playingIndex = -1
                 list.positionViewAtBeginning()

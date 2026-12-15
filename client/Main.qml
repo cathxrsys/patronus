@@ -283,6 +283,11 @@ Window {
     // One-line label for a reply quote. `preview` holds concrete text (a text
     // message's body or a file's name); when it is empty the message is a bare
     // media/voice item, so fall back to a localized label chosen by `kind`.
+    function pinLabel(pin) {
+        if (!pin) return ""
+        return pin.call ? callStatusText(pin.text) : replyLabel(pin.kind, pin.text) || ""
+    }
+
     function replyLabel(kind, preview) {
         if (preview && preview.length > 0)
             return preview
@@ -4646,7 +4651,7 @@ Window {
             }
 
             function openChat(index, server, pubkeyFingerprint, unread) {
-                const hadUnreadMessages = unread > 0
+                const hadUnreadMessages = unread > 0 && !contactsModel.isSaved(index)
                 replyDraft.clear()
                 desktopAttachments.close()
                 chats.currentIndex = index
@@ -4705,6 +4710,10 @@ Window {
 
             // Dismiss chat popups before navigating away from the chat.
             function closeComposerPopupIfOpen() {
+                if (reactionPicker.visible) {
+                    reactionPicker.close()
+                    return true
+                }
                 if (sharedMessageMenu.visible) {
                     sharedMessageMenu.close()
                     return true
@@ -4777,7 +4786,19 @@ Window {
                 }], 0)
             }
 
+            readonly property var openContact: chats.currentItem?.contact ?? null
+            property int avatarRevision: 0
+            readonly property string ownAvatar: {
+                const revision = avatarRevision
+                return Account.hasAvatar("0") ? "image://avatars/0?t=" + revision : ""
+            }
+            Connections {
+                target: Account
+                function onAvatarChanged() { mainPagePage.avatarRevision++ }
+            }
+            readonly property bool savedChatOpen: !!openContact?.savedChat
             function showInfoPane(rememberCurrent) {
+                if (savedChatOpen) return
                 if (chats.currentIndex !== -1)
                     setMobilePane(mobilePaneInfo, rememberCurrent === undefined ? mobilePane !== mobilePaneInfo : rememberCurrent)
             }
@@ -5101,6 +5122,7 @@ Window {
                             }
                             delegate: ItemDelegate {
                                 id: chatDelegate
+                                readonly property var contact: model
                                 width: chats.width
                                 leftInset: 3
                                 rightInset: 3
@@ -5139,12 +5161,14 @@ Window {
                                         }
                                     }
                                     BubbleMenu.Entry {
+                                        offered: !model.savedChat
                                         text: model.notificationsMuted ? qsTr("Enable notifications") : qsTr("Mute notifications")
                                         iconSource: model.notificationsMuted ? "resources/bell.svg" : "resources/bell-off.svg"
                                         onTriggered: contactsModel.setNotificationsMuted(optionsMenu3.contactServer,
                                             optionsMenu3.contactPubKey, !model.notificationsMuted)
                                     }
                                     BubbleMenu.Entry {
+                                        offered: !model.savedChat
                                         text: qsTr("Remove")
                                         onTriggered: {
                                             if (optionsMenu3.contactPubKey.length === 0)
@@ -5265,6 +5289,14 @@ Window {
                                         showGradient: avatarLetter.visible
                                         color: theme.minimumAccent
                                         layer.enabled: true
+                                        ColorImage {
+                                            visible: model.savedChat
+                                            anchors.centerIn: parent
+                                            width: 26
+                                            height: width
+                                            source: "resources/bookmark.svg"
+                                            accentColor: theme.accent
+                                        }
                                         Text { // avatar letter
                                             id: avatarLetter
                                             anchors.centerIn: parent
@@ -5283,7 +5315,7 @@ Window {
                                             id: avatarImg
                                             anchors.fill: parent
                                             visible: false
-                                            source: Account.getContactAvatarSource(server, pubkeyFingerprint)
+                                            source: avatarSource.startsWith("image://avatars/") ? avatarSource : ""
                                             mipmap: true
                                             fillMode: Image.PreserveAspectCrop
                                             smooth: true
@@ -5321,7 +5353,7 @@ Window {
                                             maskThresholdMin: 0.6
                                         }
                                         Rectangle {
-                                            visible: isOnline || !serverConnected
+                                            visible: !model.savedChat && (isOnline || !serverConnected)
                                             width: 14
                                             height: 14
                                             radius: 7
@@ -5775,11 +5807,131 @@ Window {
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignRight
 
-                        // Reveal the player through the lower edge of the chat header.
+                        Item {
+                            id: pinPanel
+                            anchors.top: chatHeaderRect.bottom
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            readonly property var livePins: messageModel.pinnedMessages
+                            readonly property bool opened: livePins.length > 0
+                            // Keep the last preview intact while it slides behind the header.
+                            property var pins: []
+                            onLivePinsChanged: if (livePins.length || !height) pins = livePins
+                            onHeightChanged: if (!height && !opened) pins = []
+                            property int current: -1
+                            onPinsChanged: current = pins.length - 1
+                            readonly property var pin: pins[current] ?? null
+                            clip: true
+                            visible: height > 0 && !!pin
+                            enabled: opened
+                            height: opened ? pinHeader.height + (pinHeader.floating ? 6 : 0) : 0
+                            Behavior on height {
+                                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                            }
+
+                            WallpaperGlass {
+                                anchors.fill: pinHeader
+                                visible: glassPreferences.active
+                                preferences: glassPreferences
+                                backdropItem: messagesContainer
+                                cornerRadius: pinHeader.radius
+                                sampleOrigin: Qt.point(pinPanel.x + x, pinPanel.y + y)
+                                backdrop: theme.background
+                            }
+                            GlassChatHeader {
+                                id: pinHeader
+                                floating: chatHeaderRect.floating
+                                height: 48
+                                anchors.topMargin: pinPanel.height - height
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: pinHeader.floating ? 18 : 12
+                                    anchors.rightMargin: anchors.leftMargin
+                                    spacing: 9
+                                    Column {
+                                        spacing: 2
+                                        Repeater {
+                                            model: Math.min(pinPanel.pins.length, 5)
+                                            Rectangle {
+                                                required property int index
+                                                width: 3
+                                                radius: 1.5
+                                                height: 36 / Math.min(5, pinPanel.pins.length) - 2
+                                                color: theme.accent
+                                                opacity: index === Math.min(4, pinPanel.pins.length - 1 - pinPanel.current) ? 1 : 0.25
+                                            }
+                                        }
+                                    }
+                                    Image {
+                                        visible: !!pinPanel.pin?.thumbnail
+                                        Layout.preferredWidth: 32
+                                        Layout.preferredHeight: 32
+                                        source: visible ? fileTransferManager.localFileUrl(pinPanel.pin.thumbnail) : ""
+                                        sourceSize: Qt.size(96, 96)
+                                        asynchronous: true
+                                        fillMode: Image.PreserveAspectCrop
+                                        clip: true
+                                    }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        spacing: 2
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: pinPanel.pins.length > 1
+                                                ? qsTr("Pinned message #%1").arg(pinPanel.current + 1)
+                                                : qsTr("Pinned message")
+                                            font.family: geologicaFont.name
+                                            font.pixelSize: 13
+                                            font.weight: Font.Medium
+                                            elide: Text.ElideRight
+                                            color: theme.accent
+                                        }
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 4
+                                            ColorImage {
+                                                visible: pinPanel.pin?.kind === "file"
+                                                Layout.preferredWidth: 13
+                                                Layout.preferredHeight: 13
+                                                source: mainWindow.fileTypeIcon(pinPanel.pin?.text ?? "")
+                                                accentColor: theme.halfAccent
+                                            }
+                                            ReplyPreview {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                Layout.preferredHeight: 16
+                                                active: !!pinPanel.pin
+                                                label: mainWindow.pinLabel(pinPanel.pin)
+                                                formats: []
+                                                foreground: theme.halfAccent
+                                                animate: !mainPagePage.keyboardInMotion
+                                            }
+                                        }
+                                    }
+                                    ColorImage {
+                                        Layout.preferredWidth: 16
+                                        Layout.preferredHeight: 16
+                                        source: "resources/pin-solid.svg"
+                                        accentColor: theme.halfAccent
+                                    }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (!pinPanel.pin) return
+                                        messagesList.jumpToRepliedMid(pinPanel.pin.mid)
+                                        pinPanel.current = (pinPanel.current + pinPanel.pins.length - 1) % pinPanel.pins.length
+                                    }
+                                }
+                            }
+                        }
+                        // Reveal the player below the pinned message.
                         // Both glass layers sample only messagesContainer.
                         Item {
                             id: voicePanel
-                            anchors.top: chatHeaderRect.bottom
+                            anchors.top: pinPanel.bottom
                             anchors.left: parent.left
                             anchors.right: parent.right
                             clip: true
@@ -5796,6 +5948,7 @@ Window {
                                 preferences: glassPreferences
                                 backdropItem: messagesContainer
                                 cornerRadius: voiceHeader.radius
+                                sampleOrigin: Qt.point(voicePanel.x + x, voicePanel.y + y)
                                 backdrop: theme.background
                             }
                             GlassChatHeader {
@@ -5837,29 +5990,34 @@ Window {
                                 anchors.leftMargin: mainPagePage.isMobileLayout ? 50 : 10 + mainChatContainer.desktopContentInset
                                 anchors.verticalCenter: parent.verticalCenter
                                 showGradient: headerAvatarLetter.visible
+                                ColorImage {
+                                    anchors.centerIn: parent
+                                    visible: mainPagePage.savedChatOpen
+                                    width: 21
+                                    height: width
+                                    source: "resources/bookmark.svg"
+                                    accentColor: theme.accent
+                                }
                                 color: theme.minimumAccent
                                 layer.enabled: true
                                 Text {
                                     id: headerAvatarLetter
+                                    opacity: mainPagePage.savedChatOpen ? 0 : 1
                                     anchors.centerIn: parent
-                                    text: chats.currentIndex >= 0 && contactsModel.getFirstName(chats.currentIndex).length > 0
-                                          ? contactsModel.getFirstName(chats.currentIndex)[0] : ""
+                                    text: contactNameText.firstName.charAt(0)
                                     font.pixelSize: mainPagePage.isMobileLayout ? 18 : 16
                                     font.family: geologicaFont.name
                                     color: theme.accent
-                                    visible: chats.currentIndex < 0 || !Account.hasContactAvatar(
-                                        contactsModel.getServer(chats.currentIndex),
-                                        contactsModel.getPubKeyFingerprint(chats.currentIndex)
-                                    )
+                                    visible: !headerAvatarImg.photo
                                 }
                                 Image {
                                     id: headerAvatarImg
                                     anchors.fill: parent
                                     visible: false
-                                    source: chats.currentIndex >= 0 ? Account.getContactAvatarSource(
-                                        contactsModel.getServer(chats.currentIndex),
-                                        contactsModel.getPubKeyFingerprint(chats.currentIndex)
-                                    ) : ""
+                                    property int revision: 0
+                                    readonly property string avatar: mainPagePage.openContact?.avatarSource ?? ""
+                                    readonly property bool photo: avatar.startsWith("image://avatars/")
+                                    source: photo ? avatar.split("?")[0] + "?t=" + revision : ""
                                     mipmap: true
                                     fillMode: Image.PreserveAspectCrop
                                     smooth: true
@@ -5873,24 +6031,7 @@ Window {
                                         if (chats.currentIndex >= 0
                                                 && updatedServerId === contactsModel.getServer(chats.currentIndex)
                                                 && updatedPubKeyFingerprint === contactsModel.getPubKeyFingerprint(chats.currentIndex)) {
-                                            headerAvatarImg.source = Account.getContactAvatarSource(
-                                                contactsModel.getServer(chats.currentIndex),
-                                                contactsModel.getPubKeyFingerprint(chats.currentIndex)
-                                            ) + "?t=" + Date.now()
-                                        }
-                                    }
-                                }
-                                Connections {
-                                    target: contactsModel
-                                    function onContactUpdated(index) {
-                                        if (index === chats.currentIndex) {
-                                            headerAvatarLetter.text = contactsModel.getFirstName(chats.currentIndex).length > 0
-                                                ? contactsModel.getFirstName(chats.currentIndex)[0] : ""
-                                            headerAvatarLetter.visible = !Account.hasContactAvatar(
-                                                contactsModel.getServer(chats.currentIndex),
-                                                contactsModel.getPubKeyFingerprint(chats.currentIndex)
-                                            )
-                                            headerAvatarMaskEffect.visible = contactsModel.getAvatarSource(chats.currentIndex).length > 0
+                                            headerAvatarImg.revision++
                                         }
                                     }
                                 }
@@ -5908,7 +6049,7 @@ Window {
                                     source: headerAvatarImg
                                     maskEnabled: true
                                     maskSource: headerAvatarMask
-                                    visible: chats.currentIndex >= 0 && contactsModel.getAvatarSource(chats.currentIndex).length > 0
+                                    visible: headerAvatarImg.photo
                                     smooth: true
                                     antialiasing: true
                                     maskSpreadAtMin: 1.0
@@ -5923,7 +6064,7 @@ Window {
                             } // header avatar
                             MouseArea {
                                 id: headerInfoTapArea
-                                visible: mainPagePage.isMobileLayout
+                                visible: mainPagePage.isMobileLayout && !mainPagePage.savedChatOpen
                                 anchors.left: parent.left
                                 anchors.leftMargin: 50
                                 anchors.right: parent.right
@@ -5935,7 +6076,7 @@ Window {
                             ColumnLayout {
                                 anchors.fill: parent
                                 anchors.leftMargin: mainPagePage.isMobileLayout ? 102 : 60 + mainChatContainer.desktopContentInset
-                                anchors.rightMargin: mainPagePage.isMobileLayout ? 126 : parent.width - timerButton.x
+                                anchors.rightMargin: mainPagePage.savedChatOpen ? 12 : mainPagePage.isMobileLayout ? 126 : parent.width - timerButton.x
                                 anchors.topMargin: 8
                                 anchors.bottomMargin: 10
                                 anchors.left: parent.left
@@ -5948,19 +6089,9 @@ Window {
                                     Layout.margins: 0
                                     Layout.rightMargin: 20
                                     Layout.preferredHeight: implicitHeight
-                                    firstName: contactsModel.getFirstName(chats.currentIndex)
-                                    lastName: contactsModel.getLastName(chats.currentIndex)
-                                    styleCss: contactsModel.getNameStyle(chats.currentIndex)
-                                    Connections { // !
-                                        target: contactsModel
-                                        function onContactUpdated(index) {
-                                            if (index === chats.currentIndex) {
-                                                contactNameText.firstName = contactsModel.getFirstName(chats.currentIndex)
-                                                contactNameText.lastName = contactsModel.getLastName(chats.currentIndex)
-                                                contactNameText.styleCss = contactsModel.getNameStyle(chats.currentIndex)
-                                            }
-                                        }
-                                    }
+                                    firstName: mainPagePage.openContact?.firstName ?? ""
+                                    lastName: mainPagePage.openContact?.lastName ?? ""
+                                    styleCss: mainPagePage.openContact?.nameStyle ?? ""
                                     fallbackColor: theme.halfAccent
                                     pixelSize: 14
                                     fontFamily: "Roboto"
@@ -5968,6 +6099,7 @@ Window {
                                 }
                                 Text { // lastOnlineText
                                     id: lastOnlineText
+                                    visible: !mainPagePage.savedChatOpen
                                     Layout.fillWidth: true
                                     Layout.alignment: Qt.AlignVCenter
                                     property string currentServerId: chats.currentIndex >= 0 ? contactsModel.getServer(chats.currentIndex) : ""
@@ -6049,6 +6181,7 @@ Window {
 
                             BottomButton { // timerButton
                                 id: timerButton
+                                visible: !mainPagePage.savedChatOpen
                                 property string currentServerId: chats.currentIndex >= 0 ? contactsModel.getServer(chats.currentIndex) : ""
                                 property string currentContactPubKey: chats.currentIndex >= 0 ? contactsModel.getPubKeyFingerprint(chats.currentIndex) : ""
                                 property int currentTimerValue: 0
@@ -6145,7 +6278,7 @@ Window {
                             } // timerButton
                             Rectangle {
                                 id: timerValueIndicator
-                                visible: timerButton.currentTimerValue !== 0
+                                visible: timerButton.visible && timerButton.currentTimerValue !== 0
                                 width: timerValueText.implicitWidth + 10
                                 height: 20
                                 radius: 8
@@ -6313,6 +6446,7 @@ Window {
                             }
                             BottomButton { // callButton
                                 id: callButton
+                                visible: !mainPagePage.savedChatOpen
                                 height: parent.height
                                 width: chatHeaderRect.actionWidth
                                 anchors.right: Platform.isMobile ? chatMenuButton.left : parent.right
@@ -6393,7 +6527,7 @@ Window {
                             } // chatMenuButton
                             BottomButton {
                                 id: chatMenuButton
-                                visible: mainPagePage.isMobileLayout
+                                visible: mainPagePage.isMobileLayout && !mainPagePage.savedChatOpen
                                 height: parent.height
                                 width: chatHeaderRect.actionWidth
                                 anchors.right: parent.right
@@ -6451,6 +6585,106 @@ Window {
                                 acceptedButtons: Qt.LeftButton
                                 onPressed: sharedMessageMenu.close()
                             }
+                            EmojiPicker {
+                                id: reactionPicker
+                                property var targetId: 0
+                                reactionMode: true
+                                keyboardInMotion: mainPagePage.keyboardInMotion
+                                closePolicy: Popup.CloseOnPressOutside | Popup.CloseOnEscape
+                                topMargin: mainPagePage.menuTopMargin
+                                bottomMargin: mainPagePage.menuBottomMargin
+                                onPicked: emoji => {
+                                    messageModel.toggleReaction(targetId, emoji)
+                                    close()
+                                }
+                            }
+                            Connections {
+                                target: messageModel
+                                function onModelAboutToBeReset() {
+                                    pinPanel.pins = []
+                                    reactionPicker.close()
+                                    sharedMessageMenu.close()
+                                }
+                            }
+                            Popup {
+                                id: pinDialog
+                                property var targetId: 0
+                                property string server
+                                property string peer
+                                property string preview
+                                function ask(mid) {
+                                    targetId = mid
+                                    server = contactsModel.getServer(chats.currentIndex)
+                                    peer = contactsModel.getPubKeyFingerprint(chats.currentIndex)
+                                    preview = mainWindow.pinLabel(messageModel.pinPreview(mid))
+                                    privatePin.checked = false
+                                    open()
+                                }
+                                parent: Overlay.overlay
+                                anchors.centerIn: Overlay.overlay
+                                width: Math.min(390, mainWindow.width - 40)
+                                padding: 20
+                                modal: true
+                                focus: true
+                                closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+                                Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
+                                background: Rectangle {
+                                    radius: 16
+                                    color: theme.background
+                                    PanelBorder { edgeColor: mainWindow.messageBubbleRim }
+                                }
+                                contentItem: ColumnLayout {
+                                    spacing: 12
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: qsTr("Pin this message?")
+                                        wrapMode: Text.WordWrap
+                                        font.family: geologicaFont.name
+                                        font.weight: Font.Medium
+                                        font.pixelSize: 17
+                                        color: theme.accent
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        visible: text.length > 0
+                                        text: pinDialog.preview
+                                        textFormat: Text.PlainText
+                                        wrapMode: Text.Wrap
+                                        maximumLineCount: 2
+                                        elide: Text.ElideRight
+                                        font: Fonts.emoji(geologicaFont.name, 14, Font.Normal)
+                                        color: theme.halfAccent
+                                    }
+                                    StyledCheckBox {
+                                        id: privatePin
+                                        theme: mainWindow.theme
+                                        visible: !mainPagePage.savedChatOpen
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 36
+                                        text: qsTr("Pin only for me")
+                                        font.family: geologicaFont.name
+                                    }
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+                                        EntryButton {
+                                            text: qsTr("Cancel")
+                                            secondary: true
+                                            onClicked: pinDialog.close()
+                                        }
+                                        EntryButton {
+                                            id: confirmPin
+                                            text: qsTr("Pin")
+                                            onClicked: {
+                                                if (messageModel.isCurrentChat(pinDialog.server, pinDialog.peer))
+                                                    messageModel.setPinned(pinDialog.targetId, true, privatePin.checked)
+                                                pinDialog.close()
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             ChatContextMenu {
                                 id: sharedMessageMenu
                                 modal: false
@@ -6465,6 +6699,62 @@ Window {
                                 property bool messageReplyable: true
                                 property bool messageDownloadable: false
                                 property var document: null
+                                property bool canAnnotate: false
+                                property bool pinned: false
+                                property bool pinNotice: false
+                                property string reaction: ""
+                                readonly property real barHeight: canAnnotate ? reactionBar.height + 6 : 0
+                                width: Math.max(rowsSize.width + 2 * padding,
+                                    canAnnotate ? Math.min(mainWindow.width - 24, Platform.isMobile ? 322 : 284) : 0)
+                                height: barHeight + rowsSize.height + 2 * padding
+                                topPadding: barHeight + padding
+                                background: Item {
+                                    ReactionBar {
+                                        id: reactionBar
+                                        // PopupItem takes presses before its negative-z background.
+                                        parent: sharedMessageMenu.contentItem.parent
+                                        z: 1
+                                        visible: sharedMessageMenu.canAnnotate
+                                        width: parent.width
+                                        host: mainWindow
+                                        glass: mainWindow.selectionGlass
+                                        backdrop: messagesContainer
+                                        mobile: Platform.isMobile
+                                        emojiFamily: Fonts.emojiFamily
+                                        selected: sharedMessageMenu.reaction
+                                        onPicked: emoji => {
+                                            messageModel.toggleReaction(sharedMessageMenu.messageId, emoji)
+                                            sharedMessageMenu.close()
+                                        }
+                                        onExpand: {
+                                            reactionPicker.targetId = sharedMessageMenu.messageId
+                                            reactionPicker.x = sharedMessageMenu.x
+                                            reactionPicker.y = sharedMessageMenu.y
+                                            sharedMessageMenu.close()
+                                            reactionPicker.open()
+                                        }
+                                    }
+                                    MediaBubble {
+                                        anchors.fill: parent
+                                        anchors.topMargin: sharedMessageMenu.barHeight
+                                        positionRoot: sharedMessageMenu.contentItem.parent
+                                        host: mainWindow
+                                        glass: mainWindow.selectionGlass
+                                        glassEnabled: glass.active && glass.messageMenu
+                                        backdrop: messagesContainer
+                                    }
+                                }
+                                BubbleMenu.Entry {
+                                    offered: sharedMessageMenu.canAnnotate
+                                    text: sharedMessageMenu.pinned ? qsTr("Unpin") : qsTr("Pin")
+                                    iconSource: sharedMessageMenu.pinned ? "resources/pin-solid.svg" : "resources/pin.svg"
+                                    onTriggered: {
+                                        if (sharedMessageMenu.pinned)
+                                            messageModel.setPinned(sharedMessageMenu.messageId, false, false)
+                                        else
+                                            pinDialog.ask(sharedMessageMenu.messageId)
+                                    }
+                                }
                                 BubbleMenu.Entry {
                                     text: qsTr("Reply")
                                     offered: sharedMessageMenu.messageReplyable
@@ -6504,7 +6794,14 @@ Window {
                                 BubbleMenu.Entry {
                                     text: qsTr("Delete")
                                     isRed: true
-                                    onTriggered: MainSignals.emitMessageDelete(sharedMessageMenu.messageId, contactsModel.getServer(chats.currentIndex), contactsModel.getPubKeyFingerprint(chats.currentIndex))
+                                    onTriggered: {
+                                        const server = contactsModel.getServer(chats.currentIndex)
+                                        const peer = contactsModel.getPubKeyFingerprint(chats.currentIndex)
+                                        if (sharedMessageMenu.pinNotice)
+                                            MainSignals.emitLocalMessageDelete(sharedMessageMenu.messageId, server, peer)
+                                        else
+                                            MainSignals.emitMessageDelete(sharedMessageMenu.messageId, server, peer)
+                                    }
                                     iconSource: "resources/remove.svg"
                                 }
                             }
@@ -6733,13 +7030,18 @@ Window {
                                         const menuPosition = (source || delegateItem).mapToItem(messagesContainer, menuX, menuY)
                                         sharedMessageMenu.document = doc || null
                                         sharedMessageMenu.x = Math.max(0, menuPosition.x)
-                                        sharedMessageMenu.y = Math.max(0, menuPosition.y)
+                                        sharedMessageMenu.y = Math.max(0, menuPosition.y - (isInfo ? 0 : 50))
                                         sharedMessageMenu.messageId = messageId
                                         sharedMessageMenu.messageText = (!source && editorAt(menuX, menuY)?.copyText())
                                             || textBody?.plainText() || (isCall ? mainWindow.callStatusText(model.text) : model.text)
                                         sharedMessageMenu.messageIsOwn = isOwn
                                         sharedMessageMenu.messageKind = mainWindow.replyKindFor(model)
                                         sharedMessageMenu.messagePreview = mainWindow.replyPreviewFor(model)
+                                        sharedMessageMenu.canAnnotate = !isInfo && !(isOwn && model.fileTransferPending)
+                                        sharedMessageMenu.pinNotice = dateText.pinNotice
+                                        if (dateText.pinNotice) sharedMessageMenu.messageText = dateText.text
+                                        sharedMessageMenu.pinned = model.messagePinned
+                                        sharedMessageMenu.reaction = model.ownReaction
                                         sharedMessageMenu.messageReplyable = !isInfo
                                         sharedMessageMenu.messageDownloadable = isFile || isImage || isVideo || isAudio || isAlbum
                                         sharedMessageMenu.open()
@@ -6755,7 +7057,11 @@ Window {
                                             if (delegateItem.textBody?.codeAt(delegateItem, mouse.x, mouse.y))
                                                 mouse.accepted = false
                                         }
-                                        onClicked: mouse => delegateItem.openMessageMenu(mouse.x, mouse.y)
+                                        onClicked: mouse => {
+                                            if (!mouse.wasHeld && !isAlbum && delegateItem.textBody
+                                                    && bubble.contains(bubble.mapFromItem(delegateItem, mouse.x, mouse.y)))
+                                                delegateItem.openMessageMenu(mouse.x, mouse.y)
+                                        }
                                         onPressAndHold: mouse => {
                                             if (delegateItem.textBody && !isAlbum)
                                                 delegateItem.textBody.selectMessage()
@@ -6870,7 +7176,7 @@ Window {
                                         readonly property real preferredMediaWidth: Math.max(240, Math.min(maxPossibleWidth, 360))
                                         readonly property real preferredAlbumWidth: Math.max(260, Math.min(maxPossibleWidth, 380))
                                         // The bubble must be wide enough for the reply quote (if any).
-                                        readonly property bool hasReply: model.replyTo && model.replyTo > 0
+                                        readonly property bool hasReply: !isInfo && model.replyTo > 0
                                         readonly property real replyMinWidth: hasReply
                                             ? Math.min(maxPossibleWidth,
                                                 Math.max(replyAuthorMetrics.boundingRect.width,
@@ -6881,6 +7187,8 @@ Window {
                                             (sticker ? stickerWidth : (emoteLayout.width ?? 0)) + internalPadding + 20,
                                             isAudio ? preferredAudioWidth : ((isImage || isVideo) ? preferredMediaWidth : (isFile ? preferredFileWidth : 0))
                                         )
+                                        readonly property real footerWidth: (reactionLoader.active ? reactionLoader.implicitWidth + 8 : 0)
+                                            + (isCall ? 0 : statusRow.implicitWidth) + 18
                                         readonly property real callArrowIconSize: 16
                                         readonly property real callSecondColumnIconSize: 18
                                         readonly property real callRowSpacing: 24
@@ -6892,8 +7200,8 @@ Window {
                                             + callRowSpacing + callSecondColumnIconSize + callIconTrailingMargin + callContentSideMargins
                                         width: isInfo ? (dateText.width + internalPadding) :
                                             (isDate ? (dateText.implicitWidth + internalPadding) :
-                                            (isCall ? Math.max(80, Math.min(callBubbleWidth, maxPossibleWidth)) :
-                                            Math.max(replyMinWidth,
+                                            (isCall ? Math.max(80, footerWidth, Math.min(callBubbleWidth + (model.messagePinned ? 18 : 0), maxPossibleWidth)) :
+                                            Math.max(replyMinWidth, footerWidth,
                                             (isAlbum ? preferredAlbumWidth : (isAudio ? preferredAudioWidth : ((isImage || isVideo) ? preferredMediaWidth : (isFile ? preferredFileWidth : Math.max(80, Math.min(fullTextWidth, maxPossibleWidth)))))))))
                                         height: (isDate || isInfo) ? (dateText.implicitHeight + 12) : (contentColumn.height + 2 * contentInset)
                                         radius: 14
@@ -6948,9 +7256,24 @@ Window {
                                         Text { // dateText
                                             id: dateText
                                             visible: isDate || isInfo
-                                            text: model.text
+                                            readonly property bool pinNotice: isInfo && model.replyKind === "pin"
+                                            text: {
+                                                if (!pinNotice) return model.text
+                                                const preview = mainWindow.pinLabel(messageModel.pinPreview(model.replyTo))
+                                                    .replace(/\s+/g, " ").trim()
+                                                return preview ? qsTr("%1 “%2”").arg(model.text).arg(preview) : model.text
+                                            }
+                                            textFormat: Text.PlainText
+                                            maximumLineCount: pinNotice ? 2 : undefined
+                                            elide: pinNotice ? Text.ElideRight : Text.ElideNone
                                             anchors.centerIn: parent
-                                            font.pixelSize: 12
+                                            font: Fonts.emoji("Roboto", 12, Font.Normal)
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                enabled: dateText.pinNotice
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: delegateItem.scrollToReplied(model.replyTo)
+                                            }
                                             color: theme.halfAccent
                                             anchors.rightMargin: 2
                                             opacity: isInfo ? 0.8 : 1.0
@@ -6958,7 +7281,7 @@ Window {
                                             // hug their natural width. isInfo strings are full sentences
                                             // (server/transfer errors) that must wrap instead of pushing the
                                             // bubble past the screen edge.
-                                            wrapMode: isInfo ? Text.WordWrap : Text.NoWrap
+                                            wrapMode: isInfo ? Text.Wrap : Text.NoWrap
                                             horizontalAlignment: Text.AlignHCenter
                                             width: isInfo ? Math.min(implicitWidth, bubble.maxPossibleWidth - bubble.internalPadding) : implicitWidth
                                         }
@@ -7739,6 +8062,7 @@ Window {
                                             Component {
                                                 id: textContentComponent
                                                 MessageBody {
+                                                    id: messageBody
                                                     host: mainWindow
                                                     backdrop: messagesContainer
                                                     mobile: Platform.isMobile
@@ -7746,6 +8070,7 @@ Window {
                                                     layout: bubble.emoteLayout
                                                     playing: visible && delegateItem.isInViewport && Application.state === Qt.ApplicationActive && !mainPagePage.keyboardInMotion
                                                     onOpenLink: url => openDocumentDialog.askLink(url)
+                                                    onTapped: position => delegateItem.openMessageMenu(position.x, position.y, null, messageBody)
                                                     onCopyCode: text => ClipboardHelper.setText(text)
                                                     onCodeToggled: delegateItem.layoutAfterCodeToggle()
                                                 }
@@ -7780,6 +8105,14 @@ Window {
                                                                     source: isOwn ? "resources/arrow-up-right.svg" : "resources/arrow-down-left.svg"
                                                                     accentColor: isMissedCall && !bubble.accented ? theme.redAccent : bubble.foreground
                                                                 }
+                                                                ColorImage {
+                                                                    visible: model.messagePinned
+                                                                    anchors.verticalCenter: parent.verticalCenter
+                                                                    width: 12
+                                                                    height: width
+                                                                    source: "resources/pin-solid.svg"
+                                                                    accentColor: bubble.secondaryForeground
+                                                                }
                                                                 Text {
                                                                     text: model.callDurationSec > 0
                                                                         ? (model.time + " · " + mainWindow.formatDuration(model.callDurationSec * 1000))
@@ -7805,31 +8138,75 @@ Window {
                                                     }
                                                 }
                                             }
-                                            Row { // time and status
-                                                visible: !isCall
-                                                anchors.right: parent.right
-                                                spacing: 4
-                                                Text { // time
-                                                    text: model.time
-                                                    font.pixelSize: 10
-                                                    color: bubble.secondaryForeground
-                                                    opacity: 0.7
-                                                }
-                                                ColorImage { // message status
-                                                    visible: isOwn
-                                                    width: 12; height: 12
-                                                    accentColor: theme.accent
+                                            Item {
+                                                width: parent.width
+                                                height: Math.max(isCall ? 0 : statusRow.implicitHeight, reactionLoader.implicitHeight)
+                                                visible: !isCall || reactionLoader.active
+                                                Loader {
+                                                    id: reactionLoader
+                                                    anchors.left: parent.left
                                                     anchors.verticalCenter: parent.verticalCenter
-                                                    source: MessageDisplay.statusIcon(isSended, isReceived, isReaded)
+                                                    // Keep the last chip alive until its exit completes.
+                                                    readonly property bool hasReaction: !!model.ownReaction || !!model.peerReaction
+                                                    property bool ready: false
+                                                    active: false
+                                                    Component.onCompleted: {
+                                                        active = hasReaction
+                                                        ready = true
+                                                    }
+                                                    onHasReactionChanged: if (ready && hasReaction) active = true
+                                                    sourceComponent: MessageReactions {
+                                                        playEntrance: reactionLoader.ready
+                                                        onEmptied: if (!reactionLoader.hasReaction) reactionLoader.active = false
+                                                        own: model.ownReaction
+                                                        peer: model.peerReaction
+                                                        ownAvatar: mainPagePage.ownAvatar
+                                                        peerAvatar: headerAvatarImg.source.toString()
+                                                        peerName: contactNameText.firstName
+                                                        accent: bubble.foreground
+                                                        base: bubble.accented ? theme.accent : theme.background
+                                                        animate: delegateItem.isInViewport && !mainPagePage.keyboardInMotion
+                                                                 && (!mainPagePage.isMobileLayout || !messagesList.moving)
+                                                        onPicked: code => messageModel.toggleReaction(delegateItem.messageId, code)
+                                                    }
+                                                }
+                                                Row { // time and status
+                                                    id: statusRow
+                                                    visible: !isCall
+                                                    anchors.right: parent.right
+                                                    anchors.bottom: parent.bottom
+                                                    spacing: 4
+                                                    ColorImage {
+                                                        visible: model.messagePinned
+                                                        width: 12
+                                                        height: width
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        source: "resources/pin-solid.svg"
+                                                        accentColor: bubble.secondaryForeground
+                                                        opacity: 0.7
+                                                    }
+                                                    Text { // time
+                                                        text: model.time
+                                                        font.pixelSize: 10
+                                                        color: bubble.secondaryForeground
+                                                        opacity: 0.7
+                                                    }
+                                                    ColorImage { // message status
+                                                        visible: isOwn && !mainPagePage.savedChatOpen
+                                                        width: 12; height: 12
+                                                        accentColor: theme.accent
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        source: MessageDisplay.statusIcon(isSended, isReceived, isReaded)
 
-                                                    effectMaskSpreadAtMin: 1.2
-                                                    effectMaskThresholdMin: 0.55
+                                                        effectMaskSpreadAtMin: 1.2
+                                                        effectMaskThresholdMin: 0.55
 
-                                                    MouseArea {
-                                                        anchors.fill: parent
-                                                        cursorShape: Qt.PointingHandCursor
-                                                        onClicked: {
-                                                            stack.push(messageStatusInfoPage)
+                                                        MouseArea {
+                                                            anchors.fill: parent
+                                                            cursorShape: Qt.PointingHandCursor
+                                                            onClicked: {
+                                                                stack.push(messageStatusInfoPage)
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -8030,7 +8407,10 @@ Window {
                             color: mainWindow.glassBorderColor
                         }
 
-                        AbstractButton {
+                        ChatDownButton {
+                            host: mainWindow
+                            glass: glassPreferences
+                            backdrop: messagesContainer
                             id: jumpToLatest
                             width: 44
                             height: width
@@ -8052,35 +8432,9 @@ Window {
                             }
                             Accessible.name: qsTr("Scroll to latest message")
                             focusPolicy: Qt.TabFocus
-                            HoverHandler { cursorShape: Qt.PointingHandCursor }
                             onClicked: {
                                 messagesList.cancelFlick()
                                 mainChatContainer.followBottomAfterOpen()
-                            }
-
-                            background: MediaBubble {
-                                host: mainWindow
-                                glass: glassPreferences
-                                backdrop: messagesContainer
-                                roundButton: true
-                            }
-                            contentItem: Item {
-                                Shape {
-                                    anchors.centerIn: parent
-                                    width: 18
-                                    height: 10
-                                    ShapePath {
-                                        fillColor: "transparent"
-                                        strokeColor: theme.accent
-                                        strokeWidth: 2
-                                        capStyle: ShapePath.RoundCap
-                                        joinStyle: ShapePath.RoundJoin
-                                        startX: 1
-                                        startY: 1
-                                        PathLine { x: 9; y: 9 }
-                                        PathLine { x: 17; y: 1 }
-                                    }
-                                }
                             }
                         }
 
@@ -8161,6 +8515,7 @@ Window {
 
                                 const contactPubKey = contactsModel.getPubKeyFingerprint(chats.currentIndex)
                                 const contactServer = contactsModel.getServer(chats.currentIndex)
+                                const localOnly = contactsModel.isSaved(chats.currentIndex)
 
                                 // Snapshot + consume the reply draft before clearing it.
                                 const rActive = replyDraft.active
@@ -8182,6 +8537,8 @@ Window {
                                 messageModel.sendMessage(mid, contactServer, contactPubKey, oldText, messageTimestamp, rTo, rPreview, rKind, rIsOwn, formats)
                                 messagesList.positionViewAtEnd()
                                 chats.revealCurrentChat()
+                                if (localOnly)
+                                    return
                                 MainSignals.emitMessageSended(mid, contactServer, contactPubKey, oldText, messageTimestamp, rTo, rPreview, rKind, rIsOwn, formats)
                                 Qt.callLater(function() {
                                     var payload = {
@@ -9135,7 +9492,7 @@ Window {
                     }
                     Rectangle { // rightBarPanel
                         id: rightBarPanel
-                        readonly property bool panelVisible: chats.currentIndex !== -1 && (mainPagePage.isMobileLayout ? mainPagePage.mobilePane === mainPagePage.mobilePaneInfo : mainWindow.width >= 1200)
+                        readonly property bool panelVisible: !mainPagePage.savedChatOpen && chats.currentIndex !== -1 && (mainPagePage.isMobileLayout ? mainPagePage.mobilePane === mainPagePage.mobilePaneInfo : mainWindow.width >= 1200)
                         Layout.preferredWidth: panelVisible ? (mainPagePage.isMobileLayout ? parent.width : rightBarWidth) : 0
                         Layout.minimumWidth: panelVisible ? (mainPagePage.isMobileLayout ? 0 : rightBarWidth) : 0
                         Layout.maximumWidth: panelVisible ? (mainPagePage.isMobileLayout ? parent.width : rightBarWidth) : 0
@@ -9212,7 +9569,7 @@ Window {
                                     Text { // ! move to variables
                                         id: avatarLetter2
                                         anchors.centerIn: parent
-                                        text: contactsModel.getFirstName(chats.currentIndex)[0]
+                                        text: contactsModel.getFirstName(chats.currentIndex).charAt(0)
                                         font.pixelSize: 34
                                         font.family: geologicaFont.name
                                         color: theme.accent
@@ -9222,7 +9579,7 @@ Window {
                                         target: contactsModel
                                         function onContactUpdated(index) {
                                             if (index === chats.currentIndex) {
-                                                avatarLetter2.text = contactsModel.getFirstName(chats.currentIndex)[0]
+                                                avatarLetter2.text = contactsModel.getFirstName(chats.currentIndex).charAt(0)
                                                 // Refresh visibility too: a live avatar arrival must
                                                 // hide this letter (the binding above only re-runs when
                                                 // the open chat changes, not on dataChanged).
@@ -9234,7 +9591,7 @@ Window {
                                         id: avatarImg2
                                         anchors.fill: parent
                                         visible: false
-                                        source: Account.getContactAvatarSource(contactsModel.getServer(chats.currentIndex), contactsModel.getPubKeyFingerprint(chats.currentIndex))
+                                        source: headerAvatarImg.source
                                         mipmap: true
                                         fillMode: Image.PreserveAspectCrop
                                         smooth: true
@@ -9242,15 +9599,6 @@ Window {
                                         layer.enabled: true
                                         layer.smooth: true
                                     }      
-                                    Connections { // !!!
-                                        target: connections
-                                        function onContactAvatarChanged(updatedServerId, updatedPubKeyFingerprint) {
-                                            if (updatedServerId === contactsModel.getServer(chats.currentIndex)
-                                                    && updatedPubKeyFingerprint === contactsModel.getPubKeyFingerprint(chats.currentIndex)) {
-                                                avatarImg2.source = Account.getContactAvatarSource(contactsModel.getServer(chats.currentIndex), contactsModel.getPubKeyFingerprint(chats.currentIndex)) + "?t=" + Date.now();
-                                            }
-                                        }
-                                    }
                                     Rectangle { // avatar mask
                                         id: mask2
                                         anchors.fill: parent

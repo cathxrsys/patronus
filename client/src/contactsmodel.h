@@ -12,7 +12,18 @@
 class DatabaseManager;
 struct Message;
 
+// This endpoint exists only in the local message store. It has no contact
+// record, session, server connection or public key.
+namespace savedchat {
+inline const QString server = QStringLiteral("local:saved");
+inline const QString key = QStringLiteral("saved");
+inline bool matches(const QString& address, const QString& peer) {
+  return address == server && peer == key;
+}
+}  // namespace savedchat
+
 struct Contact {
+  bool isSaved() const { return savedchat::matches(server, pubkeyFingerprint); }
   QString firstName = "";
   QString lastName = "";
   QString lastMessage = "";
@@ -85,6 +96,7 @@ class ContactsModel : public QAbstractListModel {
     NameStyleRole,
     RevokedRole,
     PinnedRole,
+    SavedRole,
     NotificationsMutedRole
   };
 
@@ -113,6 +125,7 @@ class ContactsModel : public QAbstractListModel {
   Q_INVOKABLE void togglePinned(const QString& server, const QString& pubKey);
   Q_INVOKABLE bool notificationsMuted(const QString& server, const QString& pubKey) const;
   Q_INVOKABLE void setNotificationsMuted(const QString& server, const QString& pubKey, bool muted);
+  Q_INVOKABLE bool isSaved(int index) const;
   Q_INVOKABLE int pinnedCount() const;
   Q_INVOKABLE void movePinned(const QString& server, const QString& pubKey, int to);
   Q_INVOKABLE void addContact(const QVariantMap& contactData);

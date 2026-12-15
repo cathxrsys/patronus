@@ -379,6 +379,13 @@ class ConnectionManager : public QObject {
   QThread* m_transportThread;
   ConnectionTransport* m_transport;
   QHash<QString, ConnectionServerRuntimeState> m_serverState;
+  struct MessageUpdate {
+    QString server;
+    QString peer;
+    quint64 id;
+    QVariant value;
+  };
+  QHash<uint32_t, MessageUpdate> m_pendingUpdates;
   QHash<uint32_t, PendingRetryRequest> m_pendingRetryRequests;
   QSet<QString> m_pendingRetryMessageKeys;
   // In-flight ENROLL_MEMBER requests awaiting a ResponseEnrollAck, keyed by

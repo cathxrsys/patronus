@@ -35,6 +35,8 @@ class DatabaseMessageStore {
   void updateCallDuration(const QString& serverId,
                           const QString& contactPubKey, quint64 id,
                           quint64 durationSec) const;
+  bool updatePin(const QString& server, const QString& peer, quint64 id,
+                 bool pinned, PinScope scope, const Message& notice) const;
   void deleteMessage(const QString& serverId, const QString& contactPubKey,
                      quint64 id) const;
   void deleteAllMessagesFromContact(const QString& serverId,

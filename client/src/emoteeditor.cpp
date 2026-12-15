@@ -193,7 +193,7 @@ void EmoteEditor::refresh() {
       format.setProperty(QTextFormat::UserProperty, ++nextOccurrence_);
       format.setName(item.value("source").toString());
       format.setProperty(QTextFormat::ImageAltText, code);
-      // Twemoji already sets the ascent of a mixed line. Qt Quick's middle
+      // The emoji font already sets the ascent of a mixed line. Qt Quick's middle
       // alignment includes the descent and places WebP artwork below it.
       format.setFont(editor_->property("font").value<QFont>());
       format.setVerticalAlignment(QTextCharFormat::AlignTop);

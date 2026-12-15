@@ -23,6 +23,8 @@ struct ReplyInfo {
   bool isOwn = false;  // authored by this side (relative to the local DB)
 };
 
+enum class PinScope { Local, Outgoing, Incoming };
+
 struct Message {
   quint64 id = 0;
   quint64 mid = 0;
@@ -37,6 +39,11 @@ struct Message {
   bool isFile = false;
   bool isAudio = false;
   bool isInfo = false;
+  bool pinned = false;  // Shared state tracked by pinPending.
+  bool localPinned = false;
+  bool isPinned() const { return pinned || localPinned; }
+  QString ownReaction;
+  QString peerReaction;
   bool isSended = false;
   bool isReaded = false;
   bool isReceived = false;
@@ -62,6 +69,7 @@ Q_DECLARE_METATYPE(QList<Message>)
 
 class MessageModel : public QAbstractListModel {
   Q_OBJECT
+  Q_PROPERTY(QVariantList pinnedMessages READ pinnedMessages NOTIFY pinnedMessagesChanged)
 
  public:
   enum ChatRoles {
@@ -102,6 +110,9 @@ class MessageModel : public QAbstractListModel {
     IsAlbumRole,
     AlbumItemsRole,
     AlbumProgressRole,
+    PinnedRole,
+    OwnReactionRole,
+    PeerReactionRole,
     TimestampRole
   };
 
@@ -258,6 +269,15 @@ class MessageModel : public QAbstractListModel {
                                  const quint64 id);
 
   Q_INVOKABLE quint64 uniqId();
+  QVariantList pinnedMessages() const;
+  Q_INVOKABLE void setPinned(quint64 id, bool pinned, bool onlyForMe);
+  Q_INVOKABLE QVariantMap pinPreview(quint64 id) const;
+  Q_INVOKABLE void toggleReaction(quint64 id, const QString& emoji);
+  void receiveUpdate(const QString& server, const QString& peer, quint64 id,
+                     const QVariant& value);
+  void retryUpdates(const QString& server);
+  void acknowledgeUpdate(const QString& server, const QString& peer, quint64 id,
+                         const QVariant& value);
 
   // Row index of the message with this id, or -1. Used by reply quotes to jump
   // to the quoted message.
@@ -270,6 +290,9 @@ class MessageModel : public QAbstractListModel {
   void setMessages(const QList<Message>& messages);
 
  signals:
+  void pinnedMessagesChanged();
+  void sendUpdate(const QString& server, const QString& peer, quint64 id,
+                  const QVariant& value);
   void messageStatusUpdated(int index);
   void chatToBottom();
   void messagesLoaded(const QString& serverId, const QString& contactPubKey);
@@ -281,6 +304,10 @@ class MessageModel : public QAbstractListModel {
                         const QList<Message>& messages);
 
  private:
+  void applyPin(const QString& server, const QString& peer, quint64 id,
+                bool pinned, PinScope scope);
+  void applyReaction(const QString& server, const QString& peer, quint64 id,
+                   const QString& value, bool incoming);
   QList<Message> m_messages;
   QString m_currentContactServer = "";
   QString m_currentContactPubKey = "";

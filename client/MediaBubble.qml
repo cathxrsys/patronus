@@ -7,6 +7,8 @@ Rectangle {
     required property var host
     required property var glass
     required property Item backdrop
+    // The popup or control whose position moves this surface over the chat.
+    property Item positionRoot: parent
     property bool roundButton: false
     property bool glassEnabled: roundButton ? glass.active : glass.glassBubbles
 
@@ -19,9 +21,19 @@ Rectangle {
         backdropItem: bubble.backdrop
         cornerRadius: bubble.radius
         backdrop: bubble.host.theme.background
-        sampleOrigin: bubble.parent && bubble.parent.parent
-            ? bubble.parent.parent.mapToItem(bubble.backdrop, bubble.parent.x + bubble.x, bubble.parent.y + bubble.y)
-            : Qt.point(0, 0)
+        sampleOrigin: {
+            // mapToItem alone doesn't track movement of intermediate items.
+            // Read their offsets up to the popup, ignoring its temporary
+            // entrance scale so the sampled patch stays put as it opens.
+            const root = bubble.positionRoot
+            if (!root || !root.parent || !visible) return Qt.point(0, 0)
+            let dx = 0, dy = 0
+            for (let item = bubble; item && item !== root; item = item.parent) {
+                dx += item.x
+                dy += item.y
+            }
+            return root.parent.mapToItem(bubble.backdrop, root.x + dx, root.y + dy)
+        }
     }
     PanelBorder { edgeColor: bubble.host.messageBubbleRim }
 }

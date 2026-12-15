@@ -660,6 +660,14 @@ void ConnectionPayloadProcessor::handleJsonMessage(const QString& serverId,
       handleAccountInfoMessage(serverId, fromPubKey, msg);
     } else if (type == QStringLiteral("session_remove")) {
       MainSignals::instance().emitSessionRemoveReceived(serverId, fromPubKey);
+    } else if (type == QStringLiteral("reaction") && msg.contains("emoji") &&
+               msg["emoji"].is_string() && m_messageModel) {
+      m_messageModel->receiveUpdate(serverId, fromPubKey, parseMessageId(msg),
+          QString::fromStdString(msg["emoji"].get<std::string>()));
+    } else if (type == QStringLiteral("pin_message") && msg.contains("pinned") &&
+               msg["pinned"].is_boolean() && m_messageModel) {
+      m_messageModel->receiveUpdate(serverId, fromPubKey, parseMessageId(msg),
+                                   msg["pinned"].get<bool>());
     } else if (type == QStringLiteral("delete_message")) {
       handleDeleteMessageJson(serverId, fromPubKey, msg);
     } else if (type == QStringLiteral("text")) {

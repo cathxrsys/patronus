@@ -15,7 +15,7 @@ TextEdit {
     readonly property alias plainText: adapter.plainText
     readonly property bool showingHandles: mobile && activeFocus && selectionStart !== selectionEnd
     signal openLink(string url)
-    signal tapped()
+    signal tapped(point position)
     readOnly: true
     selectByMouse: !mobile
     activeFocusOnPress: !mobile
@@ -108,7 +108,7 @@ TextEdit {
                 const link = view.linkAt(point.x, point.y)
                 if (link) view.openLink(link)
                 else if (view.textFormat === TextEdit.PlainText || !view.copyMono(point))
-                    view.tapped()
+                    view.tapped(point)
             }
         }
     }

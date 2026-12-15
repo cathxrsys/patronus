@@ -1,6 +1,7 @@
 // contactsmodel.cpp
 #include "contactsmodel.h"
 
+#include <QCoreApplication>
 #include <QTimeZone>
 
 #include "databasemanager.h"
@@ -75,13 +76,17 @@ QVariant ContactsModel::data(const QModelIndex& index, int role) const {
   const Contact& contact = m_contacts[index.row()];
 
   switch (role) {
+    case SavedRole:
+      return contact.isSaved();
     case FirstNameRole:
-      return contact.firstName;
+      return getFirstName(index.row());
     case LastNameRole:
       return contact.lastName;
     case LastMessageFormatsRole:
       return contact.lastMessageFormats;
     case LastMessageRole:
+      if (contact.isSaved() && contact.lastMessage.isEmpty())
+        return tr("Save messages and files on this device");
       return contact.lastMessage.length() > 0
                  ? contact.lastMessage
                  : tr("Contact added. Write your first message!");
@@ -155,6 +160,7 @@ QHash<int, QByteArray> ContactsModel::roleNames() const {
   roles[NameStyleRole] = "nameStyle";
   roles[RevokedRole] = "revoked";
   roles[NotificationsMutedRole] = "notificationsMuted";
+  roles[SavedRole] = "savedChat";
   roles[PinnedRole] = "pinned";
   return roles;
 }
@@ -220,7 +226,7 @@ QVariantMap ContactsModel::get(int index) const {
   if (index >= 0 && index < m_contacts.count()) {
     const Contact& contact = m_contacts[index];
 
-    map["firstName"] = contact.firstName;
+    map["firstName"] = getFirstName(index);
     map["lastName"] = contact.lastName;
     map["lastMessage"] = contact.lastMessage;
     map["lastMessageFormats"] = contact.lastMessageFormats;
@@ -254,7 +260,7 @@ QVariantMap ContactsModel::get(int index) const {
 QVariantMap ContactsModel::getContacts() const {
   QVariantMap contactsMap;
   for (int i = 0; i < m_contacts.count(); ++i) {
-    contactsMap[QString::number(i)] = get(i);
+    if (!isSaved(i)) contactsMap[QString::number(contactsMap.size())] = get(i);
   }
   return contactsMap;
 }
@@ -319,7 +325,7 @@ void ContactsModel::addAnonymousContact(const QString& serverId,
 }
 
 void ContactsModel::removeContactByIndex(int index) {
-  if (index < 0 || index >= m_contacts.count()) return;
+  if (index < 0 || index >= m_contacts.count() || isSaved(index)) return;
 
   beginRemoveRows(QModelIndex(), index, index);
   const Contact contact = m_contacts[index];
@@ -339,7 +345,7 @@ void ContactsModel::removeContactByIndex(int index) {
 void ContactsModel::removeContactByPubKey(const QString& serverId,
                                           const QString& pubkey) {
   const int contactIndex = findContactIndex(serverId, pubkey);
-  if (contactIndex < 0) {
+  if (contactIndex < 0 || isSaved(contactIndex)) {
     return;
   }
 
@@ -443,7 +449,7 @@ void ContactsModel::updateContact(const QString& serverId,
 
 Q_INVOKABLE QString ContactsModel::getFirstName(int index) const {
   if (index < 0 || index >= m_contacts.count()) return "";
-  return m_contacts[index].firstName;
+  return isSaved(index) ? tr("Saved Messages") : m_contacts[index].firstName;
 }
 
 Q_INVOKABLE QString ContactsModel::getLastName(int index) const {
@@ -560,12 +566,16 @@ Q_INVOKABLE void ContactsModel::setContactOnline(
 
 void Contact::setPreview(const Message& message) {
   lastMessage = message.text;
+  if (isSaved() && message.isAlbum && lastMessage.isEmpty())
+    lastMessage = message.albumData.items.size() == 1
+        ? filemessage::previewText(message.albumData.items.first())
+        : QCoreApplication::translate("FileTransferManager", "Album");
   if (!lastMessage.isEmpty() && !lastMessage.contains('\n')) {
     lastMessage += '\n';
   }
   lastMessageFormats = message.formats;
   lastActivity = message.t;
-  outgoingMessageId = message.isOwn && !message.isCall && !message.isInfo
+  outgoingMessageId = !isSaved() && message.isOwn && !message.isCall && !message.isInfo
                           ? message.id : 0;
   sended = message.isSended;
   received = message.isReceived;
@@ -646,6 +656,10 @@ void ContactsModel::setNotificationsMuted(const QString& server, const QString& 
   emit dataChanged(index(row), index(row), {NotificationsMutedRole});
 }
 
+bool ContactsModel::isSaved(int index) const {
+  return index >= 0 && index < m_contacts.size() && m_contacts[index].isSaved();
+}
+
 int ContactsModel::pinnedCount() const {
   int count = 0;
   while (count < m_contacts.size() && m_contacts[count].pinRank > 0) ++count;
@@ -657,8 +671,13 @@ void ContactsModel::togglePinned(const QString& server, const QString& pubKey) {
   if (from < 0) return;
   const bool pin = !m_contacts[from].pinRank;
   const qint64 rank = pin ? m_contacts.first().pinRank + 1 : 0;
-  if (m_db && !m_db->execute("UPDATE contacts SET pinRank = ? WHERE serverAddress = ? AND pubKey = ?",
-                             {rank, server, pubKey})) return;
+  if (m_db) {
+    const bool stored = isSaved(from)
+        ? m_db->execute("INSERT OR REPLACE INTO intsettings(name,value) VALUES ('savedChatPinRank',?)", {rank})
+        : m_db->execute("UPDATE contacts SET pinRank = ? WHERE serverAddress = ? AND pubKey = ?",
+                        {rank, server, pubKey});
+    if (!stored) return;
+  }
   int to = 0;
   if (!pin) {
     to = pinnedCount() - 1;
@@ -684,6 +703,10 @@ void ContactsModel::movePinned(const QString& server, const QString& pubKey, int
           {oldRank, newRank, shift, qMin(oldRank, newRank), qMax(oldRank, newRank)})) return;
   for (int i = qMin(from, to); i <= qMax(from, to); ++i) m_contacts[i].pinRank += shift;
   m_contacts[from].pinRank = newRank;
+  const int saved = findContactIndex(savedchat::server, savedchat::key);
+  if (m_db && saved >= qMin(from, to) && saved <= qMax(from, to))
+    m_db->execute("UPDATE intsettings SET value = ? WHERE name = 'savedChatPinRank'",
+                  {m_contacts[saved].pinRank});
   moveContact(from, to);
 }
 
@@ -758,7 +781,7 @@ QList<QPair<QString, QString>> ContactsModel::contactEndpoints() const {
   endpoints.reserve(m_contacts.size());
 
   for (const Contact& contact : m_contacts) {
-    endpoints.append(qMakePair(contact.server, contact.pubkeyFingerprint));
+    if (!contact.isSaved()) endpoints.append(qMakePair(contact.server, contact.pubkeyFingerprint));
   }
 
   return endpoints;

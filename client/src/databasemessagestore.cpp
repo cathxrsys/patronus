@@ -79,6 +79,10 @@ Message mapMessageRow(const QSqlQuery& query) {
   message.isReceived = query.value("isReceived").toBool();
   message.id = query.value("id").toULongLong();
   message.mid = message.id;
+  message.pinned = query.value("pinned").toBool();
+  message.localPinned = query.value("localPinned").toBool();
+  message.ownReaction = query.value("ownReaction").toString();
+  message.peerReaction = query.value("peerReaction").toString();
   message.replyTo = query.value("replyTo").toULongLong();
   message.replyPreview = query.value("replyPreview").toString();
   message.replyKind = query.value("replyKind").toString();
@@ -128,10 +132,12 @@ quint64 DatabaseMessageStore::insertTypedMessageValue(
                     : static_cast<quint64>(
                           QDateTime::currentDateTimeUtc().toSecsSinceEpoch());
   query.prepare(
-      "INSERT OR REPLACE INTO messages (id, serverAddress, fromPubKey, type, "
+      "INSERT INTO messages (id, serverAddress, fromPubKey, type, "
       "text, t, isOwn, isSended, isReaded, isReceived, content, replyTo, "
       "replyPreview, replyKind, replyIsOwn) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, "
-      "?, ?, ?, ?, ?, ?)");
+      "?, ?, ?, ?, ?, ?) ON CONFLICT(serverAddress,fromPubKey,id) DO UPDATE SET "
+      "content=excluded.content, text=excluded.text, t=excluded.t "
+      "WHERE messages.type=excluded.type AND messages.isOwn=excluded.isOwn");
   query.bindValue(0, mid);
   query.bindValue(1, serverId);
   query.bindValue(2, toPubKey);
@@ -320,6 +326,38 @@ void DatabaseMessageStore::updateCallDuration(const QString& serverId,
   }
 }
 
+// Apply the transition and its service entry atomically. Re-delivery of a
+// shared pin must not duplicate the entry, even when the chat is closed.
+bool DatabaseMessageStore::updatePin(const QString& server, const QString& peer,
+                                     quint64 id, bool pinned, PinScope scope,
+                                     const Message& notice) const {
+  if (!ensureOpen() || !m_database->transaction()) return false;
+  QSqlQuery query(*m_database);
+  const bool local = scope == PinScope::Local;
+  // A local change never touches a queued shared update. A remote unpin
+  // likewise leaves a private pin intact.
+  QString fields = local ? "localPinned = :value" : "pinned = :value, pinPending = :pending";
+  if (scope == PinScope::Outgoing && !pinned) fields += ", localPinned = 0";
+  query.prepare("UPDATE messages SET " + fields +
+                " WHERE serverAddress = :server AND fromPubKey = :peer AND id = :id "
+                "AND type != :info AND " + (local ? "localPinned" : "pinned") + " != :value");
+  query.bindValue(":value", int(pinned));
+  if (!local) query.bindValue(":pending", int(scope == PinScope::Outgoing));
+  query.bindValue(":server", server);
+  query.bindValue(":peer", peer);
+  query.bindValue(":id", id);
+  query.bindValue(":info", int(MessageModel::INFO));
+  bool ok = query.exec() && query.numRowsAffected() == 1;
+  if (ok && pinned && scope == PinScope::Incoming) {
+    ok = insertTypedMessageValue(notice.id, server, peer, notice.text,
+             MessageModel::INFO, notice.t, notice.isOwn, true, true, true, {},
+             {id, {}, notice.replyKind, false}) != static_cast<quint64>(-1);
+  }
+  if (ok && m_database->commit()) return true;
+  m_database->rollback();
+  return false;
+}
+
 void DatabaseMessageStore::deleteMessage(const QString& serverId,
                                          const QString& contactPubKey,
                                          quint64 id) const {
@@ -329,8 +367,10 @@ void DatabaseMessageStore::deleteMessage(const QString& serverId,
 
   QSqlQuery query(*m_database);
   query.prepare(
-      "DELETE FROM messages WHERE id = :id AND serverAddress = :serverAddress "
-      "AND fromPubKey = :fromPubKey");
+      "DELETE FROM messages WHERE serverAddress = :serverAddress "
+      "AND fromPubKey = :fromPubKey AND (id = :id OR "
+      "(type = :info AND replyKind = 'pin' AND replyTo = :id))");
+  query.bindValue(":info", int(MessageModel::INFO));
   query.bindValue(":id", id);
   query.bindValue(":serverAddress", serverId);
   query.bindValue(":fromPubKey", contactPubKey);
@@ -428,7 +468,7 @@ Message DatabaseMessageStore::loadLastMessage(
   QSqlQuery query(*m_database);
   query.prepare(
       "SELECT * FROM messages WHERE serverAddress = ? AND fromPubKey = ? ORDER "
-      "BY t DESC LIMIT 1");
+      "BY t DESC, rowid DESC LIMIT 1");
   query.bindValue(0, serverId);
   query.bindValue(1, contactPubKey);
   if (!query.exec()) {
@@ -454,7 +494,7 @@ QList<Message> DatabaseMessageStore::loadMessages(
   QSqlQuery query(*m_database);
   query.prepare(
       "SELECT * FROM messages WHERE serverAddress = ? AND fromPubKey = ? ORDER "
-      "BY t ASC");
+      "BY t ASC, rowid ASC");
   query.bindValue(0, serverId);
   query.bindValue(1, contactPubKey);
   if (!query.exec()) {

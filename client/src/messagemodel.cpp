@@ -1,5 +1,8 @@
 #include "messagemodel.h"
 
+#include <QRegularExpression>
+#include <algorithm>
+#include "emotecatalog.h"
 #include "apppaths.h"
 #include "contactsmodel.h"
 #include "databasemanager.h"
@@ -80,6 +83,7 @@ MessageModel::MessageModel(QObject* parent, DatabaseManager* dbManager,
             &MessageModel::onMessagesLoaded);
   }
 
+  connect(this, &MessageModel::modelReset, this, &MessageModel::pinnedMessagesChanged);
   connect(&MainSignals::instance(), &MainSignals::allMessagesReaded, this,
           &MessageModel::markMessagesAsReaded);
   connect(&MainSignals::instance(), &MainSignals::allOwnMessagesReaded, this,
@@ -199,6 +203,9 @@ QVariant MessageModel::data(const QModelIndex& index, int role) const {
       return message.text;
     case TimeRole:
       return message.time;
+    case PinnedRole: return message.isPinned();
+    case OwnReactionRole: return message.ownReaction;
+    case PeerReactionRole: return message.peerReaction;
     case TimestampRole:
       return message.t;
     case IsOwnRole:
@@ -283,6 +290,9 @@ QHash<int, QByteArray> MessageModel::roleNames() const {
   roles[FormatsRole] = "textFormats";
   roles[TextRole] = "text";
   roles[TimeRole] = "time";
+  roles[PinnedRole] = "messagePinned";
+  roles[OwnReactionRole] = "ownReaction";
+  roles[PeerReactionRole] = "peerReaction";
   roles[TimestampRole] = "timestamp";
   roles[IsOwnRole] = "isOwn";
   roles[IsMsgRole] = "isMsg";
@@ -352,6 +362,7 @@ void MessageModel::addMessage(const quint64 id, const QString& text,
   message.time = time;
   message.isOwn = isOwn;
   message.isMsg = isMsg;
+  message.isInfo = type == MESSAGE_TYPE::INFO;
   message.isDate = isDate;
   message.isCall = isCall;
   message.isFile = (type == MESSAGE_TYPE::FILE || type == MESSAGE_TYPE::AUDIO);
@@ -387,7 +398,7 @@ void MessageModel::addMessage(const quint64 id, const QString& text,
 
   endInsertRows();
 
-  emit chatToBottom();
+  if (!message.isInfo) emit chatToBottom();
 }
 
 void MessageModel::addInfoMessage(const QString& serverId,
@@ -480,10 +491,17 @@ void MessageModel::sendMessage(const quint64 id, const QString& serverId,
                     : static_cast<quint64>(QDateTime::currentSecsSinceEpoch());
   const QString timeString = formatMessageTime(effectiveTimestamp);
 
-  addMessage(id, text, timeString, true, true, false, false, false, false,
-             false, MESSAGE_TYPE::TEXT, textformat::encode(formats),
-             effectiveTimestamp,
-             ReplyInfo{replyTo, replyPreview, replyKind, replyIsOwn});
+  const bool local = savedchat::matches(serverId, contactPubKey);
+  const ReplyInfo reply{replyTo, replyPreview, replyKind, replyIsOwn};
+  const auto content = textformat::encode(formats);
+  if (local && (!m_db || m_db->addTypedMessage(
+          id, serverId, contactPubKey, text, TEXT, effectiveTimestamp,
+          true, true, true, true, content, reply) == quint64(-1))) {
+    addInfoMessage(serverId, contactPubKey, tr("Could not save message"));
+    return;
+  }
+  addMessage(id, text, timeString, true, true, false, false, local, local,
+             local, TEXT, content, effectiveTimestamp, reply);
   if (m_contactsModel) {
     m_contactsModel->setLastMessageAt(serverId, contactPubKey, text,
                                        effectiveTimestamp, formats, id);
@@ -644,6 +662,7 @@ void MessageModel::updateMessageTimestamp(const QString& serverId,
   m_messages[messageIndex].t = timestamp;
   m_messages[messageIndex].time = formatMessageTime(timestamp);
   emit dataChanged(index(messageIndex), index(messageIndex), {TimeRole, TimestampRole});
+  if (m_messages[messageIndex].isPinned()) emit pinnedMessagesChanged();
 }
 
 void MessageModel::updateMessageSendedStatus(const QString& serverId,
@@ -735,6 +754,7 @@ void MessageModel::updateFileLocalPath(const QString& serverId,
   const int messageIndex = findMessageIndex(id, true);
   if (messageIndex >= 0) {
     m_messages[messageIndex].fileData.localPath = localPath;
+    if (m_messages[messageIndex].isPinned()) emit pinnedMessagesChanged();
     ensureAudioWaveform(&m_messages[messageIndex].fileData);
     emit dataChanged(
         index(messageIndex), index(messageIndex),
@@ -889,6 +909,7 @@ void MessageModel::updateAlbumItemLocalPath(const QString& serverId,
     return;
   }
   message.albumData.items[itemIndex].localPath = localPath;
+  if (message.isPinned()) emit pinnedMessagesChanged();
   if (itemIndex < message.albumItemDownloading.size()) {
     message.albumItemDownloading[itemIndex] = false;
   }
@@ -1034,28 +1055,28 @@ quint64 MessageModel::uniqId() {
 void MessageModel::deleteMessage(const QString& serverId,
                                  const QString& contactPubKey,
                                  const quint64 id) {
-  // bool lastDeleted = false;
-
   if (serverId != m_currentContactServer ||
       contactPubKey != m_currentContactPubKey) {
     return;
   }
 
-  const int messageIndex = findMessageIndex(id);
-  if (messageIndex >= 0) {
-    if (messageIndex > 0 && m_messages[messageIndex - 1].isDate) {
-      beginRemoveRows(QModelIndex(), messageIndex, messageIndex);
-      m_messages.removeAt(messageIndex);
-      endRemoveRows();
-      beginRemoveRows(QModelIndex(), messageIndex - 1, messageIndex - 1);
-      m_messages.removeAt(messageIndex - 1);
-      endRemoveRows();
-    } else {
-      beginRemoveRows(QModelIndex(), messageIndex, messageIndex);
-      m_messages.removeAt(messageIndex);
-      endRemoveRows();
-    }
+  // Pin notices reference their source instead of storing a second copy.
+  // Remove both on deletion, including disappearing messages.
+  bool removedPin = false;
+  for (int i = m_messages.size() - 1; i >= 0; --i) {
+    const auto& m = m_messages.at(i);
+    if (m.isDate || (m.id != id && !(m.isInfo && m.replyKind == "pin" && m.replyTo == id)))
+      continue;
+    removedPin |= m.isPinned();
+    const bool lastOnDate = i > 0 && m_messages.at(i - 1).isDate &&
+        (i + 1 == m_messages.size() || m_messages.at(i + 1).isDate);
+    const int first = lastOnDate ? i - 1 : i;
+    beginRemoveRows(QModelIndex(), first, i);
+    m_messages.remove(first, i - first + 1);
+    endRemoveRows();
+    i = first;
   }
+  if (removedPin) emit pinnedMessagesChanged();
 
   if (m_messages.isEmpty()) {
     m_contactsModel->setLastMessage(serverId, contactPubKey, Message{});
@@ -1073,4 +1094,157 @@ void MessageModel::onMessageDelete(const quint64 message_id,
                                    const QString& serverId,
                                    const QString& contactPubKey) {
   deleteMessage(serverId, contactPubKey, message_id);
+}
+
+static QVariantMap describePin(const Message& m) {
+  QString text = m.text, kind, thumbnail;
+  if (m.isFile || m.isAlbum) {
+    const auto& file = m.isAlbum && !m.albumData.items.isEmpty()
+                           ? m.albumData.items.first() : m.fileData;
+    kind = m.isAlbum && m.albumData.items.size() > 1
+               ? QStringLiteral("album") : filemessage::mediaKind(file);
+    text = m.isAlbum ? m.albumData.caption : QString();
+    if (text.isEmpty() && kind == "file") text = file.fileName;
+    if (filemessage::isImageMessage(file)) thumbnail = file.localPath;
+  }
+  return {{"mid", m.id}, {"text", text.left(256)}, {"kind", kind},
+          {"thumbnail", thumbnail}, {"call", m.isCall}};
+}
+
+QVariantMap MessageModel::pinPreview(quint64 id) const {
+  const int row = findMessageIndex(id);
+  return row < 0 ? QVariantMap{} : describePin(m_messages.at(row));
+}
+
+QVariantList MessageModel::pinnedMessages() const {
+  QList<const Message*> pins;
+  for (const auto& m : m_messages)
+    if (m.isPinned()) pins.append(&m);
+  std::stable_sort(pins.begin(), pins.end(), [](const Message* a, const Message* b) {
+    return a->t < b->t;
+  });
+  QVariantList result;
+  for (const auto* m : pins) result.append(describePin(*m));
+  return result;
+}
+
+void MessageModel::setPinned(quint64 id, bool pinned, bool onlyForMe) {
+  const int row = findMessageIndex(id);
+  if (row < 0) return;
+  const auto& m = m_messages.at(row);
+  if (!m.isMsg || m.isPinned() == pinned || (m.fileTransferPending && m.isOwn)) return;
+  const bool local = savedchat::matches(m_currentContactServer, m_currentContactPubKey)
+                     || (pinned ? onlyForMe : !m.pinned);
+  applyPin(m_currentContactServer, m_currentContactPubKey, id, pinned,
+           local ? PinScope::Local : PinScope::Outgoing);
+}
+
+void MessageModel::applyPin(const QString& server, const QString& peer,
+                            quint64 id, bool pinned, PinScope scope) {
+  if (!id || !m_db) return;
+  Message notice;
+  const bool notify = pinned && scope == PinScope::Incoming;
+  if (notify) {
+    notice.id = notice.mid = uniqId();
+    notice.t = QDateTime::currentSecsSinceEpoch();
+    notice.isInfo = notice.isReaded = notice.isReceived = notice.isSended = true;
+    notice.replyTo = id;
+    notice.replyKind = QStringLiteral("pin");
+    const auto contact = m_contactsModel->getContact(server, peer);
+    const auto name = contact ? (contact->firstName + " " + contact->lastName).simplified() : QString();
+    notice.text = tr("%1 pinned a message").arg(name.isEmpty() ? tr("Anonymous") : name);
+  }
+  if (!m_db->updatePin(server, peer, id, pinned, scope, notice)) return;
+  const int row = isCurrentChat(server, peer) ? findMessageIndex(id) : -1;
+  if (row >= 0) {
+    auto& m = m_messages[row];
+    if (scope == PinScope::Local) m.localPinned = pinned;
+    else m.pinned = pinned;
+    if (scope == PinScope::Outgoing && !pinned) m.localPinned = false;
+    emit dataChanged(index(row), index(row), {PinnedRole});
+    emit pinnedMessagesChanged();
+    if (notify)
+      addMessage(notice.id, notice.text, {}, notice.isOwn, false, false, false,
+                 true, true, true, INFO, {}, notice.t, {id, {}, notice.replyKind, false});
+  }
+  if (notify) m_contactsModel->setLastMessage(server, peer, notice);
+  if (scope == PinScope::Outgoing) emit sendUpdate(server, peer, id, pinned);
+}
+
+void MessageModel::toggleReaction(quint64 id, const QString& emoji) {
+  const int row = findMessageIndex(id);
+  if (row < 0 || emoji.isEmpty()) return;
+  applyReaction(m_currentContactServer, m_currentContactPubKey, id,
+              m_messages.at(row).ownReaction == emoji ? QStringLiteral("") : emoji, false);
+}
+
+void MessageModel::receiveUpdate(const QString& server, const QString& peer,
+                                 quint64 id, const QVariant& value) {
+  if (savedchat::matches(server, peer)) return;
+  if (value.typeId() == QMetaType::Bool) {
+    applyPin(server, peer, id, value.toBool(), PinScope::Incoming);
+    return;
+  }
+  if (value.typeId() != QMetaType::QString) return;
+  const auto code = value.toString();
+  // Only one emoji cluster or an installed emote shortcode. Never use a
+  // remote path or render peer-provided markup in a reaction.
+  static const QRegularExpression emoji(
+      QStringLiteral(R"(^[\p{So}\p{Sk}0-9#*]\x{FE0F}?\p{M}*.*$)"));
+  static const QRegularExpression cluster(QStringLiteral(R"(\A\X\z)"));
+  if (code.size() > 96 ||
+      (!code.isEmpty() && EmoteCatalog::instance().lookup(code).isEmpty() &&
+       (!emoji.match(code).hasMatch() || !cluster.match(code).hasMatch()))) return;
+  applyReaction(server, peer, id, code, true);
+}
+
+// Store absolute values so retries are idempotent and can be coalesced.
+void MessageModel::applyReaction(const QString& server, const QString& peer,
+                                  quint64 id, const QString& value, bool incoming) {
+  if (!m_db || !id) return;
+  const int row = isCurrentChat(server, peer) ? findMessageIndex(id) : -1;
+  if (!incoming && (row < 0 || !m_messages.at(row).isMsg ||
+                    (m_messages.at(row).fileTransferPending && m_messages.at(row).isOwn))) return;
+  const bool pending = !incoming && !savedchat::matches(server, peer);
+  const QString fields = incoming ? "peerReaction = ?" : "ownReaction = ?, reactionPending = ?";
+  QVariantList args{value};
+  if (!incoming) args.append(int(pending));
+  args << server << peer << id;
+  if (!m_db->execute("UPDATE messages SET " + fields +
+                      " WHERE serverAddress = ? AND fromPubKey = ? AND id = ? AND type != 2",
+                      args)) return;
+  if (row >= 0) {
+    auto& m = m_messages[row];
+    if (incoming) m.peerReaction = value;
+    else m.ownReaction = value;
+    emit dataChanged(index(row), index(row),
+                     {incoming ? PeerReactionRole : OwnReactionRole});
+  }
+  if (pending) emit sendUpdate(server, peer, id, value);
+}
+
+void MessageModel::retryUpdates(const QString& server) {
+  if (!m_db || server == savedchat::server) return;
+  const auto rows = m_db->select(
+      "SELECT fromPubKey,id,pinned,ownReaction,pinPending,reactionPending FROM messages "
+      "WHERE serverAddress = ? AND (pinPending = 1 OR reactionPending = 1)", {server});
+  for (const auto& entry : rows) {
+    const auto row = entry.toMap();
+    const auto peer = row.value("fromPubKey").toString();
+    const auto id = row.value("id").toULongLong();
+    if (row.value("pinPending").toBool())
+      emit sendUpdate(server, peer, id, row.value("pinned").toBool());
+    if (row.value("reactionPending").toBool())
+      emit sendUpdate(server, peer, id, row.value("ownReaction").toString());
+  }
+}
+
+void MessageModel::acknowledgeUpdate(const QString& server, const QString& peer,
+                                     quint64 id, const QVariant& value) {
+  // A late acknowledgement must not discard a newer edit.
+  if (!m_db) return;
+  const bool pin = value.typeId() == QMetaType::Bool;
+  m_db->execute(pin ? "UPDATE messages SET pinPending=0 WHERE serverAddress=? AND fromPubKey=? AND id=? AND pinned=?"
+                    : "UPDATE messages SET reactionPending=0 WHERE serverAddress=? AND fromPubKey=? AND id=? AND ownReaction=?",
+                {server, peer, id, value});
 }
