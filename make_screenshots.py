@@ -8,6 +8,7 @@ a temporary directory and loaded only by the screenshot client.
 """
 
 from contextlib import contextmanager
+from dataclasses import dataclass
 import argparse
 import datetime as dt
 import hashlib
@@ -151,15 +152,23 @@ extern "C" Q_DECL_EXPORT void qt_testability_init() {
             }
         }
         if (stage == 0) {
-            if (!eval("!!currentMainPage() && contactsModel.getFirstName(0).length > 0").toBool()) return;
+            // Saved Messages is first. Open the demo conversation directly below it.
+            if (!eval("!!currentMainPage() && contactsModel.isSaved(0) && contactsModel.getFirstName(1).length > 0").toBool()) return;
             if (qEnvironmentVariableIsSet("CAPTURE_REQUIRE_CONNECTION") &&
-                !eval("connections.isAuthenticated(contactsModel.getServer(0))").toBool()) return;
+                !eval("connections.isAuthenticated(contactsModel.getServer(1))").toBool()) return;
             // Leave room for the archive between the photo and the voice note.
             if (!mobile) main->resize(1024, 736);
             if (mobile) capture(main, "mobile-chats", true);
-            eval("currentMainPage().openChat(0, contactsModel.getServer(0), contactsModel.getPubKeyFingerprint(0), 0)");
+            eval("currentMainPage().openChat(1, contactsModel.getServer(1), contactsModel.getPubKeyFingerprint(1), 0)");
         } else if (stage == 1) {
             if (!eval("messageModel.rowCount() > 0").toBool()) return;
+            // The pin panel and media can change the list height after opening.
+            auto page = eval("currentMainPage()").value<QObject *>();
+            QQmlExpression align(qmlContext(page), page,
+                "if (messagesList.atYEnd) true; else { mainChatContainer.performScrollToBottom(); false; }");
+            const auto aligned = align.evaluate();
+            if (align.hasError()) qFatal("%s", qPrintable(align.error().toString()));
+            if (!aligned.toBool()) return;
             capture(main, mobile ? "mobile-chat" : "desktop-chat", mobile);
             if (!mobile) main->setHeight(720);
         } else if (stage == 3) {
@@ -178,8 +187,13 @@ extern "C" Q_DECL_EXPORT void qt_testability_init() {
                 "mainChatContainer.stopFollowingBottom(); messagesList.forceLayout(); "
                 "var idx = messageModel.indexOfMessageId(" + anchor + "); "
                 "if (idx < 0) throw new Error('Screenshot message missing'); "
+                // Show the first pinned message in the section being captured.
+                "var pin = pinPanel.pins.findIndex(p => messageModel.indexOfMessageId(p.mid) >= idx); "
+                "if (pin < 0) throw new Error('Screenshot pin missing'); "
+                "pinPanel.current = pin; "
                 "messagesList.positionViewAtIndex(idx, ListView.Beginning); "
-                "var item = messagesList.itemAtIndex(idx); if (item) messagesList.contentY = item.y - 8");
+                "var item = messagesList.itemAtIndex(idx); "
+                "if (item) messagesList.contentY = item.y - (mobilePreviewEnabled ? 12 : 4)");
             scroll.evaluate();
             if (scroll.hasError()) qFatal("%s", qPrintable(scroll.error().toString()));
         } else if (stage == callStage) {
@@ -256,7 +270,18 @@ def attachment(path, media_type, mime_type, duration=0):
             "media_type": media_type, "mime_type": mime_type, "duration_ms": duration}
 
 
-def text(status, *parts):
+@dataclass(frozen=True)
+class DemoMessage:
+    status: tuple
+    body: str
+    kind: int
+    content: dict | list | None
+    own_reaction: str = ""
+    peer_reaction: str = ""
+    pinned: bool = False
+
+
+def text(status, *parts, **options):
     """Combine plain strings and (string, style) pairs into a text message."""
     body = []
     spans = []
@@ -269,11 +294,11 @@ def text(status, *parts):
         if style:
             spans.append((offset, length, style))
         offset += length
-    return status, "".join(body), 0, spans or None
+    return DemoMessage(status, "".join(body), 0, spans or None, **options)
 
 
-def document(status, path, mime_type):
-    return status, path.name, 3, attachment(path, "file", mime_type)
+def document(status, path, mime_type, **options):
+    return DemoMessage(status, path.name, 3, attachment(path, "file", mime_type), **options)
 
 
 def make_voice(folder):
@@ -339,7 +364,7 @@ def demo_chats(folder):
     subprocess.run(["ffmpeg", "-loglevel", "error", "-nostdin", "-framerate", "1/2",
                     "-i", folder / "frame-%d.png", "-vf", "fps=24",
                     "-c:v", "libx264", "-pix_fmt", "yuv420p", video], check=True)
-    album_caption = "Placards and the Reflecting Pool, August 1963."
+    album_caption = "March on Washington, 1963"
     album = {"caption": album_caption,
              "items": [attachment(p, "image", "image/jpeg") for p in photos[1:]]}
     # MessageModel::MESSAGE_TYPE: FILE=3, AUDIO=4, ALBUM=5.
@@ -350,27 +375,29 @@ def demo_chats(folder):
         text(READ, "Do I have to put my name on it?"),
         text(INCOMING, "Nope. Some people can't speak freely at work."),
         text(READ, "Glad I asked. I'll bring a pen. :noted:"),
-        text(INCOMING, "did you push the ", ("password fix", BOLD), "? still seeing ", ("clear()", MONO), " here"),
+        text(INCOMING, "did you push the ", ("password fix", BOLD), "? still seeing ", ("clear()", MONO), " here",
+             pinned=True),
         text(READ, "I ", ("thought", ITALIC), " I did. this is what I've got locally"),
-        text(READ, ZERO_MEMORY_CODE),
+        text(READ, ZERO_MEMORY_CODE, peer_reaction="👍"),
         text(READ, "ah, forgot to push :oopsie:"),
         text(READ, "try now"),
-        text(INCOMING, "yep, got it"),
+        text(INCOMING, "yep, got it", own_reaction="❤️"),
         text(INCOMING, "I'll take a look on the train"),
-        document(INCOMING, schedule, "text/plain"),
+        document(INCOMING, schedule, "text/plain", pinned=True),
         text(INCOMING, "We have half an hour for questions."),
         text(READ, "Do you have the photo credits?"),
-        document(INCOMING, credits, "text/csv"),
-        text(INCOMING, "The links go straight to the library catalog."),
-        text(READ, "I'll put the credits on the last slide."),
+        document(INCOMING, credits, "text/csv", own_reaction="🙏"),
+        text(INCOMING, "Links go to the library catalog."),
+        text(READ, "I'll put the credits on the last slide.", peer_reaction=":noted:"),
         text(INCOMING, "Can I see the slideshow?"),
         text(READ, "Sure, here it is."),
-        (READ, "Video", 3, attachment(video, "video", "video/mp4", 6000)),
-        (INCOMING, album_caption, 5, album),
-        text(INCOMING, "Here's the voting rights photo for tonight."),
-        (INCOMING, "Photo", 3, attachment(photos[0], "image", "image/jpeg")),
+        DemoMessage(READ, "Video", 3, attachment(video, "video", "video/mp4", 6000), peer_reaction="🔥"),
+        DemoMessage(INCOMING, album_caption, 5, album, own_reaction="❤️", peer_reaction="👏", pinned=True),
+        text(INCOMING, "Here's the photo for tonight."),
+        DemoMessage(INCOMING, "Photo", 3, attachment(photos[0], "image", "image/jpeg"),
+                    own_reaction="❤️", peer_reaction="❤️", pinned=True),
         document(READ, archive, "application/zip"),
-        (READ, "Voice message", 4, make_voice(folder)),
+        DemoMessage(READ, "Voice message", 4, make_voice(folder), peer_reaction=":nodders:"),
         text(INCOMING, "Thanks for bringing the photos! :peepolove:"),
     ]
 
@@ -407,6 +434,10 @@ def seed(profile, *, oled=False, chat_bg=None, lg_border=None):
     catalog = (ROOT / "client/NameStylePresets.js").read_text()
     presets = dict(re.findall(r'name:\s*"([^"]+)"\s*,\s*css:\s*"([^"]+)"', catalog))
     with sqlite3.connect(profile / "main.db") as db:
+        db.execute("INSERT OR REPLACE INTO intsettings(name,value) VALUES('savedChatPinRank',?)",
+                   (max(PIN_RANKS.values()) + 1,))
+        db.execute("INSERT OR REPLACE INTO blobsettings(name,value) VALUES('avatar',?)",
+                   ((ROOT / "avatars-test/10.jpg").read_bytes(),))
         if oled:
             db.execute("INSERT OR REPLACE INTO textsettings (name, value) VALUES ('themeKey', 'highContrast')")
         if chat_bg is not None:
@@ -425,14 +456,16 @@ def seed(profile, *, oled=False, chat_bg=None, lg_border=None):
             db.execute("INSERT INTO contacts(serverAddress,pubKey,firstName,nameStyle,avatar,lastOnline,pinRank) "
                        "VALUES(?,?,?,?,?,?,?)",
                        (server, key, nick, presets[preset], picture.read_bytes(), seen, PIN_RANKS.get(nick, 0)))
-            for i, (status, body, kind, content) in enumerate(messages):
+            for i, message in enumerate(messages):
                 sent = stamp - (len(messages) - 1 - i) * 60
                 db.execute("INSERT INTO messages(id,serverAddress,fromPubKey,type,text,t,content,"
-                           "isOwn,isSended,isReceived,isReaded) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                           (sent, server, key, kind, body, sent,
-                            json.dumps(content).encode() if content else None, *status))
-                if index == 0 and content:
-                    anchor = "formatting" if kind == 0 else content.get("media_type")
+                           "isOwn,isSended,isReceived,isReaded,ownReaction,peerReaction,pinned) "
+                           "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                           (sent, server, key, message.kind, message.body, sent,
+                            json.dumps(message.content).encode() if message.content else None,
+                            *message.status, message.own_reaction, message.peer_reaction, message.pinned))
+                if index == 0 and message.content:
+                    anchor = "formatting" if message.kind == 0 else message.content.get("media_type")
                     if anchor in ("video", "file", "formatting"):
                         anchors.setdefault(anchor, sent)
     return anchors
@@ -515,8 +548,7 @@ def main():
         env.update(APPIMAGE=str(work / "patronus"), HOME=tmp, CAPTURE_DIR=tmp, CAPTURE_CALLER=CALLER,
                    XDG_CONFIG_HOME=str(work / "config"), XDG_DATA_HOME=str(work / "data"),
                    XDG_CACHE_HOME=str(work / "cache"),
-                   QT_SCALE_FACTOR="2", PULSE_SERVER="unix:/dev/null",
-                   LD_LIBRARY_PATH=os.pathsep.join([tmp, str(qtlib), env.get("LD_LIBRARY_PATH", "")]))
+                   QT_SCALE_FACTOR="2", PULSE_SERVER="unix:/dev/null")
         env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + str(work / "unused-bus")
         env.pop("CAPTURE_INIT", None)
 
@@ -531,6 +563,8 @@ def main():
                     raise SystemExit(f"Клиент не завершил съёмку: {exc}\n{log.read()[-5000:]}")
 
         with hidden_display(work, env):
+            # KWin needs the system Qt. Only the client uses the build kit and driver.
+            env["LD_LIBRARY_PATH"] = os.pathsep.join([tmp, str(qtlib), env.get("LD_LIBRARY_PATH", "")])
             run("--mobile_preview", init=True)
             anchors = seed(profile, **vars(args))
             for name, message_id in anchors.items():
