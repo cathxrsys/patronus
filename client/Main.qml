@@ -5037,6 +5037,7 @@ Window {
                                     onClicked: if (!headerLockMenu.visible) AppSession.lock()
                                     onPressAndHold: headerLockMenu.open()
                                     TapHandler {
+                                        enabled: Platform.isDesktop
                                         acceptedButtons: Qt.RightButton
                                         onTapped: headerLockMenu.open()
                                     }
@@ -11294,6 +11295,7 @@ Window {
                                 onClicked: if (!settingsLockMenu.visible) AppSession.lock()
                                 onPressAndHold: settingsLockMenu.open()
                                 TapHandler {
+                                    enabled: Platform.isDesktop
                                     acceptedButtons: Qt.RightButton
                                     onTapped: settingsLockMenu.open()
                                 }
