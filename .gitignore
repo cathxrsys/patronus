@@ -49,3 +49,4 @@ bugs/
 
 # Local Android signing material
 /client/keystores/
+!/client/third_party/sqlcipher/

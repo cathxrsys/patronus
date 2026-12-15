@@ -461,12 +461,14 @@ void ConnectionProtocolHandler::processAuthedBinaryFrame(
             auto currentServerId = serverId;
             int prekeysToGenerate = prekeysRemaining;
             auto notifyStateChanged = m_callbacks.prekeyGenerationStateChanged;
-            (void)QtConcurrent::run([accountManager, currentServerId,
+            m_tasks.removeIf([](const auto& task) { return task.isFinished(); });
+            m_tasks.append(QtConcurrent::run([accountManager, currentServerId, cancel=m_cancel,
                                      prekeysToGenerate, targetPrekeys,
                                      sendRequest = m_callbacks.sendRequest,
                                      notifyStateChanged]() {
               std::string preKeysJsonArray = "[";
               for (int index = 0; index < prekeysToGenerate; ++index) {
+                if (cancel->load()) return;
                 prekeys::PreKey prekey = accountManager->generatePreKey(false);
                 preKeysJsonArray += prekeys::prekey_to_json(prekey) + ",";
               }
@@ -478,21 +480,12 @@ void ConnectionProtocolHandler::processAuthedBinaryFrame(
               const QByteArray prekeysData(
                   preKeysJsonArray.c_str(),
                   static_cast<int>(preKeysJsonArray.size()));
-              QObject* application = QCoreApplication::instance();
-              if (application == nullptr) {
-                if (notifyStateChanged) {
-                  notifyStateChanged(currentServerId, false, prekeysToGenerate,
-                                     targetPrekeys);
-                }
-                return;
-              }
-
-              QMetaObject::invokeMethod(accountManager, "commit",
-                                        Qt::QueuedConnection);
               QMetaObject::invokeMethod(
-                  application,
-                  [sendRequest, currentServerId, prekeysData, notifyStateChanged,
-                   prekeysToGenerate, targetPrekeys]() {
+                  accountManager,
+                  [accountManager, cancel, sendRequest, currentServerId, prekeysData,
+                   notifyStateChanged, prekeysToGenerate, targetPrekeys]() {
+                    if (cancel->load()) return;
+                    accountManager->commit();
                     sendRequest(currentServerId, 2, prekeysData);
                     if (notifyStateChanged) {
                       notifyStateChanged(currentServerId, false,
@@ -500,7 +493,7 @@ void ConnectionProtocolHandler::processAuthedBinaryFrame(
                     }
                   },
                   Qt::QueuedConnection);
-            });
+            }));
           }
         } else {
           runtimeState->prekeysSyncInFlight = false;

@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QStandardPaths>
 
 namespace apppaths {
@@ -54,8 +55,8 @@ QString appDataDirectory() {
     path = QCoreApplication::applicationDirPath();
   }
 #else
-  const QString path = childDirectory(portableBaseDirectory(),
-                                      QStringLiteral("PatronusData"));
+  const QString path =
+      childDirectory(portableBaseDirectory(), QStringLiteral("PatronusData"));
 #endif
 
   return ensureDirectory(path);
@@ -67,6 +68,57 @@ QString filesDirectory() {
 
 QString tempDirectory() {
   return childDirectory(appDataDirectory(), QStringLiteral("tmp"));
+}
+
+QString externalDirectory() {
+  const auto temp = tempDirectory();
+  if (temp.isEmpty() || QFileInfo(temp).isSymLink()) return {};
+  const auto root = temp + "/external";
+  return QFileInfo(root).isSymLink() ? QString() : root;
+}
+
+void clearExternalCopies() {
+  const auto root = externalDirectory();
+  if (!root.isEmpty() && QFileInfo::exists(root))
+    QDir(root).removeRecursively();
+}
+
+// This directory contains only disposable files produced by the picker and
+// camera. Never sweep tmp itself: older profiles can refer to files there.
+QString stagingDirectory() {
+  const auto temp = tempDirectory();
+  if (temp.isEmpty() || QFileInfo(temp).isSymLink()) return {};
+  const auto root = temp + "/staging";
+  return QFileInfo(root).isSymLink() ? QString() : root;
+}
+
+void clearStaging() {
+#ifdef Q_OS_ANDROID
+  const auto root = stagingDirectory();
+  if (!root.isEmpty() && QFileInfo::exists(root))
+    QDir(root).removeRecursively();
+#endif
+}
+
+void removeStagedFile(const QString& path) {
+#ifdef Q_OS_ANDROID
+  const QString root = stagingDirectory();
+  if (root.isEmpty() || !path.startsWith(root + '/') ||
+      QFileInfo(path).isSymLink())
+    return;
+  static const QRegularExpression staged(
+      "^(?:[a-f0-9]{32}/[^/]+|IMG_[a-f0-9]{32}[.]jpg|VID_[a-f0-9]{32}[.]mp4)$");
+  const auto relative = path.mid(root.size() + 1);
+  if (!staged.match(relative).hasMatch()) return;
+  const auto canonical = QFileInfo(root).canonicalFilePath();
+  if (canonical.isEmpty() ||
+      QFileInfo(path).canonicalFilePath() != canonical + '/' + relative)
+    return;
+  if (QFile::remove(path) && relative.contains('/'))
+    QDir().rmdir(QFileInfo(path).absolutePath());
+#else
+  Q_UNUSED(path);
+#endif
 }
 
 QString databasePath() {

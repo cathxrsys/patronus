@@ -40,7 +40,7 @@ void OpusDecoderWorker::init() {
   qDebug() << "[OpusPlayer] [init] Decoder initialized";
 }
 
-void OpusDecoderWorker::decodeFrame(const QByteArray &opusData) {
+void OpusDecoderWorker::decodeFrame(const QByteArray &opusData, quint64 session) {
   if (!m_decoder) return;
 
   std::vector<qint16> pcmBuffer(MAX_FRAME_SIZE * CHANNELS);
@@ -58,7 +58,11 @@ void OpusDecoderWorker::decodeFrame(const QByteArray &opusData) {
   QByteArray pcmData(reinterpret_cast<const char *>(pcmBuffer.data()),
                      samplesDecoded * CHANNELS * sizeof(qint16));
 
-  emit decodedFrame(pcmData);
+  emit decodedFrame(pcmData, session);
+}
+
+void OpusDecoderWorker::reset() {
+  if (m_decoder) opus_decoder_ctl(m_decoder, OPUS_RESET_STATE);
 }
 
 void OpusDecoderWorker::cleanup() {
@@ -364,6 +368,11 @@ void OpusPlayer::start() {
 void OpusPlayer::stop() {
   if (!m_playing) return;
 
+  // A queued decode may finish after stop or during the next call.
+  m_playing = false;
+  ++m_session;
+  QMetaObject::invokeMethod(m_decoderWorker, &OpusDecoderWorker::reset,
+                            Qt::QueuedConnection);
   m_playbackTimer->stop();
 
 #ifdef Q_OS_ANDROID
@@ -381,19 +390,19 @@ void OpusPlayer::stop() {
 #endif
 
   m_jitterBuffer->clear();
-  m_playing = false;
   qDebug() << "[OpusPlayer] [stop] Playback stopped";
 }
 
 void OpusPlayer::playFrame(const QByteArray &opusData) {
-  emit decodeRequested(opusData);
+  if (m_playing) emit decodeRequested(opusData, m_session);
 }
 
 void OpusPlayer::setJitterBufferSize(int ms) {
   m_jitterBuffer->setBufferSize(ms);
 }
 
-void OpusPlayer::onFrameDecoded(const QByteArray &pcmData) {
+void OpusPlayer::onFrameDecoded(const QByteArray &pcmData, quint64 session) {
+  if (!m_playing || session != m_session) return;
   static int s_decodedCount = 0;
   ++s_decodedCount;
 

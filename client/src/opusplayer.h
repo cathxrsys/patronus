@@ -23,11 +23,12 @@ class OpusDecoderWorker : public QObject {
 
  public slots:
   void init();
-  void decodeFrame(const QByteArray &opusData);
+  void decodeFrame(const QByteArray &opusData, quint64 session);
+  void reset();
   void cleanup();
 
  signals:
-  void decodedFrame(const QByteArray &pcmData);
+  void decodedFrame(const QByteArray &pcmData, quint64 session);
   void errorOccurred(const QString &error);
 
  private:
@@ -103,11 +104,11 @@ class OpusPlayer : public QObject {
 
  signals:
   void errorOccurred(const QString &error);
-  void decodeRequested(const QByteArray &opusData);
+  void decodeRequested(const QByteArray &opusData, quint64 session);
   void voiceLevelChanged(qreal level);
 
  private slots:
-  void onFrameDecoded(const QByteArray &pcmData);
+  void onFrameDecoded(const QByteArray &pcmData, quint64 session);
   void onPlaybackTimer();
 
  private:
@@ -127,6 +128,7 @@ class OpusPlayer : public QObject {
 
   QTimer *m_playbackTimer = nullptr;
 
+  quint64 m_session = 0;
   bool m_playing = false;
 
   static constexpr int SAMPLE_RATE = 48000;

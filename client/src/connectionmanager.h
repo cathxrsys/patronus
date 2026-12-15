@@ -26,6 +26,7 @@ class ConnectionManager : public QObject {
   Q_OBJECT
 
  public:
+  void suspendProfile();
   enum class ConnectionStatus {
     Disconnected,
     Connecting,
@@ -212,6 +213,7 @@ class ConnectionManager : public QObject {
   Q_INVOKABLE QString prekeyGenerationStatusText(const QString& serverId) const;
 
   Q_INVOKABLE QString getCallKeysFingerprint();
+  void clearCallSession();
   void setCallSessionState(const CoreCrypto::SessionKeys& sessionKeys,
                            const QString& serverId,
                            const QString& contactPubKey);
@@ -359,6 +361,7 @@ class ConnectionManager : public QObject {
 
   // True while connections are torn down because the app is backgrounded, so we
   // know to reconnect on return and avoid redundant offline/online cycles.
+  bool m_profileClosed = true;
   bool m_suspendedOffline = false;
   // True while a call UI is on screen; suppresses the background disconnect so a
   // call is never dropped by pressing Home.
@@ -373,6 +376,8 @@ class ConnectionManager : public QObject {
   uint32_t lastRequestId_;
   QHash<uint32_t, QJSValue> callbacks_;
 
+  quint64 m_pendingCallId = 0;
+  QString m_pendingCallPrekey;
   CoreCrypto::SessionKeys m_callKeys;
   QString m_currentContactServer;
   QString m_currentContactPubKey;

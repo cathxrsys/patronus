@@ -22,6 +22,9 @@ ColumnLayout {
     property string defaultValue: ""
     property string placeholderText: ""
     property string inputText: settingInput.text
+    property alias editor: settingInput
+    property bool password: false
+    signal accepted()
 
     property color panelBorderColor: Qt.rgba(accentColor.r, accentColor.g, accentColor.b, 0.10)
 
@@ -49,9 +52,13 @@ ColumnLayout {
         font.weight: root.textWeight
         placeholderText: root.placeholderText
         placeholderTextColor: root.lowAccentColor
+        password: root.password
+        Accessible.name: root.settingText
+        onAccepted: root.accepted()
 
-        // Seed once so reattaching the Android IME preserves edits.
-        Component.onCompleted: text = Settings.getTextSetting(root.settingName, root.defaultValue)
-        inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData
+        // Passwords are transient and never come from the settings store.
+        Component.onCompleted: {
+            if (!password) text = Settings.getTextSetting(root.settingName, root.defaultValue)
+        }
     }
 }

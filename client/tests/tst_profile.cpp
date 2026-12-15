@@ -1,0 +1,196 @@
+#include <sodium.h>
+
+#include <QBuffer>
+#include <QCoreApplication>
+#include <QDebug>
+#include <QFile>
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QTemporaryDir>
+
+#include "arcfile.h"
+#include "cipherstore.h"
+#include "filemessageutils.h"
+#include "voicecliputils.h"
+#define CHECK(x)                                             \
+  do {                                                       \
+    if (!(x)) qFatal("Failed at line %d: %s", __LINE__, #x); \
+  } while (false)
+
+static void files(const QTemporaryDir& root) {
+  QByteArray payload(arc::Block * 3 + 41, Qt::Uninitialized);
+  randombytes_buf(payload.data(), payload.size());
+  QBuffer source(&payload);
+  CHECK(source.open(QIODevice::ReadOnly));
+  auto path = arc::target();
+  QString key;
+  CHECK(arc::seal(source, path, key));
+  CHECK(!arc::reader(path));
+  arc::remember(path, key, payload.size(), "cat.png");
+  auto stream = arc::reader(path);
+  CHECK(stream && stream->size() == payload.size());
+  CHECK(stream->readAll() == payload);
+  CHECK(stream->seek(arc::Block - 3));
+  CHECK(stream->read(72) == payload.mid(arc::Block - 3, 72));
+  CHECK(!stream->seek(payload.size() + 1));
+  CHECK(arc::copyOut(path, root.filePath("export")));
+  QFile copy(root.filePath("export"));
+  CHECK(copy.open(QIODevice::ReadOnly) && copy.readAll() == payload);
+  copy.close();
+  arc::revoke();
+  CHECK(stream->seek(0) && stream->read(15).isEmpty());
+  arc::remember(path, key, payload.size(), "cat.png");
+  CHECK(stream->seek(0) && stream->read(15).isEmpty());
+  stream.reset();
+  CHECK(!arc::copyOut(path, apppaths::databasePath()));
+  const auto external = apppaths::externalDirectory() + "/test";
+  CHECK(QDir().mkpath(external));
+  CHECK(arc::copyOut(path, external + "/cat.png"));
+  apppaths::clearExternalCopies();
+  CHECK(!QFileInfo::exists(external));
+  QFile disk(path);
+  CHECK(disk.open(QIODevice::ReadWrite));
+  CHECK(disk.read(8) == "ARCFILE1");
+  CHECK(disk.seek(arc::Header + 2));
+  auto byte = disk.read(1);
+  byte[0] ^= 1;
+  CHECK(disk.seek(arc::Header + 2) && disk.write(byte) == 1);
+  disk.close();
+  CHECK(!arc::copyOut(path, root.filePath("export")));
+  CHECK(copy.open(QIODevice::ReadOnly) && copy.readAll() == payload);
+  CHECK(disk.resize(disk.size() - 1));
+  CHECK(!arc::reader(path));
+  const auto voice = arc::target();
+  QList<QByteArray> frames{"abc", "voice"};
+  CHECK(voiceclip::writeClip(voice, frames, 40));
+  voiceclip::ClipData clip;
+  CHECK(voiceclip::readClip(voice, &clip) && clip.frames == frames &&
+        clip.durationMs == 40);
+  arc::revoke();
+  CHECK(!voiceclip::readClip(voice, &clip));
+}
+
+static void migration(const QTemporaryDir& root) {
+  QSqlDatabase db;
+  auto path = root.filePath("legacy.db");
+  CHECK(cipherstore::open(db, path, {}, true));
+  QByteArray plain("photo content");
+  FileMessageData item;
+  item.fileName = "cat.jpg";
+  item.localPath = apppaths::filesDirectory() + "/cat.jpg";
+  item.fileKey = "original-wire-key";
+  QFile original(item.localPath);
+  CHECK(original.open(QIODevice::WriteOnly) &&
+        original.write(plain) == plain.size());
+  original.close();
+  FileMessageData other = item;
+  other.localPath = root.filePath("export");
+  {
+    QSqlQuery q(db);
+    CHECK(q.exec("CREATE TABLE messages(type INTEGER, content BLOB)"));
+    CHECK(q.exec("CREATE TABLE pending_file_uploads(file_data BLOB)"));
+    CHECK(q.exec("CREATE TABLE pending_album_uploads(items_json BLOB)"));
+    CHECK(q.prepare("INSERT INTO messages VALUES (3,?),(5,?)"));
+    q.addBindValue(filemessage::serialize(item));
+    q.addBindValue(filemessage::serializeAlbum({"test", {item, other}}));
+    CHECK(q.exec());
+    CHECK(
+        q.exec("INSERT INTO pending_file_uploads SELECT content FROM messages "
+               "WHERE type=3"));
+    CHECK(q.prepare("INSERT INTO pending_album_uploads VALUES(?)"));
+    auto pending = nlohmann::json::array();
+    pending.push_back(
+        {{"file_data", filemessage::serialize(item).toStdString()}});
+    q.addBindValue(QByteArray::fromStdString(pending.dump()));
+    CHECK(q.exec());
+  }
+  QStringList created;
+  auto migrate = [&](QSqlDatabase& tmp) { return arc::migrate(tmp, created); };
+  CHECK(!cipherstore::replace(db, {}, "fail", [&](QSqlDatabase& tmp) {
+    CHECK(migrate(tmp));
+    return false;
+  }));
+  CHECK(created.size() == 1 && original.exists() &&
+        cipherstore::verify(path, {}));
+  created.clear();
+  CHECK(cipherstore::replace(db, {}, "protected", migrate));
+  CHECK(original.exists() && created.size() == 1);
+  cipherstore::close(db);
+  CHECK(cipherstore::open(db, path, "protected"));
+  CHECK(original.open(QIODevice::WriteOnly) && original.write("another") > 0);
+  original.close();
+  CHECK(!arc::cleanupLegacy(db) && original.exists());
+  CHECK(original.open(QIODevice::WriteOnly) &&
+        original.write(plain) == plain.size());
+  original.close();
+  CHECK(arc::cleanupLegacy(db) && !original.exists() &&
+        QFile::exists(other.localPath));
+  {
+    QSqlQuery q(db);
+    CHECK(q.exec("SELECT content FROM messages WHERE type=5") && q.next());
+    AlbumMessageData album;
+    CHECK(filemessage::deserializeAlbum(q.value(0).toByteArray(), &album));
+    CHECK(album.items.size() == 2 &&
+          album.items[1].localPath == other.localPath);
+    CHECK(album.items[0].fileKey == item.fileKey &&
+          album.items[0].localPath == created[0]);
+    auto decoded = arc::reader(created[0]);
+    CHECK(decoded && decoded->readAll() == plain);
+    CHECK(
+        q.exec("SELECT file_data FROM pending_file_uploads UNION ALL SELECT "
+               "items_json FROM pending_album_uploads"));
+    for (int i = 0; i < 2; ++i)
+      CHECK(q.next() && q.value(0).toByteArray().contains("vault_path"));
+  }
+  arc::revoke();
+  cipherstore::close(db);
+}
+
+int main(int argc, char** argv) {
+  QCoreApplication app(argc, argv);
+  QTemporaryDir root;
+  CHECK(root.isValid() && sodium_init() >= 0);
+  qputenv("APPIMAGE", root.filePath("Patronus").toUtf8());
+  files(root);
+  migration(root);
+  const auto path = root.filePath("main.db");
+  QSqlDatabase db;
+  CHECK(cipherstore::open(db, path, {}, true));
+  {
+    QSqlQuery q(db);
+    CHECK(
+        q.exec("CREATE TABLE messages(id INTEGER PRIMARY KEY, content BLOB)"));
+    CHECK(q.exec("INSERT INTO messages VALUES (73, x'00123451ff')"));
+  }
+  QByteArray key = QString::fromUtf8("  Кот'🐈  ").toUtf8();
+  QFile occupied(path + ".converting");
+  CHECK(occupied.open(QIODevice::NewOnly | QIODevice::WriteOnly));
+  occupied.close();
+  CHECK(!cipherstore::replace(db, {}, key));
+  CHECK(cipherstore::verify(path, {}) && occupied.remove());
+  CHECK(cipherstore::replace(db, {}, key));
+  {
+    QFile disk(path);
+    CHECK(disk.open(QIODevice::ReadOnly));
+    const auto raw = disk.readAll();
+    CHECK(!raw.startsWith("SQLite format 3") && !raw.contains("CREATE TABLE") &&
+          !raw.contains(key));
+  }
+  CHECK(!cipherstore::verify(path, {}));
+  CHECK(!cipherstore::verify(path, key.trimmed()));
+  CHECK(cipherstore::verify(path, key));
+  CHECK(!cipherstore::replace(db, "wrong", "new"));
+  CHECK(cipherstore::replace(db, key, "new"));
+  CHECK(!cipherstore::verify(path, key));
+  CHECK(cipherstore::verify(path, "new"));
+  CHECK(cipherstore::replace(db, "new", {}));
+  CHECK(cipherstore::verify(path, {}));
+  {
+    QSqlQuery q(db);
+    CHECK(q.exec("SELECT hex(content) FROM messages WHERE id=73"));
+    CHECK(q.next() && q.value(0).toString() == "00123451FF");
+  }
+  cipherstore::close(db);
+  CHECK(QSqlDatabase::connectionNames().isEmpty());
+  qInfo() << "Profile checks passed";
+}

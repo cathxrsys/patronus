@@ -33,6 +33,8 @@ class ConnectionPayloadProcessor {
         callDiscardReceived;
     std::function<void(const QString&, const QString&, quint64)>
         callCancelReceived;
+    std::function<bool(const QString&, const QString&, quint64, const QString&)>
+        isPendingCall;
     std::function<void()> callAcceptReceived;
     std::function<void(const QString&, const QString&, const QString&,
                        const QString&, const QString&, const QString&,

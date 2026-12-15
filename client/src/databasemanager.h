@@ -34,10 +34,6 @@
 #include "prekeys.h"
 #include "qutils.h"
 
-static constexpr int PBKDF2_ITERATIONS =
-  4096000;  // High value for brute-force protection
-static constexpr int KDF_ALGORITHM = 2;  // PBKDF2-HMAC-SHA512
-
 class DatabaseWorker : public QObject {
   Q_OBJECT
  public:
@@ -83,83 +79,14 @@ class DatabaseWorker : public QObject {
   bool contactExistsValue(const QString& serverId,
                           const QString& pubKeyFingerprint);
 
+  bool cleanupPending = false;
+  bool initialize(const QByteArray& pass, bool create);
+  bool ensureSchema();
+  void closeDatabase();
+  bool changePassword(const QByteArray& current, const QByteArray& next);
+  bool isOpen() const { return m_database.isOpen(); }
+
  public slots:
-  void setDatabasePath(const QString& dbPath) {
-    m_dbPath = dbPath;
-    m_databasePath = dbPath;
-  }
-
-  // This slot is called on a separate thread
-  bool initDatabase(const QString& password) {
-    if (m_database.isOpen()) {
-      closeDatabase();
-    }
-
-    m_databasePath = m_dbPath;
-
-    QFileInfo fileInfo(m_dbPath);
-    QDir dir = fileInfo.dir();
-    if (!dir.exists()) {
-      dir.mkpath(".");
-    }
-
-    m_database = QSqlDatabase::addDatabase(
-        "QSQLITE",
-        "WorkerConnection" + QUuid::createUuid().toString());  // QSQLCIPHER
-    m_database.setDatabaseName(m_dbPath);
-
-    if (!m_database.open()) {
-      return false;
-    }
-
-    if (!password.isEmpty()) {
-      QSqlQuery query(m_database);
-
-      // Set encryption parameters for brute-force protection
-      query.exec(QStringLiteral("PRAGMA cipher_compatibility = 4"));
-      query.exec(QStringLiteral("PRAGMA kdf_iter = %1").arg(PBKDF2_ITERATIONS));
-
-      // Set the encryption key
-      query.exec(QStringLiteral("PRAGMA key = '%1'").arg(password));
-
-      // Verify that the key is correct
-      if (!query.exec("SELECT count(*) FROM sqlite_master")) {
-        m_database.close();
-        QSqlDatabase::removeDatabase("WorkerConnection");
-        return false;
-      }
-
-      m_isEncrypted = true;
-    } else {
-      m_isEncrypted = false;
-    }
-
-    // Ensure the schema (incl. migrations like the reply columns) on THIS
-    // worker connection — every message read/write goes through m_messageStore
-    // on m_database, so if this connection's file view is missing a migrated
-    // column the INSERT silently fails and the message never persists.
-    DatabaseSchemaService schemaService;
-    QString schemaError;
-    if (!schemaService.ensureSchema(&m_database, &schemaError) &&
-        !schemaError.isEmpty()) {
-      qCritical() << "[DatabaseWorker] ensureSchema failed:" << schemaError;
-    }
-
-    return true;
-  }
-
-  void reInitDatabase(const QString& newPassword) { initDatabase(newPassword); }
-
-  bool closeDatabase() {
-    if (m_database.isOpen()) {
-      m_database.close();
-    }
-
-    QSqlDatabase::removeDatabase("WorkerConnection");
-
-    return true;
-  }
-
   int getContactTimerValue(const QString& serverId,
                            const QString& contactPubKey) {
     return m_contactStore.contactTimerValue(serverId, contactPubKey);
@@ -238,12 +165,7 @@ class DatabaseWorker : public QObject {
   }
 
   void settingSetBool(const QString& key, bool value) {
-    if (!m_database.isOpen()) {
-      if (!m_database.open()) {
-        qCritical() << "Worker: DB not open and cannot reopen!";
-        return;
-      }
-    }
+    if (!m_database.isOpen()) return;
 
     QSqlQuery q(m_database);
     if (!q.prepare("INSERT OR REPLACE INTO boolsettings (name, value) VALUES "
@@ -261,12 +183,7 @@ class DatabaseWorker : public QObject {
   }
 
   void settingSetText(const QString& key, const QString& value) {
-    if (!m_database.isOpen()) {
-      if (!m_database.open()) {
-        qCritical() << "Worker: DB not open and cannot reopen!";
-        return;
-      }
-    }
+    if (!m_database.isOpen()) return;
 
     QSqlQuery q(m_database);
     if (!q.prepare("INSERT OR REPLACE INTO textsettings (name, value) VALUES "
@@ -284,12 +201,7 @@ class DatabaseWorker : public QObject {
   }
 
   void settingSetBlob(const QString& key, const QByteArray& value) {
-    if (!m_database.isOpen()) {
-      if (!m_database.open()) {
-        qCritical() << "Worker: DB not open and cannot reopen!";
-        return;
-      }
-    }
+    if (!m_database.isOpen()) return;
 
     QSqlQuery q(m_database);
     if (!q.prepare("INSERT OR REPLACE INTO blobsettings (name, value) VALUES "
@@ -311,9 +223,7 @@ class DatabaseWorker : public QObject {
                        quint64 timestamp, quint64 replyTo,
                        const QString& replyPreview, const QString& replyKind,
                        bool replyIsOwn, const QVariantList& formats) {
-    qDebug() << "[DatabaseWorker] onMessageSended called with mid:" << mid
-             << "serverId:" << serverId << "contactPubKey:" << contactPubKey
-             << "messageText:" << messageText << "timestamp:" << timestamp;
+
     addMessageWithReply(mid.toULongLong(), serverId, contactPubKey, messageText,
                         timestamp, true, false, false, false, false,
                         ReplyInfo{replyTo, replyPreview, replyKind, replyIsOwn},
@@ -343,11 +253,7 @@ class DatabaseWorker : public QObject {
                                 const QString& replyPreview,
                                 const QString& replyKind, bool replyIsOwn,
                                 int timerSeconds, const QVariantList& formats) {
-    qDebug()
-        << "[DatabaseWorker] onE2eTextMessageReceived called with serverId:"
-        << serverId << "fromPubKey:" << fromPubKey
-        << "messageText:" << messageText << "messageId:" << messageId
-        << "timestamp:" << timestamp << "timerSeconds:" << timerSeconds;
+
     addMessageWithReply(messageId, serverId, fromPubKey, messageText, timestamp,
                         false, false, false, false, false,
                         ReplyInfo{replyTo, replyPreview, replyKind, replyIsOwn},
@@ -357,12 +263,7 @@ class DatabaseWorker : public QObject {
   void sendOnlineRequest() {
     // qDebug() << "[DatabaseWorker] sendOnlineRequest called.";
 
-    if (!m_database.isOpen()) {
-      if (!m_database.open()) {
-        qCritical() << "Worker: DB not open and cannot reopen!";
-        return;
-      }
-    }
+    if (!m_database.isOpen()) return;
 
     QSqlQuery query(m_database);
 
@@ -410,8 +311,7 @@ class DatabaseWorker : public QObject {
   }
 
   void onSettingSetText(const QString& key, const QString& value) {
-    qDebug() << "[DatabaseWorker] onSettingSetText called with key:" << key
-             << "value:" << value;
+
     settingSetText(key, value);
   }
 
@@ -475,12 +375,7 @@ class DatabaseWorker : public QObject {
     qDebug() << "[DatabaseWorker] onDoubleRatchetUpdate called with serverId:"
              << serverId << "pubKeyFingerprint:" << pubKeyFingerprint;
 
-    if (!m_database.isOpen()) {
-      if (!m_database.open()) {
-        qCritical() << "Worker: DB not open and cannot reopen!";
-        return;
-      }
-    }
+    if (!m_database.isOpen()) return;
 
     QSqlQuery q(m_database);
     q.prepare(
@@ -623,9 +518,6 @@ class DatabaseWorker : public QObject {
 
   void onAddInfoMessage(const QString& serverId, const QString& toPubKey,
                         const QString& text, quint64 messageId) {
-    qDebug() << "[DatabaseWorker] onAddInfoMessage called with messageId:"
-             << messageId << "and text:" << text;
-
     if (!m_database.isOpen()) {
       qCritical() << "Worker: DB not open and cannot reopen!";
       return;
@@ -662,12 +554,7 @@ class DatabaseWorker : public QObject {
   void onSecondTimerTicked() {
     // qDebug() << "[DatabaseWorker] onSecondTimerTicked called.";
 
-    if (!m_database.isOpen()) {
-      if (!m_database.open()) {
-        qCritical() << "Worker: DB not open and cannot reopen!";
-        return;
-      }
-    }
+    if (!m_database.isOpen()) return;
 
     QSqlQuery query(m_database);
     if (query.exec("SELECT id, serverAddress, fromPubKey, timerValue, readTime "
@@ -711,14 +598,14 @@ class DatabaseWorker : public QObject {
   DatabaseMessageStore m_messageStore;
   QString m_dbPath;
   QSqlDatabase m_database;
-  bool m_isEncrypted;
-  QString m_databasePath;
+
 };
 
 class DatabaseManager : public QObject {
   Q_OBJECT
 
   Q_PROPERTY(bool isOpen READ isOpen NOTIFY isOpenChanged)
+  Q_PROPERTY(bool cleanupPending READ cleanupPending NOTIFY isEncryptedChanged)
   Q_PROPERTY(bool isEncrypted READ isEncrypted NOTIFY isEncryptedChanged)
   Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
   Q_PROPERTY(QString databasePath READ databasePath NOTIFY databasePathChanged)
@@ -728,10 +615,12 @@ class DatabaseManager : public QObject {
                            AvatarProvider* avatarProvider = nullptr);
   ~DatabaseManager();
 
-  Q_INVOKABLE bool openDatabase(const QString& path,
-                                const QString& password = QString());
-  Q_INVOKABLE bool closeDatabase();
-  Q_INVOKABLE bool changePassword(const QString& newPassword);
+  bool cleanupPending() const { return m_cleanupPending; }
+  bool openUnprotected();
+  void closeDatabase();
+  enum class Operation { Unlock, Verify, Change };
+  void authenticate(Operation operation, QByteArray current, QByteArray next,
+                    std::function<void(bool)> done);
 
   Q_INVOKABLE bool execute(const QString& query,
                            const QVariantList& params = QVariantList());
@@ -864,16 +753,11 @@ class DatabaseManager : public QObject {
   void isEncryptedChanged();
   void lastErrorChanged();
   void databasePathChanged();
-  void databasePathResolved(const QString& path);
-  void databaseOpened(const QString& password);
+  void databaseOpened();
   void databaseClosed();
   // Emitted after wipeAllData() reseeds default settings rows, so
   // SettingsManager can refresh its cache without needing an app restart
-  // (deliberately separate from databaseOpened, which also re-triggers the
-  // worker's initDatabase()).
   void defaultsReseeded();
-  void passwordChanged();
-  void passwordChangedWithNewPassword(const QString& newPassword);
   void errorOccurred(const QString& error);
   void contactsLoaded(const QList<Contact>& contacts);
   void messagesLoaded(const QString& serverId, const QString& contactPubKey,
@@ -907,24 +791,17 @@ class DatabaseManager : public QObject {
   QHash<QString, dr::DoubleRatchet> m_doubleRatchetCache;
 
   void setLastError(const QString& error);
-  QString generateConnectionName() const;
-  bool configureCipher();
+  void publishOpen(bool encrypted);
   void enrichContactsWithAvatars(QList<Contact>* contacts);
 
-  QSqlDatabase m_database;
-  QString m_connectionName;
+  bool m_open = false;
   QString m_databasePath;
   QString m_lastError;
   bool m_isEncrypted;
+  bool m_cleanupPending = false;
 
   QThread* m_workerThread;
   DatabaseWorker* m_worker;
-
-  QString m_password;
-
-  mutable QRecursiveMutex mutex_;
-
-  void ensureTablesExist();
 
  public:
   AvatarProvider* m_avatarProvider;

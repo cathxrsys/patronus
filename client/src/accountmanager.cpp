@@ -1,4 +1,5 @@
 #include "accountmanager.h"
+#include <sodium.h>
 
 #include <corecrypto.h>
 
@@ -23,8 +24,10 @@ QString AccountManager::prepareAvatarExport(const QString& url) {
   const QString prefix = QStringLiteral("image://avatars/");
   if (!m_avatarProvider || !url.startsWith(prefix)) return {};
   const QImage image = m_avatarProvider->requestImage(url.mid(prefix.size()), nullptr, {});
+  const auto dir = apppaths::externalDirectory();
+  if (dir.isEmpty() || !QDir().mkpath(dir)) return {};
   auto file = std::make_unique<QTemporaryFile>(
-      QDir::temp().filePath(QStringLiteral("patronus-XXXXXX.png")));
+      QDir(dir).filePath(QStringLiteral("patronus-XXXXXX.png")));
   if (image.isNull() || !file->open() || !image.save(file.get(), "PNG") ||
       !file->flush()) return {};
   file->close();
@@ -42,8 +45,18 @@ AccountManager::AccountManager(DatabaseManager* db, QObject* parent,
       m_settingsService(db) {
   connect(&MainSignals::instance(), &MainSignals::avatarDeleted, this,
           &AccountManager::onAvatarDeleted);
+  connect(m_db, &DatabaseManager::databaseClosed, this, [this] {
+    for (auto* key : {&privateKeyRaw_, &inviteSecretRaw_}) {
+      sodium_memzero(key->data(), key->size());
+      key->clear();
+    }
+    publicKeyRaw_.clear();
+    publicKey_.clear();
+    discardAvatarSelection();
+    clearAvatarExport();
+  });
   connect(m_db, &DatabaseManager::databaseOpened, this,
-          [this](const QString&) { reloadIdentityCache(); });
+          [this]() { reloadIdentityCache(); });
 }
 
 void AccountManager::reloadIdentityCache() {

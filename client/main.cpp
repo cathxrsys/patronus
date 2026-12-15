@@ -16,6 +16,8 @@
 #endif
 #ifdef Q_OS_ANDROID
 #include <QPermissions>
+#include <QJniObject>
+#include <QtCore/qcoreapplication_platform.h>
 #endif
 
 #include <QDebug>
@@ -30,6 +32,7 @@
 #include "src/androidsystemui.h"
 #include "src/appnotifier.h"
 #include "src/apppaths.h"
+#include "src/vaultmedia.h"
 #include "src/appsessionmanager.h"
 #include "src/appversion.h"
 #include "src/audiodevicemanager.h"
@@ -67,7 +70,7 @@
 #include "src/wheelscroller.h"
 #include "syntax_highlight/highlighter.h"
 
-#define DEFAULT_DB_PASSWORD "DefaultEmptyPassword|CoreClient|v1.0"
+#include <QLockFile>
 
 namespace {
 
@@ -322,12 +325,22 @@ int main(int argc, char* argv[]) {
                          serverId, fromPubKey, newSessionFingerprint);
                    });
 
-  qDebug() << "Available SQL drivers:" << QSqlDatabase::drivers();
-
-  // if (!QSqlDatabase::isDriverAvailable("QSQLCIPHER")) {
-  //     qFatal("SQLCipher driver (QSQLCIPHER) is not available. Make sure it is
-  //     correctly installed."); return -1;
-  // } return in the future
+  const QString dbPath = apppaths::databasePath();
+  QLockFile profileLock(dbPath + ".lock");
+  profileLock.setStaleLockTime(0);
+  if (!profileLock.tryLock()) {
+    qWarning() << "Cannot obtain exclusive access to profile";
+    return 1;
+  }
+  // An interrupted export never supersedes the last committed profile.
+  if (QFileInfo::exists(dbPath)) {
+    for (const auto& suffix : {".converting", ".converting-journal"}) {
+      const QString stale = dbPath + suffix;
+      if (QFileInfo::exists(stale) && !QFile::remove(stale)) return 1;
+    }
+  } else if (QFileInfo::exists(dbPath + ".converting")) return 1;
+  apppaths::clearExternalCopies();
+  engine.addImageProvider("vault", new VaultMedia);
   AvatarProvider* avatarProv = new AvatarProvider();
 
   DatabaseManager db(nullptr, avatarProv);
@@ -337,7 +350,8 @@ int main(int argc, char* argv[]) {
 
   engine.addImageProvider(QLatin1String("avatars"), avatarProv);
 #ifdef Q_OS_ANDROID
-  new AndroidAttachments(engine);
+  apppaths::clearStaging();
+  auto* androidAttachments = new AndroidAttachments(engine);
 #endif
 
   AccountManager account(&db, nullptr, &settingsManager, avatarProv);
@@ -412,32 +426,38 @@ int main(int argc, char* argv[]) {
 
   // -============= ==== ==== == ===  = =====
 
-  const QString dbPath = apppaths::databasePath();
+  appSession.start();
+#ifdef Q_OS_ANDROID
+  const auto screenPrivacy = [&] {
+    const QJniObject activity = QNativeInterface::QAndroidApplication::context();
+    if (activity.isValid()) activity.callMethod<void>("setScreenPrivacy", "(Z)V",
+        jboolean(appSession.locked() || appSession.protectedProfile()));
+  };
+  screenPrivacy();
+  QObject::connect(&appSession, &AppSessionManager::changed, &app, screenPrivacy);
+#endif
+  const bool public_key_found = db.isOpen() && !account.getPublicKeyRaw().isEmpty();
 
-  bool public_key_found = false;
-  if (!db.openDatabase(dbPath, DEFAULT_DB_PASSWORD)) {
-  } else {
-    if (account.getPublicKeyRaw().isEmpty()) {
-      qWarning() << "No existing data found in the new database.";
-    } else {
-      qWarning() << "Data found in the new database, which is unexpected.";
-      public_key_found = true;
-    }
-  }
-
-  // qmlRegisterSingletonType<SettingsManager>(
-  //     "SettingsManager", 1, 0, "Settings",
-  //     [&db](QQmlEngine*, QJSEngine*) -> QObject* { return new
-  //     SettingsManager(&db); }
-  // );
-
-  CallManager callManager(&engine, nullptr, &connectionManager, &db,
+  CallManager callManager(appSession, &engine, nullptr, &connectionManager, &db,
                           &messageModel, &contactsModel, &audioDeviceManager);
 #ifndef Q_OS_ANDROID
   callManager.setPreferredDesktopScreen(launchScreen);
 #endif
   QObject::connect(&androidSystemUi, &AndroidSystemUi::speakerphoneOnChanged,
                    &callManager, &CallManager::refreshAudioOutputRoute);
+  // Re-evaluate all sources together so ending one of several overlapping
+  // operations cannot start the idle countdown early.
+  const auto updateAutoLock = [&]() {
+    appSession.setAutoLockPaused(callManager.hasCall() ||
+                                 voiceMessageManager.isRecording() ||
+                                 fileTransferManager.hasActiveTransfers());
+  };
+  QObject::connect(&callManager, &CallManager::callActivityChanged,
+                   &callManager, updateAutoLock);
+  QObject::connect(&voiceMessageManager, &VoiceMessageManager::recordingChanged,
+                   &callManager, updateAutoLock);
+  QObject::connect(&fileTransferManager, &FileTransferManager::transferActivityChanged,
+                   &callManager, updateAutoLock);
   ClipboardHelper clipboardHelper;
   FontHelper fontHelper;
   engine.rootContext()->setContextProperty("Emotes", &EmoteCatalog::instance());
@@ -475,8 +495,6 @@ int main(int argc, char* argv[]) {
   engine.rootContext()->setContextProperty("AppSession", &appSession);
   engine.rootContext()->setContextProperty("public_key_found",
                                            public_key_found);
-  engine.rootContext()->setContextProperty("DEFAULT_DB_PASSWORD",
-                                           DEFAULT_DB_PASSWORD);
   engine.rootContext()->setContextProperty("connections", &connectionManager);
   engine.rootContext()->setContextProperty("diagnostics", &diagnosticsManager);
   engine.rootContext()->setContextProperty("fileTransferManager",
@@ -493,6 +511,25 @@ int main(int argc, char* argv[]) {
   engine.rootContext()->setContextProperty(
       "AvatarManager", avatarProv);
 
+  QObject::connect(&appSession, &AppSessionManager::locking, &app, [&](bool full) {
+#ifdef Q_OS_ANDROID
+    androidAttachments->lockSession();
+#endif
+    account.discardAvatarSelection();
+    account.clearAvatarExport();
+    voiceMessageManager.cancelRecording();
+    voiceMessageManager.clearPlayback();
+    callManager.lockSession();
+    messageModel.closeCurrentChat();
+    fileTransferManager.lockSession(full);
+    if (!full) return;
+    apppaths::clearStaging();
+    connectionManager.suspendProfile();
+    diagnosticsManager.cancel();
+    diagnosticsManager.clearLog();
+    contactsModel.setContacts({});
+    avatarProv->clearCache();
+  });
   _thread->start();
 
   QObject::connect(
@@ -510,6 +547,9 @@ int main(int argc, char* argv[]) {
       window->setIcon(app.windowIcon());
     }
     moveWindowToScreen(window, launchScreen);
+#ifdef Q_OS_WIN
+    appSession.watchWindow(window->winId());
+#endif
   }
 
   if (startupSplash) {
@@ -528,5 +568,14 @@ int main(int argc, char* argv[]) {
   }
 #endif
 
-  return app.exec();
+  const int result = app.exec();
+  const auto roots = engine.rootObjects();
+  qDeleteAll(roots);
+  _thread->quit();
+  _thread->wait();
+  connectionManager.suspendProfile();
+  fileTransferManager.lockSession(true);
+  apppaths::clearStaging();
+  db.closeDatabase();
+  return result;
 }

@@ -100,21 +100,7 @@ void DatabaseMessageStore::setDatabase(QSqlDatabase* database) {
 }
 
 bool DatabaseMessageStore::ensureOpen() const {
-  if (m_database == nullptr) {
-    qCritical() << "MessageStore: database is null";
-    return false;
-  }
-
-  if (m_database->isOpen()) {
-    return true;
-  }
-
-  if (!m_database->open()) {
-    qCritical() << "MessageStore: DB not open and cannot reopen!";
-    return false;
-  }
-
-  return true;
+  return m_database && m_database->isOpen();
 }
 
 quint64 DatabaseMessageStore::insertTypedMessageValue(

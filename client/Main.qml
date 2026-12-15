@@ -571,6 +571,7 @@ Window {
     }
 
     function navigateBack() {
+        if (AppSession.locked) return false
         if (activeSelection?.dismiss()) return true
         if (openDocumentDialog.visible) {
             openDocumentDialog.close()
@@ -703,7 +704,7 @@ Window {
     readonly property var desktopEditMenu: Platform.isDesktop ? editMenuLoader.item : null
     Loader {
         id: editMenuLoader
-        active: Platform.isDesktop
+        active: Platform.isDesktop && !AppSession.locked
         sourceComponent: DesktopEditMenu {
             host: mainWindow
             onCopyAll: text => ClipboardHelper.setText(text)
@@ -863,6 +864,15 @@ Window {
     }
     Connections {
         target: connections
+        function onTextMessageReceived(serverId, fromPubKey, message, mid) {
+            if (!AppSession.locked || !db.isOpen) return
+            contactsModel.incrementUnreadedCount(serverId, fromPubKey)
+            if (Settings.getBoolSetting("notificationsEnabled") && !contactsModel.notificationsMuted(serverId, fromPubKey)
+                    && !mainWindow.isSyncingBacklog()) {
+                AppNotifier.showNotification(qsTr("New message"), qsTr("You have received a new message"))
+                if (Platform.isDesktop && Settings.getBoolSetting("soundsEnabled")) notificationSound.play()
+            }
+        }
         function onProtocolVersionMismatch(serverId, message) {
             if (!message || message.length === 0)
                 return
@@ -901,7 +911,7 @@ Window {
     Loader {
         id: attachmentSheet
         visible: false
-        active: Platform.isAndroid
+        active: Platform.isAndroid && !AppSession.locked
         sourceComponent: AttachmentSheet {
             host: mainWindow
             bridge: androidAttachments
@@ -934,7 +944,10 @@ Window {
     }
     Connections {
         target: Account
-        function onAvatarSelected(source) { avatarCrop.edit(source) }
+        function onAvatarSelected(source) {
+            if (AppSession.locked) Account.discardAvatarSelection()
+            else avatarCrop.edit(source)
+        }
     }
     MessageDialog {
         id: updatePreviewDialog
@@ -1028,7 +1041,7 @@ Window {
             Text {
                 Layout.fillWidth: true
                 text: openDocumentDialog.link ? qsTr("Do you really want to open this link?")
-                                              : qsTr("Do you want to open this file?")
+                                              : qsTr("Open this file in another app? That app may keep an unencrypted copy.")
                 wrapMode: Text.WordWrap
                 font.family: geologicaFont.name
                 font.weight: Font.Medium
@@ -1611,7 +1624,8 @@ Window {
                         AudioOutput { id: pageAudio; volume: 1.0 }
                         MediaPlayer {
                             id: pagePlayer
-                            source: page.mediaUrl
+                            property url inputUrl: page.mediaUrl
+                            onInputUrlChanged: fileTransferManager.loadVideo(this, inputUrl)
                             audioOutput: pageAudio
                             videoOutput: pageVideo
                         }
@@ -1872,7 +1886,7 @@ Window {
         readonly property color menuText: theme.accent
         readonly property color menuMuted: mainWindow.mixColors(theme.background, theme.accent, 0.82)
         readonly property color menuHover: Qt.alpha(theme.accent, 0.08)
-        readonly property bool showCommands: Platform.isDesktop && stack.currentItem
+        readonly property bool showCommands: Platform.isDesktop && !AppSession.locked && stack.currentItem
             && stack.currentItem.objectName !== "welcomePage"
             && stack.currentItem.objectName !== "messageStatusInfoPage"
             && stack.currentItem.objectName !== "sessionFingerprintPage"
@@ -2313,7 +2327,9 @@ Window {
         anchors.left: parent.left
         anchors.right: parent.right
         width: parent.width
-        initialItem: (!AppSession.databaseOpen) ? passwordPage :
+        visible: !AppSession.locked
+        enabled: visible && !AppSession.busy
+        initialItem: AppSession.locked ? null :
                      (!public_key_found) ? welcomePage : mainPage
     }
     Item {
@@ -3292,6 +3308,8 @@ Window {
     }
 
     component ChatPreviewPlayer: MediaPlayer {
+        property url inputUrl
+        onInputUrlChanged: fileTransferManager.loadVideo(this, inputUrl)
         required property bool livePreview
         required property bool keyboardInMotion
         property bool staticFrameReady: false
@@ -3470,22 +3488,46 @@ Window {
         font.pixelSize: 14
     }
 
-    component QrActionButton: SettingsEntryButton {
-        id: qrAction
+    component IconActionButton: SettingsEntryButton {
+        id: iconAction
         height: 44
-        contentItem: RowLayout {
-            spacing: 8
-            ColorImage {
-                Layout.preferredWidth: 16
-                Layout.preferredHeight: 16
-                source: qrAction.icon.source
-                accentColor: qrAction.secondary ? theme.accent : theme.background
+        contentItem: Item {
+            implicitWidth: actionRow.implicitWidth
+            implicitHeight: actionRow.implicitHeight
+            RowLayout {
+                id: actionRow
+                anchors.centerIn: parent
+                spacing: 8
+                ColorImage {
+                    Layout.preferredWidth: 16
+                    Layout.preferredHeight: 16
+                    source: iconAction.icon.source
+                    accentColor: iconAction.secondary ? theme.accent : theme.background
+                }
+                Text {
+                    text: iconAction.text
+                    font: iconAction.font
+                    color: iconAction.secondary ? theme.accent : theme.background
+                }
             }
-            Text {
-                text: qrAction.text
-                font: qrAction.font
-                color: qrAction.secondary ? theme.accent : theme.background
-            }
+        }
+    }
+
+    component LockMenu: BubbleMenu {
+        host: mainWindow
+        compact: Platform.isDesktop
+        transformOrigin: Item.TopRight
+        x: parent.width - width
+        y: parent.height
+        BubbleMenu.Entry {
+            text: qsTr("Lock interface")
+            iconSource: "resources/lock.svg"
+            onTriggered: AppSession.lockWithMode(true)
+        }
+        BubbleMenu.Entry {
+            text: qsTr("Full lock")
+            iconSource: "resources/secure.svg"
+            onTriggered: AppSession.lockWithMode(false)
         }
     }
 
@@ -4361,196 +4403,145 @@ Window {
         colors: theme
         font.family: geologicaFont.name
     }
-    Component {
-        id: passwordPage
-        EntryPage {
-            objectName: "passwordPage"
-            backAvailable: false
-            heading: qsTr("Enter your password")
-            fields: [
-                TextField {
-                    id: passwordField
-                    ContextMenu.menu: null
-                    FieldSelection {}
-                    selectionColor: theme.accent
-                    selectedTextColor: theme.background
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 50
-                    leftPadding: 14
-                    rightPadding: 14
-                    font.family: geologicaFont.name
-                    font.pixelSize: 16
-                    echoMode: TextInput.Password
-                    inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
-                    color: theme.text
-                    placeholderText: qsTr("Password")
-                    placeholderTextColor: theme.halfAccent
-                    background: Rectangle {
-                        radius: 12
-                        color: theme.background
-                        border.color: passwordField.activeFocus ? theme.accent : theme.lowAccent
-                    }
-                    onAccepted: if (unlock.enabled) unlock.clicked()
-                    onTextEdited: errorText.visible = false
-                },
-                Text {
-                    id: errorText
-                    visible: false
-                    Layout.fillWidth: true
-                    text: qsTr("Incorrect password, try again.")
-                    wrapMode: Text.Wrap
-                    color: theme.redAccent
-                    font.family: geologicaFont.name
-                },
-                EntryButton {
-                    id: unlock
-                    text: qsTr("Continue")
-                    enabled: passwordField.text.trim().length > 0
-                    onClicked: {
-                        if (AppSession.openWithPassword(passwordField.text.trim())) {
-                            passwordField.clear()
-                            stack.replace(null, mainPage)
-                        } else {
-                            passwordField.clear()
-                            errorText.visible = true
-                            passwordField.forceActiveFocus()
-                        }
-                    }
-                }
-            ]
+    component PasswordSetting: TextSetting {
+        Layout.topMargin: 0
+        Layout.minimumWidth: 0
+        textWeight: Font.Normal
+        accentColor: mainWindow.theme.accent
+        lowAccentColor: mainWindow.theme.lowAccent
+        backgroundColor: mainWindow.theme.background
+        password: true
+        enabled: !AppSession.busy
+    }
+
+    component PrivacyNote: Text {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        color: theme.halfAccent
+        font.family: geologicaFont.name
+        font.pixelSize: 14
+        wrapMode: Text.Wrap
+    }
+
+    Shortcut {
+        sequence: "Ctrl+L"
+        enabled: Platform.isDesktop && AppSession.protectedProfile && !AppSession.locked
+        autoRepeat: false
+        onActivated: AppSession.lock()
+    }
+    Connections {
+        target: AppSession
+        function onLocking(full) {
+            if (topPanel.openMenu) topPanel.openMenu.dismiss()
+            mediaViewerPopup.close()
+            mediaViewerPopup.mediaItems = []
+            mediaSaveDialog.close()
+            mediaSaveDialog.sourcePath = ""
+            documentSaveDialog.close()
+            documentSaveDialog.document = null
+            openDocumentDialog.close()
+            openDocumentDialog.document = null
+            openDocumentDialog.link = ""
+            avatarCrop.close()
+            updatePreviewDialog.close()
+            mainWindow.lastKeyboardTarget = null
+            mainWindow.emojiPanelHeight = 0
+            notificationSound.stop()
+            notificationCurrentChatSound.stop()
+            if (full) mainWindow.syncingServers = new Set()
+            stack.clear(StackView.Immediate)
+        }
+        function onUnlocked() {
+            mainWindow.currentThemeKey = Settings.getTextSetting("themeKey", themeCatalog.defaultTheme)
+            themeLoader.source = themeCatalog.sourceFor(mainWindow.currentThemeKey)
+            mainWindow.liveMediaPreviewEnabled = Settings.getBoolSetting("liveMediaPreview", true)
+            connectionStatusPanel.serverAddress = Settings.getTextSetting("serverAddress")
+            stack.clear(StackView.Immediate)
+            stack.push(Account.getPublicKey().length ? mainPage : welcomePage, StackView.Immediate)
         }
     }
 
-    Component { // change password page - page for changing or removing password of the database when it is already open
-        id: changePasswordPage
-        Page {
-            objectName: "changePasswordPage"
-            Rectangle {
-                anchors.fill: parent
-                color: theme.background
-                BackButton {
-                    id: backButton
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.topMargin: 20
-                    anchors.leftMargin: 20
-                }
-                ColumnLayout {
-                    anchors.margins: 0
-                    spacing: 20
-                    width: parent.width
-                    height: 200
-                    anchors.centerIn: parent
-                    Text {
-                        text: qsTr("Enter new password")
-                        color: theme.accent
-                        font.pixelSize: 20
-                        font.family: geologicaFont.name
-                        font.weight: Font.Bold
-                        horizontalAlignment: Text.AlignHCenter
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.bottomMargin: 0
-                        Layout.fillWidth: true
-                    }
-                    Text {
-                        text: qsTr("Please enter a new password. Make sure you remember it, because if you lose your password, it cannot be recovered.")
-                        color: theme.lowAccent
-                        font.pixelSize: 12
-                        font.family: geologicaFont.name
-                        font.weight: Font.Light
-                        horizontalAlignment: Text.AlignHCenter
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.bottomMargin: 0
-                        Layout.preferredWidth: 300
-                        wrapMode: Text.WordWrap
-                    }
-                    GradientLine {
-                        Layout.preferredWidth: 200
-                        height: 2
-                        colorSide: "transparent"
-                        colorOutSide: theme.lowAccent
-                        colorCenter: theme.accent
-                        Layout.alignment: Qt.AlignHCenter
-                    }
-                    TextField {
-                        id: passwordField
-                        ContextMenu.menu: null
-                        FieldSelection {}
-                        selectionColor: theme.accent
-                        selectedTextColor: theme.background
-                        Layout.preferredWidth: 300
-                        echoMode: TextInput.Password
-                        inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
-                        font.pixelSize: 12
-                        font.family: geologicaFont.name
-                        color: theme.accent
-                        placeholderText: qsTr("New password")
-                        placeholderTextColor: theme.lowAccent
-                        Layout.alignment: Qt.AlignHCenter
-                        background: Rectangle {
-                            color: theme.lowestAccent
-                            radius: 4
-                        }
-                        Keys.onReturnPressed: {
-                            if (passwordField.text.trim().length > 0) {
-                                submitButton.clicked()
-                            }
-                        }
-                    }
-                    RowLayout { // !
-                        Layout.alignment: Qt.AlignHCenter
-                        spacing: 10
-                        ActionButton {
-                            text: qsTr("remove")
-                            buttonColor: theme.redAccent
-                            textColor: theme.background
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                            onClicked: {
-                                console.log("Remove button clicked");
-                                if (AppSession.changeDatabasePassword(DEFAULT_DB_PASSWORD)) {
-                                    console.log("Password removed successfully");
-                                    submitButton.text = qsTr("remove")
-                                    passwordField.text = ""
-                                    stack.pop();
-                                } else {
-                                    console.log("Failed to remove password: " + AppSession.lastError);
-                                    passwordField.text = ""
-                                    submitButton.text = qsTr("remove")
-                                }
-                            }
-                        }
-                        ActionButton {
-                            id: submitButton
-                            text: qsTr("continue")
-                            buttonColor: theme.accent
-                            textColor: theme.background
-                            font.family: geologicaFont.name
-                            font.weight: Font.Light
-                            enabled: passwordField.text.trim().length > 0
-                            onClicked: {
-                                var newPassword = passwordField.text.trim();
-                                console.log("New password entered");
-                                submitButton.text = qsTr("please wait...")
-                                if (newPassword.length == 0) {
-                                    console.log("Password empty, set default password");
-                                    newPassword = DEFAULT_DB_PASSWORD;
-                                }
-                                if (AppSession.changeDatabasePassword(newPassword)) {
-                                    console.log("Password changed successfully");
-                                    submitButton.text = qsTr("continue")    
-                                    passwordField.text = ""
-                                    stack.pop();
-                                } else {
-                                    console.log("Failed to change password: " + AppSession.lastError);
-                                    passwordField.text = ""
-                                    submitButton.text = qsTr("continue")
-                                }
-                            }
-                        }
-                    }
-                }
+    // A profile conversion can take time on a large archive. Keep the
+    // old chat and settings out of view even if a lock is pending.
+    Rectangle {
+        anchors.fill: stack
+        visible: AppSession.busy && !AppSession.locked
+        color: theme.background
+        z: 999999
+        Loader {
+            anchors.centerIn: parent
+            active: parent.visible
+            sourceComponent: BusyIndicator {
+                Accessible.name: qsTr("Saving…")
             }
+        }
+    }
+
+    // Kept outside the navigation stack. A transition, Back or a shortcut
+    // must never be able to pop the lock screen.
+    Loader {
+        id: lockScreen
+        active: AppSession.locked
+        visible: active
+        z: 1000000
+        focus: active
+        anchors.fill: stack
+        sourceComponent: EntryPage {
+            id: unlockPage
+            objectName: "passwordPage"
+            backAvailable: false
+            heading: AppSession.storageError ? qsTr("Cannot open local data") : qsTr("Enter your password")
+            detail: AppSession.storageError ? qsTr("Check folder permissions and free space, then restart Patronus. The database may be damaged.")
+                : db.isOpen ? qsTr("Patronus is locked. Notifications are still active.")
+                                            : qsTr("Unlock your local data on this device.")
+            fields: [
+                SettingsInput {
+                    id: pass
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    accentColor: theme.accent
+                    baseColor: theme.background
+                    placeholderTextColor: theme.lowAccent
+                    password: true
+                    enabled: !AppSession.busy
+                    objectName: "unlockPassword"
+                    visible: !AppSession.storageError
+                    Accessible.name: qsTr("Password")
+                    onActiveFocusChanged: if (activeFocus) unlockPage.focusedField = pass
+                    onAccepted: if (unlock.enabled) unlock.clicked()
+                    onTextEdited: unlockError.visible = false
+                    // Wait for StackView.clear() to finish handing off focus.
+                    function focusOnLock() {
+                        if (visible && Platform.isDesktop) forceActiveFocus()
+                    }
+                    Component.onCompleted: Qt.callLater(focusOnLock)
+                },
+                PrivacyNote {
+                    id: unlockError
+                    visible: false
+                    color: theme.redAccent
+                    text: AppSession.delayed ? qsTr("Please wait before trying again.")
+                        : qsTr("Could not unlock. Check the password and database.")
+                },
+                EntryButton {
+                    id: unlock
+                    objectName: "unlockButton"
+                    visible: !AppSession.storageError
+                    text: AppSession.busy ? qsTr("Unlocking…") : qsTr("Unlock")
+                    enabled: pass.length > 0 && !AppSession.busy && !AppSession.delayed
+                    onClicked: {
+                        AppSession.unlock(pass.text)
+                        pass.clear()
+                    }
+                },
+                Connections {
+                    target: AppSession
+                    function onFailed() {
+                        unlockError.visible = true
+                        pass.forceActiveFocus()
+                    }
+                }
+            ]
         }
     }
     Component { // mainPage
@@ -4805,6 +4796,7 @@ Window {
             }
 
             function openChat(index, server, pubkeyFingerprint, unread) {
+                if (AppSession.locked) return
                 const hadUnreadMessages = unread > 0 && !contactsModel.isSaved(index)
                 replyDraft.clear()
                 desktopAttachments.close()
@@ -4988,7 +4980,7 @@ Window {
                         Layout.alignment: Qt.AlignLeft
                         Rectangle {
                             Layout.fillWidth: true
-                            visible: mainPagePage.isMobileLayout || chats.count > 0 || mainPagePage.homeServerPhase === 3
+                            visible: mainPagePage.isMobileLayout || AppSession.protectedProfile || chats.count > 0 || mainPagePage.homeServerPhase === 3
                             Layout.preferredHeight: Platform.isMobile ? 36 : 50
                             z: 350
                             color: theme.background
@@ -5032,6 +5024,26 @@ Window {
 
                                 Item {
                                     Layout.fillWidth: true
+                                }
+                                BottomButton {
+                                    id: headerLock
+                                    objectName: "headerLock"
+                                    visible: AppSession.protectedProfile
+                                    icon.source: "resources/secure.svg"
+                                    icon.width: 18
+                                    icon.height: 18
+                                    icon.color: theme.accent
+                                    Accessible.name: qsTr("Lock now")
+                                    onClicked: if (!headerLockMenu.visible) AppSession.lock()
+                                    onPressAndHold: headerLockMenu.open()
+                                    TapHandler {
+                                        acceptedButtons: Qt.RightButton
+                                        onTapped: headerLockMenu.open()
+                                    }
+                                    LockMenu {
+                                        id: headerLockMenu
+                                        backdrop: chatColumns
+                                    }
                                 }
                                 BottomButton {
                                     id: chatsMenuButton
@@ -5111,7 +5123,8 @@ Window {
                                         chats.refreshDay()
                                 }
                             }
-                            visible: count > 0
+                            // Reserve the list's space during initial loading and model resets
+                            // so the sidebar title stays at the top even with no rows.
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             readonly property int rowHeight: 72
@@ -5124,7 +5137,7 @@ Window {
                             bottomMargin: showFirstContact ? 0 : overlayHeight
                                 + (mainPagePage.isMobileLayout && !updatePill.visible ? 16 : 0)
                             model: contactsModel
-                            footer: showFirstContact ? firstContactFooter : addContactFooter
+                            footer: count === 0 ? null : showFirstContact ? firstContactFooter : addContactFooter
                             Component {
                                 id: firstContactFooter
                                 Item {
@@ -6001,6 +6014,7 @@ Window {
                                         Layout.preferredWidth: 32
                                         Layout.preferredHeight: 32
                                         source: visible ? fileTransferManager.localFileUrl(pinPanel.pin.thumbnail) : ""
+                                        cache: false
                                         sourceSize: Qt.size(96, 96)
                                         asynchronous: true
                                         fillMode: Image.PreserveAspectCrop
@@ -6652,12 +6666,6 @@ Window {
                                             callWobbleAnim.running = false
                                             callButton.rotation = 0
                                         }
-                                    }
-                                }
-                                Connections { // !!!
-                                    target: connections
-                                    function onCallRequestReceived(contactFirstName, contactAvatar, contactServer, contactPubKey, dh_pub, id, callId) {
-                                        callManager.showCallRequest(contactFirstName, contactAvatar, contactServer, contactPubKey, dh_pub, id, callId);
                                     }
                                 }
                             } // chatMenuButton
@@ -7655,7 +7663,7 @@ Window {
                                                                         ChatPreviewPlayer {
                                                                             livePreview: mainWindow.liveMediaPreviewEnabled
                                                                             keyboardInMotion: mainPagePage.keyboardInMotion
-                                                                            source: mainWindow.toLocalFileUrl(modelData.localPath)
+                                                                            inputUrl: mainWindow.toLocalFileUrl(modelData.localPath)
                                                                             audioOutput: albumPreviewAudioOutput
                                                                             videoOutput: albumPreviewVideoOutput
                                                                         }
@@ -8004,7 +8012,7 @@ Window {
                                                                 ChatPreviewPlayer {
                                                                     livePreview: mainWindow.liveMediaPreviewEnabled
                                                                     keyboardInMotion: mainPagePage.keyboardInMotion
-                                                                    source: mediaPreview.mediaUrl
+                                                                    inputUrl: mediaPreview.mediaUrl
                                                                     audioOutput: previewAudioOutput
                                                                     videoOutput: previewVideoOutput
                                                                 }
@@ -8420,6 +8428,7 @@ Window {
                         Connections {
                             target: fileTransferManager
                             function onFilesPicked(serverId, contactPubKey, items, mediaOnly) {
+                                if (AppSession.locked) return
                                 if (chats.currentIndex < 0 || mainChatContainer.currentContactRevoked
                                         || serverId !== contactsModel.getServer(chats.currentIndex)
                                         || contactPubKey !== contactsModel.getPubKeyFingerprint(chats.currentIndex))
@@ -9177,6 +9186,7 @@ Window {
                             Connections { // !!!!!! onTextMessageReceived
                                 target: connections
                                 function onTextMessageReceived(serverId, fromPubKey, message, mid) {
+                                    if (AppSession.locked) return
                                     const notify = Settings.getBoolSetting("notificationsEnabled")
                                                 && !contactsModel.notificationsMuted(serverId, fromPubKey)
                                     const playSound = notify && Settings.getBoolSetting("soundsEnabled")
@@ -9668,7 +9678,7 @@ Window {
                                     opacity: 0.1
                                 }
                             }
-                            ScrollBar.horizontal: null
+                            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                             ColumnLayout {
                                 id: additionalPanel
                                 width: parent.width - 20
@@ -10275,6 +10285,8 @@ Window {
                   description: qsTr("Photo, name, bio") },
                 { key: "appearance", title: qsTr("Appearance"), icon: "resources/brush.svg",
                   description: qsTr("Theme, wallpaper, glass effects") },
+                { key: "security", title: qsTr("Security"), icon: "resources/lock.svg",
+                  description: qsTr("Local password, auto-lock") },
                 { key: "notifications", title: qsTr("Notifications"), icon: "resources/bell.svg",
                   description: qsTr("Alerts and chat sounds") },
                 { key: "behavior", title: qsTr("Behavior"), icon: "resources/sliders.svg",
@@ -10540,6 +10552,10 @@ Window {
                             selected: settingsPageRoot.section === "appearance"
                             asynchronous: true
                             sourceComponent: appearanceContent
+                        }
+                        SettingsSection {
+                            selected: settingsPageRoot.section === "security"
+                            sourceComponent: securityContent
                         }
                         SettingsSection {
                             selected: settingsPageRoot.section === "notifications"
@@ -11116,6 +11132,179 @@ Window {
                     }
                 }
 
+                Component {
+                    id: securityContent
+                    ColumnLayout {
+                        id: security
+                        spacing: 14
+                        property bool removing: false
+                        property bool editing: !AppSession.protectedProfile
+                        property string notice: ""
+                        property bool problem: false
+                        function reset() {
+                            current.editor.clear()
+                            replacement.editor.clear()
+                            confirmPass.editor.clear()
+                            editing = !AppSession.protectedProfile
+                            removing = false
+                            notice = ""
+                            problem = false
+                        }
+                        onVisibleChanged: if (!visible) reset()
+                        Connections {
+                            target: AppSession
+                            function onPasswordChanged() {
+                                security.reset()
+                                security.notice = AppSession.protectedProfile ? qsTr("Password saved.") : qsTr("Password removed.")
+                            }
+                            function onFailed() {
+                                security.problem = true
+                                security.notice = qsTr("Could not save changes. Check the current password and free disk space.")
+                            }
+                        }
+                        SettingsPanel {
+                            implicitWidth: 340
+                            heading: qsTr("Local password")
+                            PrivacyNote {
+                                text: db.cleanupPending ? qsTr("Some older copies could not be removed. Close any open files and restart Patronus.")
+                                    : security.removing ? qsTr("Removing the password will leave your local data unprotected.")
+                                    : AppSession.protectedProfile && !security.editing ? qsTr("Your database and local attachments are protected. Original files and exported copies remain outside this protection.")
+                                    : qsTr("Use a long, unique password. Your recovery phrase cannot unlock local history.")
+                            }
+                            PasswordSetting {
+                                id: current
+                                visible: security.editing && AppSession.protectedProfile
+                                settingText: qsTr("Current password")
+                                onAccepted: if (security.removing) { if (savePass.enabled) savePass.clicked() } else replacement.editor.forceActiveFocus()
+                            }
+                            PasswordSetting {
+                                id: replacement
+                                editor.objectName: "newPassword"
+                                visible: security.editing && !security.removing
+                                settingText: qsTr("New password")
+                                onAccepted: confirmPass.editor.forceActiveFocus()
+                            }
+                            PasswordSetting {
+                                id: confirmPass
+                                editor.objectName: "confirmPassword"
+                                visible: security.editing && !security.removing
+                                settingText: qsTr("Repeat password")
+                                onAccepted: if (savePass.enabled) savePass.clicked()
+                            }
+                            PrivacyNote {
+                                visible: confirmPass.visible && confirmPass.inputText.length > 0 && confirmPass.inputText !== replacement.inputText
+                                color: theme.redAccent
+                                text: qsTr("Passwords do not match.")
+                            }
+                            PrivacyNote {
+                                visible: !!security.notice || AppSession.delayed
+                                color: security.problem ? theme.redAccent : theme.accent
+                                text: AppSession.delayed ? qsTr("Please wait before trying again.") : security.notice
+                            }
+                            EntryButton {
+                                id: savePass
+                                objectName: "savePassword"
+                                visible: security.editing
+                                text: security.removing ? qsTr("Remove password")
+                                    : AppSession.protectedProfile ? qsTr("Change password") : qsTr("Set password")
+                                fillColor: security.removing ? theme.redAccent : theme.accent
+                                enabled: !AppSession.busy && !AppSession.delayed && (!current.visible || current.inputText.length > 0)
+                                    && (security.removing || (replacement.inputText.trim().length > 0 && replacement.inputText === confirmPass.inputText))
+                                onClicked: {
+                                    security.notice = ""
+                                    Qt.inputMethod.hide()
+                                    AppSession.changePassword(current.inputText, security.removing ? "" : replacement.inputText)
+                                    current.editor.clear()
+                                    replacement.editor.clear()
+                                    confirmPass.editor.clear()
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+                                visible: AppSession.protectedProfile
+                                enabled: !AppSession.busy
+                                EntryButton {
+                                    Layout.minimumWidth: 0
+                                    Layout.preferredWidth: 1
+                                    Layout.fillHeight: true
+                                    secondary: true
+                                    text: security.editing ? qsTr("Cancel") : qsTr("Remove password")
+                                    onClicked: {
+                                        const remove = !security.editing
+                                        security.reset()
+                                        if (remove) {
+                                            security.editing = security.removing = true
+                                            current.editor.forceActiveFocus()
+                                        }
+                                    }
+                                }
+                                EntryButton {
+                                    Layout.minimumWidth: 0
+                                    Layout.preferredWidth: 1
+                                    Layout.fillHeight: true
+                                    text: qsTr("Change password")
+                                    visible: !security.editing
+                                    onClicked: { security.reset(); security.editing = true; current.editor.forceActiveFocus() }
+                                }
+                            }
+                        }
+                        SettingsPanel {
+                            visible: AppSession.protectedProfile
+                            enabled: !AppSession.busy
+                            implicitWidth: 340
+                            heading: qsTr("Auto-lock after inactivity")
+                            SettingsComboBox {
+                                id: intervalPicker
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: Platform.isMobile ? 46 : 36
+                                font.family: geologicaFont.name
+                                accentColor: theme.accent
+                                baseColor: theme.background
+                                surfaceColor: mainWindow.chatPanelSurface
+                                borderColor: mainWindow.messageBubbleRim
+                                readonly property var durations: [0,30,60,300,900,1800,3600]
+                                model: [qsTr("Never"), qsTr("30 seconds"), qsTr("1 minute"), qsTr("5 minutes"), qsTr("15 minutes"), qsTr("30 minutes"), qsTr("1 hour")]
+                                currentIndex: durations.indexOf(AppSession.timeoutSeconds)
+                                onActivated: index => AppSession.configure(durations[index], AppSession.interfaceOnly)
+                            }
+                            StyledCheckBox {
+                                objectName: "interfaceOnly"
+                                Layout.preferredHeight: Platform.isMobile ? 44 : 32
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                theme: mainWindow.theme
+                                text: qsTr("Lock interface only")
+                                font.family: geologicaFont.name
+                                checked: AppSession.interfaceOnly
+                                onToggled: AppSession.configure(AppSession.timeoutSeconds, checked)
+                            }
+                            PrivacyNote {
+                                text: AppSession.interfaceOnly
+                                    ? qsTr("Messages can arrive while locked. Calls stop, but the database stays open and keys remain in memory.")
+                                    : Platform.isAndroid
+                                      ? qsTr("Full lock closes the database, disconnects and stops calls. Android may still show generic push notifications.")
+                                      : qsTr("Full lock closes the database, disconnects and stops calls.")
+                            }
+                            IconActionButton {
+                                objectName: "settingsLock"
+                                Layout.fillWidth: true
+                                text: qsTr("Lock now")
+                                icon.source: "resources/secure.svg"
+                                onClicked: if (!settingsLockMenu.visible) AppSession.lock()
+                                onPressAndHold: settingsLockMenu.open()
+                                TapHandler {
+                                    acceptedButtons: Qt.RightButton
+                                    onTapped: settingsLockMenu.open()
+                                }
+                                LockMenu {
+                                    id: settingsLockMenu
+                                    backdrop: settingsPageRoot
+                                }
+                            }
+                        }
+                    }
+                }
                 Component {
                     id: notificationsContent
                     ColumnLayout {
@@ -12359,12 +12548,12 @@ Window {
                             Layout.fillWidth: true
                             Layout.topMargin: 8
                             spacing: 8
-                            QrActionButton {
+                            IconActionButton {
                                 text: qsTr("Scan QR")
                                 icon.source: "resources/qr.svg"
                                 onClicked: stack.push(scanQrPage, { contactForm: addContactForm })
                             }
-                            QrActionButton {
+                            IconActionButton {
                                 text: qsTr("My QR")
                                 secondary: true
                                 icon.source: "resources/qr.svg"
@@ -12583,7 +12772,7 @@ Window {
                                 Layout.maximumWidth: parent.width
                                 Layout.topMargin: 8
                                 spacing: 8
-                                QrActionButton {
+                                IconActionButton {
                                     id: shareButton
                                     text: qsTr("Share QR")
                                     icon.source: "resources/share.svg"

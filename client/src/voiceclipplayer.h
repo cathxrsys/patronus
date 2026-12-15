@@ -25,6 +25,14 @@ class VoiceClipPlayer : public QObject {
   bool setPlaybackSpeed(qreal speed);
   void pause();
   void stop();
+  void purge() {
+    stop();
+    cleanupDecoder();
+    m_pcmBufferDevice.close();
+    m_pcmBufferDevice.buffer().fill(0);
+    m_pcmBufferDevice.setData({});
+    m_durationMs = 0;
+  }
   void seek(qreal positionRatio);
 
   bool hasClip() const;

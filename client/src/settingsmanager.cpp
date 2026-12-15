@@ -4,8 +4,9 @@
 
 SettingsManager::SettingsManager(DatabaseManager* db, QObject* parent)
     : QObject(parent), m_db(db), m_settingsService(db) {
+  connect(m_db, &DatabaseManager::databaseClosed, this, &SettingsManager::clearCache);
   connect(m_db, &DatabaseManager::databaseOpened, this,
-          [this](const QString&) { preloadSettings(); });
+          [this]() { preloadSettings(); });
   connect(m_db, &DatabaseManager::defaultsReseeded, this,
           [this]() { preloadSettings(); });
 }
@@ -18,6 +19,7 @@ void SettingsManager::preloadSettings() {
 
 bool SettingsManager::getBoolSetting(const QString& settingName,
                                      bool defaultValue) {
+  if (!m_db->isOpen()) return defaultValue;
   if (m_cachedBoolSettings.contains(settingName)) {
     return m_cachedBoolSettings.value(settingName);
   }
@@ -67,8 +69,7 @@ void SettingsManager::setTextSetting(const QString& settingName,
                                      const QString& value) {
   MainSignals::instance().emitSettingSetText(settingName, value);
 
-  qDebug() << "[SettingsManager] [setTextSetting] Setting text name:"
-           << settingName << ", value:" << value;
+
 
   m_cachedTextSettings.insert(settingName, value);
   emit settingChanged(settingName, value);

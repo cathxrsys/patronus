@@ -18,11 +18,14 @@
 #include <QStandardPaths>
 #include <QStringList>
 #include <QThread>
+#include <QTimer>
 #include <QUrl>
 #include <QtConcurrentRun>
 #include <QtEndian>
 
 #include "apppaths.h"
+#include "vaultmedia.h"
+#include <QTemporaryDir>
 #include "connectionmanager.h"
 #include "contactsmodel.h"
 #include "databasemanager.h"
@@ -35,25 +38,9 @@
 
 namespace {
 
-constexpr quint32 kFileChunkSize = 64 * 1024;
-constexpr int kTagSize = crypto_aead_chacha20poly1305_ietf_ABYTES;
-constexpr int kKeySize = crypto_aead_chacha20poly1305_ietf_KEYBYTES;
-constexpr int kNonceSize = crypto_aead_chacha20poly1305_ietf_NPUBBYTES;
-constexpr int kNoncePrefixSize = 4;
-constexpr int kHeaderSize = 8 + 1 + 4 + 8 + kNoncePrefixSize;
-const QByteArray kBlobMagic("ARCFILE1", 8);
-const quint8 kBlobVersion = 1;
-const QString kEncryptionName =
-    QStringLiteral("chacha20poly1305-ietf-chunked-v1");
-
-QByteArray makeNonce(const QByteArray& prefix, quint64 chunkIndex) {
-  QByteArray nonce(kNonceSize, Qt::Uninitialized);
-  memcpy(nonce.data(), prefix.constData(), kNoncePrefixSize);
-
-  quint64 beIndex = qToBigEndian(chunkIndex);
-  memcpy(nonce.data() + kNoncePrefixSize, &beIndex, sizeof(beIndex));
-  return nonce;
-}
+using arc::Key;
+using arc::Header;
+using arc::Tag;
 
 QString networkErrorText(QNetworkReply* reply, bool isUpload) {
   if (reply == nullptr) {
@@ -156,7 +143,7 @@ QString detectMediaType(const QString& filePath, const QString& mimeType) {
 
 BlobDownloadWorker::BlobDownloadWorker(
     const QString& urlString, const QString& accessToken, bool ignoreSslErrors,
-    const QString& finalPath, const QByteArray& key, quint64 expectedFileSize,
+    const QString& finalPath, const QByteArray& key, quint64 expectedFileSize, const QString& expectedHash,
     QObject* parent)
     : QObject(parent),
       m_urlString(urlString),
@@ -164,9 +151,13 @@ BlobDownloadWorker::BlobDownloadWorker(
       m_ignoreSslErrors(ignoreSslErrors),
       m_finalPath(finalPath),
       m_key(key),
+      m_expectedHash(expectedHash.toLatin1().toLower()),
       m_expectedFileSize(expectedFileSize) {}
 
-BlobDownloadWorker::~BlobDownloadWorker() { cleanupOutputFile(false); }
+BlobDownloadWorker::~BlobDownloadWorker() {
+  sodium_memzero(m_key.data(), m_key.size());
+  cleanupOutputFile(false);
+}
 
 void BlobDownloadWorker::initialize() {
   if (m_done) {
@@ -277,7 +268,8 @@ void BlobDownloadWorker::handleFinished() {
     return;
   }
 
-  if (!m_headerParsed || m_bytesRemaining != 0 || !m_buffer.isEmpty()) {
+  if (!m_headerParsed || m_bytesRemaining != 0 || !m_buffer.isEmpty() ||
+      (!m_expectedHash.isEmpty() && m_hash.result().toHex() != m_expectedHash)) {
     failInternal(tr("Downloaded file is incomplete"));
     return;
   }
@@ -294,33 +286,22 @@ void BlobDownloadWorker::handleFinished() {
 }
 
 bool BlobDownloadWorker::parseBlobHeader() {
-  if (m_buffer.size() < kHeaderSize) {
+  if (m_buffer.size() < Header) {
     return false;
   }
 
-  const QByteArray header = m_buffer.left(kHeaderSize);
-  m_buffer.remove(0, kHeaderSize);
+  const QByteArray header = m_buffer.left(Header);
+  m_buffer.remove(0, Header);
 
-  if (header.left(kBlobMagic.size()) != kBlobMagic) {
+  if (!arc::validateHeader(header, m_expectedFileSize) ||
+      m_outputFile->write(header) != Header) {
     failInternal(tr("Encrypted file header is invalid"));
     return false;
   }
-
-  const quint8 version = static_cast<quint8>(header.at(kBlobMagic.size()));
-  if (version != kBlobVersion) {
-    failInternal(tr("Unsupported encrypted file version"));
-    return false;
-  }
-
-  quint32 chunkSize = 0;
-  memcpy(&chunkSize, header.constData() + 9, sizeof(chunkSize));
-  m_chunkSize = qFromBigEndian(chunkSize);
-
-  quint64 originalSize = 0;
-  memcpy(&originalSize, header.constData() + 13, sizeof(originalSize));
-  m_originalSize = qFromBigEndian(originalSize);
-  m_bytesRemaining = m_originalSize;
-  m_noncePrefix = header.mid(21, kNoncePrefixSize);
+  m_hash.addData(header);
+  m_chunkSize = arc::Block;
+  m_bytesRemaining = m_originalSize = m_expectedFileSize;
+  m_noncePrefix = header.right(4);
   m_headerParsed = true;
   return true;
 }
@@ -328,7 +309,7 @@ bool BlobDownloadWorker::parseBlobHeader() {
 bool BlobDownloadWorker::processBufferedData() {
   while (!m_done && m_bytesRemaining > 0) {
     const quint64 plainChunkSize = qMin<quint64>(m_chunkSize, m_bytesRemaining);
-    const quint64 encryptedChunkSize = plainChunkSize + kTagSize;
+    const quint64 encryptedChunkSize = plainChunkSize + Tag;
     if (static_cast<quint64>(m_buffer.size()) < encryptedChunkSize) {
       return true;
     }
@@ -337,7 +318,7 @@ bool BlobDownloadWorker::processBufferedData() {
         m_buffer.left(static_cast<qsizetype>(encryptedChunkSize));
     m_buffer.remove(0, static_cast<qsizetype>(encryptedChunkSize));
 
-    const QByteArray nonce = makeNonce(m_noncePrefix, m_chunkIndex++);
+    const QByteArray nonce = arc::nonce(m_noncePrefix, m_chunkIndex++);
     QByteArray plainChunk(static_cast<qsizetype>(plainChunkSize),
                           Qt::Uninitialized);
     unsigned long long plainLength = 0;
@@ -355,9 +336,10 @@ bool BlobDownloadWorker::processBufferedData() {
       return false;
     }
 
-    plainChunk.resize(static_cast<qsizetype>(plainLength));
+    sodium_memzero(plainChunk.data(), plainChunk.size());
+    m_hash.addData(encryptedChunk);
     if (m_outputFile == nullptr ||
-        m_outputFile->write(plainChunk) != plainChunk.size()) {
+        m_outputFile->write(encryptedChunk) != encryptedChunk.size()) {
       failInternal(tr("Failed to write the downloaded file"));
       return false;
     }
@@ -404,98 +386,15 @@ BlobPreparationResult prepareEncryptedBlob(
   BlobPreparationResult result;
   result.encryptedPath = encryptedPath;
 
-  QFile sourceFile(sourcePath);
-  if (!sourceFile.open(QIODevice::ReadOnly)) {
-    result.errorText = QObject::tr("Failed to read the selected file");
+  auto source = arc::reader(sourcePath);
+  if (!source || !arc::seal(*source, encryptedPath, result.fileData.fileKey, progressCallback)) {
+    result.errorText = QObject::tr("Failed to encrypt the selected file");
     return result;
   }
-
-  QFile encryptedFile(encryptedPath);
-  if (!encryptedFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-    result.errorText = QObject::tr("Failed to create encrypted file blob");
-    return result;
-  }
-
-  QByteArray key(kKeySize, Qt::Uninitialized);
-  randombytes_buf(key.data(), key.size());
-
-  QByteArray noncePrefix(kNoncePrefixSize, Qt::Uninitialized);
-  randombytes_buf(noncePrefix.data(), noncePrefix.size());
-
-  const quint64 originalSize = static_cast<quint64>(sourceFile.size());
-  quint64 processedBytes = 0;
-
-  QByteArray header;
-  header.reserve(kHeaderSize);
-  header.append(kBlobMagic);
-  header.append(static_cast<char>(kBlobVersion));
-
-  quint32 beChunkSize = qToBigEndian(kFileChunkSize);
-  quint64 beOriginalSize = qToBigEndian(originalSize);
-  header.append(reinterpret_cast<const char*>(&beChunkSize),
-                sizeof(beChunkSize));
-  header.append(reinterpret_cast<const char*>(&beOriginalSize),
-                sizeof(beOriginalSize));
-  header.append(noncePrefix);
-
-  if (encryptedFile.write(header) != header.size()) {
-    encryptedFile.close();
-    QFile::remove(encryptedPath);
-    result.errorText = QObject::tr("Failed to write encrypted file header");
-    return result;
-  }
-
-  quint64 chunkIndex = 0;
-  while (!sourceFile.atEnd()) {
-    const QByteArray plainChunk = sourceFile.read(kFileChunkSize);
-    if (plainChunk.isEmpty() && sourceFile.error() != QFile::NoError) {
-      encryptedFile.close();
-      QFile::remove(encryptedPath);
-      result.errorText = QObject::tr("Failed while reading the selected file");
-      return result;
-    }
-
-    const QByteArray nonce = makeNonce(noncePrefix, chunkIndex++);
-    QByteArray encryptedChunk(plainChunk.size() + kTagSize, Qt::Uninitialized);
-    unsigned long long encryptedLength = 0;
-
-    const int encryptResult = crypto_aead_chacha20poly1305_ietf_encrypt(
-        reinterpret_cast<unsigned char*>(encryptedChunk.data()),
-        &encryptedLength,
-        reinterpret_cast<const unsigned char*>(plainChunk.constData()),
-        static_cast<unsigned long long>(plainChunk.size()), nullptr, 0, nullptr,
-        reinterpret_cast<const unsigned char*>(nonce.constData()),
-        reinterpret_cast<const unsigned char*>(key.constData()));
-
-    if (encryptResult != 0) {
-      encryptedFile.close();
-      QFile::remove(encryptedPath);
-      result.errorText = QObject::tr("Failed to encrypt the selected file");
-      return result;
-    }
-
-    encryptedChunk.resize(static_cast<qsizetype>(encryptedLength));
-    if (encryptedFile.write(encryptedChunk) != encryptedChunk.size()) {
-      encryptedFile.close();
-      QFile::remove(encryptedPath);
-      result.errorText = QObject::tr("Failed to write encrypted file blob");
-      return result;
-    }
-
-    processedBytes += static_cast<quint64>(plainChunk.size());
-    if (progressCallback) {
-      progressCallback(processedBytes, originalSize);
-    }
-  }
-
-  encryptedFile.close();
-
   result.fileData.fileName = QFileInfo(sourcePath).fileName();
-  result.fileData.fileSize = originalSize;
-  result.fileData.fileKey = QString::fromUtf8(key.toBase64(
-      QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
-  result.fileData.localPath = sourcePath;
-  result.fileData.encryption = kEncryptionName;
+  result.fileData.fileSize = source->size();
+  result.fileData.localPath = encryptedPath;
+  result.fileData.encryption = arc::format;
   result.fileData.blobSize =
       static_cast<quint64>(QFileInfo(encryptedPath).size());
   result.success = true;
@@ -516,6 +415,12 @@ FileTransferManager::FileTransferManager(ConnectionManager* connectionManager,
       m_messageModel(messageModel),
       m_contactsModel(contactsModel),
       m_settingsManager(settingsManager) {
+  connect(m_db, &DatabaseManager::databaseClosed, this, [this] {
+    m_deferredMedia.clear();
+    arc::revoke();
+  });
+  connect(m_connectionManager, &ConnectionManager::serverRemoved, this,
+          [this](const QString& serverId) { m_deferredMedia.remove(serverId); });
   connect(m_connectionManager, &ConnectionManager::requestStateChanged, this,
           &FileTransferManager::onRequestStateChanged);
   connect(m_connectionManager, &ConnectionManager::authChanged, this,
@@ -524,13 +429,20 @@ FileTransferManager::FileTransferManager(ConnectionManager* connectionManager,
               retryPendingFileUploads(serverId);
               retryPendingAlbumUploads(serverId);
               retryPendingAlbumMessages(serverId);
+              const auto pending = m_deferredMedia.take(serverId);
+              for (const auto& item : pending)
+                onMediaMessageReceived(serverId, item.peer, item.messageId, item.album);
             }
           });
   const auto clearSavedFiles = [this]() {
     const auto root = filesDirectory();
     if (!root.isEmpty()) QDir(root + "/saved").removeRecursively();
   };
-  connect(m_db, &DatabaseManager::defaultsReseeded, this, clearSavedFiles);
+  connect(m_db, &DatabaseManager::defaultsReseeded, this, [this, clearSavedFiles]() {
+    m_deferredMedia.clear();
+    clearSavedFiles();
+    arc::revoke();
+  });
   connect(&MainSignals::instance(), &MainSignals::clearHistory, this,
           [clearSavedFiles](const QString& server, const QString& peer) {
             if (savedchat::matches(server, peer)) clearSavedFiles();
@@ -564,6 +476,12 @@ void FileTransferManager::onMediaMessageReceived(const QString& serverId,
                                                  const QString& fromPubKey,
                                                  quint64 messageId,
                                                  bool isAlbum) {
+  // Offline messages arrive before AUTH_SUCCESS supplies the file API token.
+  // Retain only identifiers and re-read metadata and preferences when ready.
+  if (!m_connectionManager->isAuthenticated(serverId)) {
+    m_deferredMedia[serverId].append(DeferredMedia{fromPubKey, messageId, isAlbum});
+    return;
+  }
   const QByteArray content =
       m_db->getMessageContent(serverId, fromPubKey, messageId);
   if (content.isEmpty()) {
@@ -605,7 +523,11 @@ void FileTransferManager::selectAndSendFile(const QString& serverId,
       this, tr("Choose file"),
       QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation),
       tr("All files (*)"),
-      [this, serverId, contactPubKey](const QString& filePath) {
+      [this, serverId, contactPubKey, generation = m_pickerGeneration](const QString& filePath) {
+        if (generation != m_pickerGeneration) {
+          apppaths::removeStagedFile(filePath);
+          return;
+        }
         if (filePath.isEmpty()) {
           return;
         }
@@ -631,7 +553,11 @@ void FileTransferManager::selectAndSendMedia(const QString& serverId,
           tr("Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp)") +
           QStringLiteral(";;") +
           tr("Videos (*.mp4 *.mkv *.webm *.avi *.mov *.m4v)"),
-      [this, serverId, contactPubKey](const QString& filePath) {
+      [this, serverId, contactPubKey, generation = m_pickerGeneration](const QString& filePath) {
+        if (generation != m_pickerGeneration) {
+          apppaths::removeStagedFile(filePath);
+          return;
+        }
         if (filePath.isEmpty()) {
           return;
         }
@@ -668,7 +594,7 @@ void FileTransferManager::sendAudioMessage(const QString& serverId,
                                            const ReplyInfo& reply) {
   FileMessageData fileData;
   const QFileInfo sourceInfo(filePath);
-  fileData.fileName = sourceInfo.fileName();
+  fileData.fileName = arc::managed(filePath) ? arc::displayName(filePath) : sourceInfo.fileName();
   fileData.localPath = filePath;
   fileData.mediaType = QStringLiteral("audio");
   fileData.mimeType = QString::fromUtf8(voiceclip::kDefaultMimeType);
@@ -726,11 +652,7 @@ bool FileTransferManager::startDownload(
   const QString accessToken = m_connectionManager->getAccessToken(serverId);
   const QString urlString = buildFilesUrl(serverId, fileData.fileId);
   if (accessToken.isEmpty() || urlString.isEmpty()) {
-    // The file API is not ready yet -- typically an auto-download that fired
-    // before the connection finished authenticating (e.g. right after the app
-    // is opened). Abort quietly: posting this to the chat spams the
-    // conversation, and the download runs again once the connection is up
-    // (auto-download on the next sync, or when the user taps the item).
+    // A manual download can race a disconnect. Never queue its export callback.
     qWarning() << "[FileTransferManager] [downloadFile] File API not ready, "
                   "skipping download"
                << "serverId=" << serverId << "messageId=" << messageId;
@@ -739,7 +661,7 @@ bool FileTransferManager::startDownload(
 
   QByteArray key = QByteArray::fromBase64(fileData.fileKey.toUtf8(),
                                           QByteArray::Base64UrlEncoding);
-  if (key.size() != kKeySize) {
+  if (key.size() != Key) {
     postInfoMessage(serverId, contactPubKey, tr("File key is invalid"));
     return false;
   }
@@ -752,7 +674,7 @@ bool FileTransferManager::startDownload(
   download->albumIndex = itemIndex;
   download->saveToDownloads = saveToDownloads;
   if (onReady.isCallable()) download->readyCallbacks.append(onReady);
-  download->finalPath = makeUniqueTargetPath(fileData.fileName);
+  download->finalPath = arc::target();
   download->workerThread = new QThread();
 
   const bool ignoreSslErrors =
@@ -760,7 +682,7 @@ bool FileTransferManager::startDownload(
       m_settingsManager->getBoolSetting("ignoreSslErrors", false);
   download->worker =
       new BlobDownloadWorker(urlString, accessToken, ignoreSslErrors,
-                             download->finalPath, key, fileData.fileSize);
+                             download->finalPath, key, fileData.fileSize, fileData.fileSha256);
   download->worker->moveToThread(download->workerThread);
   connect(download->workerThread, &QThread::finished, download->worker,
           &QObject::deleteLater);
@@ -769,6 +691,7 @@ bool FileTransferManager::startDownload(
 
   download->downloadKey = downloadKey;
   m_activeDownloads.insert(downloadKey, download);
+  emit transferActivityChanged();
   updateDownloadProgress(download, 0.0);
   qWarning() << "[FileTransferManager] [downloadFile] Started download"
              << "messageId=" << messageId << "serverId=" << serverId
@@ -846,6 +769,7 @@ QString FileTransferManager::localFileUrl(const QString& localPath) const {
     return QString();
   }
 
+  if (arc::managed(localPath)) return VaultMedia::url(localPath).toString();
   if (localPath.startsWith(QStringLiteral("file:"), Qt::CaseInsensitive)) {
     return QUrl(localPath).toString();
   }
@@ -853,8 +777,21 @@ QString FileTransferManager::localFileUrl(const QString& localPath) const {
   return QUrl::fromLocalFile(localPath).toString();
 }
 
+void FileTransferManager::loadVideo(QObject* player, const QUrl& url) {
+  VaultMedia::load(player, url);
+}
+
 bool FileTransferManager::openLocalFile(const QString& localPath) {
-  return fileopener::openLocalFile(localPath);
+  if (!arc::managed(localPath)) return fileopener::openLocalFile(localPath);
+  // Only the explicit "open externally" action may materialize plaintext.
+  const QString root = apppaths::externalDirectory();
+  if (root.isEmpty() || !QDir().mkpath(root)) return false;
+  auto dir = std::make_shared<QTemporaryDir>(root + "/XXXXXX");
+  if (!dir->isValid()) return false;
+  const QString path = dir->filePath(sanitizeFileName(arc::displayName(localPath)));
+  if (!arc::copyOut(localPath, path) || !fileopener::openLocalFile(path)) return false;
+  QTimer::singleShot(60000, this, [dir] {});
+  return true;
 }
 
 void FileTransferManager::openContainingFolder(const QString& localPath) {
@@ -945,8 +882,8 @@ void FileTransferManager::saveLocalMedia(AlbumMessageData media,
           [watcher](const QString& server, const QString& peer) {
             if (savedchat::matches(server, peer)) watcher->cancel();
           });
-  connect(watcher, &QFutureWatcherBase::finished, this,
-          [this, watcher, directory, id, type, reply]() {
+  const auto commitCopy = [this, watcher, directory, id, type, reply]() {
+    if (!m_localCopies.remove(watcher)) return;
     watcher->deleteLater();
     if (watcher->isCanceled() || !m_db->isOpen()) {
       QDir(directory).removeRecursively();
@@ -977,23 +914,30 @@ void FileTransferManager::saveLocalMedia(AlbumMessageData media,
           QDateTime::fromSecsSinceEpoch(now).toString("HH:mm"), true, true,
           false, false, true, true, true, type, content, now, reply);
     m_contactsModel->setLastMessageAt(server, key, preview, now);
-  });
+  };
+  m_localCopies.insert(watcher, commitCopy);
+  connect(watcher, &QFutureWatcherBase::finished, this, commitCopy);
   watcher->setFuture(QtConcurrent::run([media, directory, type]() mutable {
     QDir dir(directory);
     if (dir.exists() || !dir.mkpath(".")) return AlbumMessageData{};
     for (int i = 0; i < media.items.size(); ++i) {
       auto& item = media.items[i];
-      const QString path = dir.filePath(QString::number(i) + "_" +
-                                        QFileInfo(item.localPath).fileName());
-      // Voice clips are created by our recorder for this send. Picked files
-      // belong to the user and must always remain at their original path.
-      const bool recording = type == MessageModel::AUDIO &&
-          QFileInfo(item.localPath).absolutePath() == apppaths::filesDirectory() &&
-          item.fileName.startsWith("voice_") && item.fileName.endsWith(voiceclip::kDefaultExtension);
-      if (!(recording ? QFile::rename(item.localPath, path) : QFile::copy(item.localPath, path))) {
+      const auto path = arc::target(directory);
+      auto in = arc::reader(item.localPath);
+      if (!in || !arc::seal(*in, path, item.fileKey)) {
         dir.removeRecursively();
         return AlbumMessageData{};
       }
+      item.fileSize = in->size();
+      item.encryption = arc::format;
+      arc::remember(path, item.fileKey, in->size(), item.fileName);
+      in.reset();
+      apppaths::removeStagedFile(item.localPath);
+      if (type == MessageModel::AUDIO && arc::managed(item.localPath)) {
+        arc::forget(item.localPath);
+        QFile::remove(item.localPath);
+      }
+      item.localKey.clear();
       item.localPath = path;
     }
     return media;
@@ -1039,18 +983,14 @@ void FileTransferManager::sendBlobMessage(
   upload->timestamp =
       static_cast<quint64>(QDateTime::currentDateTimeUtc().toSecsSinceEpoch());
   upload->messageType = messageType;
-  upload->encryptedPath = filesDirectory() + QLatin1String("/.upload_") +
-                          QString::number(QDateTime::currentMSecsSinceEpoch()) +
-                          QLatin1String("_") +
-                          QString::number(upload->messageId) +
-                          QLatin1String(".arcblob");
+  upload->encryptedPath = arc::target();
   upload->fileData = initialFileData;
   if (upload->fileData.fileName.isEmpty()) {
     upload->fileData.fileName = sourceInfo.fileName();
   }
   upload->fileData.fileSize = static_cast<quint64>(sourceInfo.size());
   upload->fileData.localPath = filePath;
-  upload->fileData.encryption = kEncryptionName;
+  upload->fileData.encryption = arc::format;
   upload->previewText = filemessage::previewText(upload->fileData);
   upload->album = album;
   upload->albumIndex = albumIndex;
@@ -1060,6 +1000,7 @@ void FileTransferManager::sendBlobMessage(
       transferKey(upload->serverId, upload->contactPubKey, upload->messageId);
   upload->uploadKey = uploadKey;
   m_activeUploads.insert(uploadKey, upload);
+  emit transferActivityChanged();
   // Album items share a single bubble owned by the coordinator, so they don't
   // add their own; standalone uploads get an optimistic bubble here.
   if (album == nullptr) {
@@ -1109,6 +1050,11 @@ void FileTransferManager::sendBlobMessage(
 
             upload->encryptedPath = result.encryptedPath;
             upload->fileData = result.fileData;
+            apppaths::removeStagedFile(upload->sourcePath);
+            if (upload->messageType == MessageModel::AUDIO && arc::managed(upload->sourcePath)) {
+              arc::forget(upload->sourcePath);
+              QFile::remove(upload->sourcePath);
+            }
             upload->fileData.mediaType = mediaType;
             upload->fileData.mimeType = mimeType;
             upload->fileData.durationMs = durationMs;
@@ -1116,7 +1062,10 @@ void FileTransferManager::sendBlobMessage(
             if (!preferredName.isEmpty()) {
               upload->fileData.fileName = preferredName;
             }
+            arc::remember(upload->encryptedPath, upload->fileData.fileKey,
+                          upload->fileData.fileSize, upload->fileData.fileName);
             if (upload->canceled) {
+              arc::forget(upload->encryptedPath);
               QFile::remove(upload->encryptedPath);
               releaseUpload(upload);
               return;
@@ -1199,7 +1148,10 @@ void FileTransferManager::sendBlobMessage(
 
 void FileTransferManager::finalizeUpload(PendingUpload* upload,
                                          const QByteArray& responseBody) {
-  QFile::remove(upload->encryptedPath);
+  // New uploads are the permanent encrypted copy. Older queues still
+  // have a separate staging file.
+  if (upload->fileData.localPath != upload->encryptedPath)
+    QFile::remove(upload->encryptedPath);
   m_db->deletePendingFileUpload(upload->messageId, upload->serverId);
 
   const auto json =
@@ -1351,6 +1303,7 @@ void FileTransferManager::releaseUpload(PendingUpload* upload) {
 
   m_activeUploads.remove(
       transferKey(upload->serverId, upload->contactPubKey, upload->messageId));
+  emit transferActivityChanged();
 
   if (upload->reply != nullptr || upload->watcher != nullptr) {
     return;
@@ -1446,7 +1399,11 @@ void FileTransferManager::pickFilesForStaging(const QString& serverId,
 
   filepicker::pickOpenFiles(
       this, title, dir, filter,
-      [this, serverId, contactPubKey, mediaOnly](const QStringList& paths) {
+      [this, serverId, contactPubKey, mediaOnly, generation = m_pickerGeneration](const QStringList& paths) {
+        if (generation != m_pickerGeneration) {
+          for (const auto& path : paths) apppaths::removeStagedFile(path);
+          return;
+        }
         if (paths.isEmpty()) {
           return;
         }
@@ -1900,6 +1857,7 @@ void FileTransferManager::retryPendingAlbumUploads(const QString& serverId) {
       const QString key = transferKey(serverId, contactPubKey, upload->messageId);
       upload->uploadKey = key;
       m_activeUploads.insert(key, upload);
+      emit transferActivityChanged();
       startUploadRequest(upload);
     }
   }
@@ -2077,6 +2035,7 @@ void FileTransferManager::retryPendingFileUploads(const QString& serverId) {
     upload->accessToken = accessToken;
 
     m_activeUploads.insert(key, upload);
+    emit transferActivityChanged();
 
     if (!m_messageModel->hasMessage(upload->messageId)) {
       if (upload->messageType == MessageModel::MESSAGE_TYPE::AUDIO) {
@@ -2209,6 +2168,7 @@ void FileTransferManager::onChatOpened(const QString& serverId,
       upload->uploadUrl = urlString;
       upload->accessToken = accessToken;
       m_activeUploads.insert(key, upload);
+      emit transferActivityChanged();
       setTransferProgress(serverId, contactPubKey, messageId, tr("Uploading"),
                           0.0);
       startUploadRequest(upload);
@@ -2250,49 +2210,13 @@ QString FileTransferManager::filesDirectory() const {
   return apppaths::filesDirectory();
 }
 
-QString FileTransferManager::makeUniqueTargetPath(
-    const QString& preferredName) const {
-  const QString directory = filesDirectory();
-  QFileInfo info(sanitizeFileName(preferredName));
-  const QString baseName = info.completeBaseName().isEmpty()
-                               ? QStringLiteral("file")
-                               : info.completeBaseName();
-  const QString suffix = info.suffix();
-  // QSaveFile does not create its final path until commit. Two simultaneous
-  // downloads named alike must still have distinct files for open/save.
-  const auto available = [this](const QString& path) {
-    if (QFileInfo::exists(path)) return false;
-    for (const auto* download : m_activeDownloads) {
-      if (download->finalPath == path) return false;
-    }
-    return true;
-  };
-
-  QString candidate = directory + QLatin1Char('/') + info.fileName();
-  if (available(candidate)) {
-    return candidate;
-  }
-
-  for (int index = 1; index < 10000; ++index) {
-    const QString numberedName =
-        suffix.isEmpty()
-            ? QStringLiteral("%1_%2").arg(baseName).arg(index)
-            : QStringLiteral("%1_%2.%3").arg(baseName).arg(index).arg(suffix);
-    candidate = directory + QLatin1Char('/') + numberedName;
-    if (available(candidate)) {
-      return candidate;
-    }
-  }
-
-  return directory + QStringLiteral("/file_") +
-         QString::number(QDateTime::currentMSecsSinceEpoch());
-}
-
 QString FileTransferManager::sanitizeFileName(const QString& fileName) const {
   QString sanitized = fileName;
   sanitized.replace('/', '_');
   sanitized.replace('\\', '_');
-  if (sanitized.isEmpty()) {
+  sanitized.replace(':', '_');
+  sanitized.remove(QChar::Null);
+  if (sanitized.trimmed().isEmpty() || sanitized == "." || sanitized == "..") {
     sanitized = QStringLiteral("file.bin");
   }
   return sanitized;
@@ -2369,6 +2293,7 @@ void FileTransferManager::updateMessageLocalPath(const QString& serverId,
   }
 
   fileData.localPath = localPath;
+  fileData.localKey.clear();
   if (filemessage::isAudioMessage(fileData) && fileData.waveform.isEmpty()) {
     fileData.waveform = voiceclip::buildWaveformFromFile(localPath);
   }
@@ -2407,18 +2332,7 @@ QUrl FileTransferManager::suggestedSaveUrl(const QString& displayName) const {
 }
 
 bool FileTransferManager::saveAs(const QString& localPath, const QUrl& destination) {
-  if (!destination.isLocalFile()) return false;
-  QFile source(localPath);
-  QSaveFile output(destination.toLocalFile());
-  if (!source.open(QIODevice::ReadOnly) || !output.open(QIODevice::WriteOnly))
-    return false;
-  QByteArray buffer(256 * 1024, Qt::Uninitialized);
-  while (true) {
-    const qint64 count = source.read(buffer.data(), buffer.size());
-    if (count < 0) return false;
-    if (count == 0) return output.commit();
-    if (output.write(buffer.constData(), count) != count) return false;
-  }
+  return destination.isLocalFile() && arc::copyOut(localPath, destination.toLocalFile());
 }
 
 bool FileTransferManager::copyToGallery(const QString& localPath,
@@ -2472,7 +2386,7 @@ bool FileTransferManager::copyToFolder(const QString& localPath,
     } while (QFileInfo::exists(target));
   }
 
-  return QFile::copy(localPath, target);
+  return arc::copyOut(localPath, target);
 }
 
 void FileTransferManager::updateAlbumItemLocalPath(
@@ -2489,6 +2403,7 @@ void FileTransferManager::updateAlbumItemLocalPath(
   }
 
   album.items[itemIndex].localPath = localPath;
+  album.items[itemIndex].localKey.clear();
   const QByteArray updated = filemessage::serializeAlbum(album);
   m_db->updateMessageContent(serverId, contactPubKey, messageId, updated);
   m_messageModel->updateAlbumItemLocalPath(serverId, contactPubKey, messageId,
@@ -2523,7 +2438,7 @@ void FileTransferManager::postInfoMessage(const QString& serverId,
   if (messageId == static_cast<quint64>(-1)) {
     qWarning() << "[FileTransferManager] [postInfoMessage] Failed to persist "
                   "info message"
-               << "contactPubKey=" << contactPubKey << "text=" << text;
+               << "contactPubKey=" << contactPubKey;
     return;
   }
 
@@ -2542,6 +2457,7 @@ void FileTransferManager::cleanupDownload(PendingBlobDownload* download) {
                         download->messageId)
           : download->downloadKey;
   m_activeDownloads.remove(key);
+  emit transferActivityChanged();
 
   if (download->workerThread != nullptr) {
     download->workerThread->quit();
@@ -2575,6 +2491,8 @@ void FileTransferManager::failDownload(PendingBlobDownload* download,
 }
 
 void FileTransferManager::finishDownload(PendingBlobDownload* download) {
+  arc::remember(download->finalPath, download->fileData.fileKey,
+                download->fileData.fileSize, download->fileData.fileName);
   if (download->albumIndex >= 0) {
     updateAlbumItemLocalPath(download->serverId, download->contactPubKey,
                              download->messageId, download->albumIndex,
@@ -2600,4 +2518,78 @@ void FileTransferManager::clearTransferState(const QString& serverId,
                                              quint64 messageId) {
   m_messageModel->setFileTransferState(serverId, contactPubKey, messageId,
                                        false, false, 1.0, QString());
+}
+
+void FileTransferManager::lockSession(bool full) {
+  ++m_pickerGeneration;
+  apppaths::clearExternalCopies();
+  for (auto* download : m_activeDownloads.values()) {
+    download->readyCallbacks.clear();
+    download->saveToDownloads = false;
+    if (!full) continue;
+    auto* thread = download->workerThread;
+    disconnect(download->worker, nullptr, this, nullptr);
+    QMetaObject::invokeMethod(download->worker, "cancel", Qt::BlockingQueuedConnection);
+    cleanupDownload(download);
+    thread->wait();
+  }
+  if (!full) return;
+
+  // Serialize prepared uploads just like an offline send. Do not run network
+  // error handlers here: those remove pending items and their backing files.
+  // Finish a Saved Messages send before closing its database. A queued
+  // finished signal must not insert the same message a second time.
+  for (auto* copy : m_localCopies.keys()) {
+    copy->waitForFinished();
+    m_localCopies.value(copy)();
+  }
+  for (auto* upload : m_activeUploads.values()) {
+    if (upload->reply) {
+      auto* reply = upload->reply;
+      disconnect(reply, nullptr, this, nullptr);
+      reply->abort();
+      delete reply;
+    }
+    if (upload->watcher) {
+      auto* watcher = upload->watcher;
+      disconnect(watcher, nullptr, this, nullptr);
+      watcher->waitForFinished();
+      const auto prepared = watcher->result();
+      delete watcher;
+      if (prepared.success) {
+        apppaths::removeStagedFile(upload->sourcePath);
+        if (upload->messageType == MessageModel::AUDIO && arc::managed(upload->sourcePath))
+          QFile::remove(upload->sourcePath);
+        upload->fileData.fileKey = prepared.fileData.fileKey;
+        upload->fileData.fileSize = prepared.fileData.fileSize;
+        upload->fileData.blobSize = prepared.fileData.blobSize;
+        upload->fileData.localPath = upload->encryptedPath;
+      } else {
+        upload->canceled = true;
+      }
+    }
+    if (!upload->canceled && !upload->fileData.fileKey.isEmpty()) {
+      if (auto* album = upload->album) {
+        album->items[upload->albumIndex] = upload->fileData;
+        album->deferredPaths[upload->albumIndex] = upload->encryptedPath;
+        album->itemMessageIds[upload->albumIndex] = upload->messageId;
+      } else {
+        m_db->storePendingFileUpload(upload->serverId, upload->contactPubKey,
+            upload->messageId, int(upload->messageType), upload->encryptedPath,
+            filemessage::serialize(upload->fileData), upload->timestamp, upload->previewText);
+      }
+    }
+    delete upload;
+  }
+  for (auto* album : m_activeAlbums.values()) {
+    if (!album->failed) persistAlbumUpload(album);
+    delete album;
+  }
+  m_activeAlbums.clear();
+  m_activeDownloads.clear();
+  m_activeUploads.clear();
+  emit transferActivityChanged();
+  m_uploads.clear();
+  m_pendingStatuses.clear();
+  m_pendingRetryAlbumMessageIds.clear();
 }

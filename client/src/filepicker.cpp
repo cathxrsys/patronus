@@ -44,7 +44,7 @@ QString persistPickedFile(const QString& fileNameHint,
     return {};
   }
 
-  const QString tempDirectoryPath = apppaths::tempDirectory();
+  const QString tempDirectoryPath = apppaths::stagingDirectory();
   if (tempDirectoryPath.isEmpty()) {
     QFile::remove(sourcePath);
     return {};

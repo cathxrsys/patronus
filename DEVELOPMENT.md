@@ -95,3 +95,89 @@ cmake -S client -B client/build-debug -DPATRONUS_SYNTAX_TESTS=ON
 cmake --build client/build-debug --target tst_syntax
 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software client/build-debug/syntax_highlight/tst_syntax
 ```
+
+## Local password and lock tests
+
+Desktop builds use the bundled SQLCipher sources and the Qt SQL private headers
+from the selected Qt installation. The Android build links the same codec with
+the app's OpenSSL library. The source checksums and driver version are recorded
+in [the SQLCipher build notes](client/third_party/sqlcipher/README.md).
+
+Run the profile checks with a configured desktop build. The test creates a
+temporary profile and does not use a running client's database.
+
+```sh
+cmake -S client -B client/build-debug -DPATRONUS_PRIVACY_TESTS=ON
+cmake --build client/build-debug --target tst_profile
+ctest --test-dir client/build-debug -R '^profile$' --output-on-failure
+```
+
+For manual tests use a disposable profile. On desktop set `APPIMAGE` to a
+path inside an empty directory. On Android use a dedicated emulator. Never
+open the same profile concurrently with an older client.
+
+1. Save a document, an album and a voice message. Enable the password in
+   Settings → Security. Restart. A wrong password should leave history
+   inaccessible. Check all three attachments after unlocking.
+2. Lock with the padlock or Ctrl+L. Full lock should end calls, stop syncing,
+   clear the current conversation and close the database. Repeat during an
+   upload and check its pending entry after unlocking.
+3. Enable **Lock interface only**. Send a message from another test account.
+   Check the unread count, notification privacy and absence of read receipts.
+   This mode keeps the open database and keys in the running process.
+4. Choose 30 seconds. Test input before expiry, idle expiry, suspension and
+   resume. Restart while locked. Both modes must require the password on launch.
+5. Change the password, verify rejection of the old one and check media seeking
+   and explicit export. Remove the password and check access on the next launch.
+
+### Two-client regression checks
+
+Run an isolated server with two disposable accounts. Exchange contact codes
+and send a message in each direction before testing. Use virtual audio devices
+and test attachments. Keep the receiver's chat closed after each unlock until
+you have inspected the sender's receipts.
+
+| Receiver state | Sender sees | Receiver sees |
+| --- | --- | --- |
+| Full lock | Sent only | No live connection or open database |
+| Interface locked and connected | Delivered, unread | Unread count increases. A live notification contains no sender or message text |
+| Unlocked after offline sync | Delivered, unread | Queued messages appear without a notification for each one |
+| Conversation opened | Read | Unread count clears |
+
+- Repeat with the contact muted and with notifications disabled. Both suppress
+  alerts without changing delivery. Entering an incorrect password must leave
+  the receiver in its original locked state.
+- Send a document, an album and a voice message while fully locked. Enable
+  automatic downloads before locking. After sync, verify that each attachment
+  downloads once the server supplies the file API token. Disable automatic
+  document downloads and check that manual download still works.
+- Compare the encrypted `ARCFILE1` bytes on the server and both clients. Export
+  to a separate directory and compare the result with the original. Repeat
+  after a password change and after locking during upload.
+- Establish a call in both directions. Check decoded audio on both ends.
+  Leave the call active past the idle timeout. Check that the client stays
+  unlocked. Trigger each lock mode manually and verify that capture stops
+  on both sides.
+- Repeat the idle check while recording a voice message, uploading a file,
+  downloading a file and doing both transfers at once. The full idle interval
+  starts when the last operation completes, fails or is cancelled. Queued
+  offline transfers and ordinary message traffic must not prevent locking.
+- Hold or right-click the lock next to Patronus and the Lock now button.
+  Choose each mode with the opposite default selected, then unlock and check
+  that a short click and the idle timer still use the saved default.
+- Delay acceptance until after the caller has locked or cancelled. No microphone,
+  call window or accepted-call entry should appear. A new incoming call during
+  an interface lock should return busy and leave one missed call. A call
+  cancelled while fully offline should not ring when replayed.
+
+The local password is optional. Without it, attachment keys are readable in
+the database. With it, keep the password safe. The mnemonic cannot recover the
+local history. Conversion needs space for a second database and encrypted
+copies of referenced legacy attachments. A successful export replaces the
+database before the client removes verified old copies. If a copy changed or
+removal failed, the client retains it and retries on a later open.
+
+A backup of an encrypted profile needs both the database and its files
+directory. User originals, exports, previous backups and copies made by
+external viewers have their own storage lifecycle. Deleting a file cannot
+guarantee physical erasure on flash storage or snapshotting filesystems.

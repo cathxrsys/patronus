@@ -1,6 +1,8 @@
 #include "databasemanager.h"
 
 #include <algorithm>
+#include <sodium.h>
+#include "cipherstore.h"
 
 #include "accountmanager.h"
 #include "databaseschemaservice.h"
@@ -61,8 +63,7 @@ void runWorkerBlockingVoid(DatabaseWorker* worker, Func&& func) {
 
 bool DatabaseWorker::executeQuery(const QString& query,
                                   const QVariantList& params) {
-  if (!m_database.isOpen() && !m_database.open()) {
-    qCritical() << "Worker: DB not open and cannot reopen!";
+  if (!m_database.isOpen()) {
     return false;
   }
 
@@ -82,7 +83,7 @@ bool DatabaseWorker::executeQuery(const QString& query,
 }
 
 bool DatabaseWorker::wipeAllData() {
-  if (!m_database.isOpen() && !m_database.open()) {
+  if (!m_database.isOpen()) {
     qCritical() << "Worker: DB not open, cannot wipe!";
     return false;
   }
@@ -93,8 +94,12 @@ bool DatabaseWorker::wipeAllData() {
       "intsettings",  "blobsettings", "pending_file_uploads",
       "pending_album_uploads"};
 
-  m_database.transaction();
+  if (!m_database.transaction()) return false;
   QSqlQuery q(m_database);
+  if (m_database.tables().contains("vault_cleanup") && !q.exec("DELETE FROM vault_cleanup")) {
+    m_database.rollback();
+    return false;
+  }
   for (const char* const table : tables) {
     if (!q.exec(QStringLiteral("DELETE FROM ") + QLatin1String(table))) {
       qCritical() << "Worker wipeAllData failed on" << table
@@ -103,7 +108,10 @@ bool DatabaseWorker::wipeAllData() {
       return false;
     }
   }
-  m_database.commit();
+  if (!m_database.commit()) {
+    m_database.rollback();
+    return false;
+  }
   qDebug() << "[DatabaseWorker] wipeAllData: all account data erased";
   return true;
 }
@@ -112,8 +120,7 @@ QVariantList DatabaseWorker::selectRows(const QString& query,
                                         const QVariantList& params) {
   QVariantList results;
 
-  if (!m_database.isOpen() && !m_database.open()) {
-    qCritical() << "Worker: DB not open and cannot reopen!";
+  if (!m_database.isOpen()) {
     return results;
   }
 
@@ -141,8 +148,7 @@ QVariantList DatabaseWorker::selectRows(const QString& query,
 }
 
 bool DatabaseWorker::beginTransaction() {
-  if (!m_database.isOpen() && !m_database.open()) {
-    qCritical() << "Worker: DB not open and cannot reopen!";
+  if (!m_database.isOpen()) {
     return false;
   }
 
@@ -150,8 +156,7 @@ bool DatabaseWorker::beginTransaction() {
 }
 
 bool DatabaseWorker::commitTransaction() {
-  if (!m_database.isOpen() && !m_database.open()) {
-    qCritical() << "Worker: DB not open and cannot reopen!";
+  if (!m_database.isOpen()) {
     return false;
   }
 
@@ -159,8 +164,7 @@ bool DatabaseWorker::commitTransaction() {
 }
 
 bool DatabaseWorker::prekeyExistsRaw(const QByteArray& prekeyId) {
-  if (!m_database.isOpen() && !m_database.open()) {
-    qCritical() << "Worker: DB not open and cannot reopen!";
+  if (!m_database.isOpen()) {
     return false;
   }
 
@@ -179,8 +183,7 @@ bool DatabaseWorker::prekeyExistsRaw(const QByteArray& prekeyId) {
 pqdh::KeyPairs DatabaseWorker::loadPrekeyRaw(const QByteArray& prekeyId) {
   pqdh::KeyPairs keypairs;
 
-  if (!m_database.isOpen() && !m_database.open()) {
-    qCritical() << "Worker: DB not open and cannot reopen!";
+  if (!m_database.isOpen()) {
     return keypairs;
   }
 
@@ -265,7 +268,7 @@ DatabaseManager::DatabaseManager(QObject* parent,
   qRegisterMetaType<Message>("Message");
   qRegisterMetaType<QList<Message>>("QList<Message>");
 
-  m_connectionName = generateConnectionName();
+  m_databasePath = apppaths::databasePath();
 
   m_workerThread = new QThread(this);
   m_worker = new DatabaseWorker(apppaths::databasePath());
@@ -274,10 +277,6 @@ DatabaseManager::DatabaseManager(QObject* parent,
   m_worker->moveToThread(m_workerThread);
 
   // Connect signals
-  connect(this, &DatabaseManager::databasePathResolved, m_worker,
-          &DatabaseWorker::setDatabasePath);
-  connect(this, &DatabaseManager::databaseOpened, m_worker,
-          &DatabaseWorker::initDatabase);
   connect(this, &DatabaseManager::sigAddMessage, m_worker,
           &DatabaseWorker::addMessage);
   connect(this, &DatabaseManager::sigMarkMessagesAsReaded, m_worker,
@@ -296,17 +295,17 @@ DatabaseManager::DatabaseManager(QObject* parent,
           &DatabaseWorker::onContactRemove);
   connect(this, &DatabaseManager::sigUpdateContact, m_worker,
           &DatabaseWorker::updateContactRecord);
-  connect(this, &DatabaseManager::passwordChangedWithNewPassword, m_worker,
-          &DatabaseWorker::reInitDatabase);
-
   connect(m_worker, &DatabaseWorker::contactsLoaded, this,
           [this](const QList<Contact>& contacts) {
+            if (!m_open) return;
             QList<Contact> enrichedContacts = contacts;
             enrichContactsWithAvatars(&enrichedContacts);
             emit contactsLoaded(enrichedContacts);
           });
   connect(m_worker, &DatabaseWorker::messagesLoaded, this,
-          &DatabaseManager::messagesLoaded);
+          [this](const QString& server, const QString& peer, const QList<Message>& messages) {
+            if (m_open) emit messagesLoaded(server, peer, messages);
+          });
 
   connect(&MainSignals::instance(), &MainSignals::messageSended, m_worker,
           &DatabaseWorker::onMessageSended);
@@ -377,64 +376,85 @@ DatabaseManager::~DatabaseManager() {
   }
 }
 
-QString DatabaseManager::generateConnectionName() const {
-  return QStringLiteral("db_") +
-         QUuid::createUuid().toString(QUuid::WithoutBraces);
+bool DatabaseWorker::ensureSchema() {
+  QString error;
+  return DatabaseSchemaService{}.ensureSchema(&m_database, &error);
 }
 
-bool DatabaseManager::openDatabase(const QString& path,
-                                   const QString& password) {
-  QMutexLocker locker(&mutex_);
-
-  if (m_database.isOpen()) {
-    closeDatabase();
+bool DatabaseWorker::initialize(const QByteArray& pass, bool create) {
+  if (!cipherstore::open(m_database, m_dbPath, pass, create)) return false;
+  if (ensureSchema()) {
+    cleanupPending = !arc::cleanupLegacy(m_database);
+    return true;
   }
+  qWarning("Profile schema initialization failed");
+  closeDatabase();
+  return false;
+}
 
-  m_databasePath = path;
-  emit databasePathChanged();
+void DatabaseWorker::closeDatabase() { cipherstore::close(m_database); }
 
-  const QFileInfo fileInfo(path);
-  QDir dir = fileInfo.dir();
-  if (!dir.exists()) {
-    dir.mkpath(QStringLiteral("."));
+bool DatabaseWorker::changePassword(const QByteArray& current, const QByteArray& next) {
+  if (!current.isEmpty()) return cipherstore::replace(m_database, current, next);
+  QStringList created;
+  const bool ok = cipherstore::replace(m_database, current, next,
+      [&created](QSqlDatabase& db) { return arc::migrate(db, created); });
+  // If reopening failed after installation, retain the new files.
+  if (!ok && m_database.isOpen()) {
+    for (const auto& path : created) QFile::remove(path);
   }
+  if (ok) cleanupPending = !arc::cleanupLegacy(m_database);
+  return ok;
+}
 
-  m_database = QSqlDatabase::addDatabase(
-      "QSQLITE", m_connectionName);  // switch to QSQLCIPHER in the future
-  m_database.setDatabaseName(path);
+bool DatabaseManager::openUnprotected() {
+  if (m_open) return false;
+  const bool create = !QFileInfo::exists(m_databasePath);
+  if (!runWorkerBlocking(m_worker, [this, create] {
+        return m_worker->initialize({}, create);
+      })) return false;
+  m_cleanupPending = m_worker->cleanupPending;
+  publishOpen(false);
+  return true;
+}
 
-  if (!m_database.open()) {
-    setLastError(m_database.lastError().text());
-    return false;
-  }
-
-  if (!password.isEmpty()) {
-    QSqlQuery query(m_database);
-    query.exec(QStringLiteral("PRAGMA cipher_compatibility = 4"));
-    query.exec(QStringLiteral("PRAGMA kdf_iter = %1").arg(PBKDF2_ITERATIONS));
-    query.exec(QStringLiteral("PRAGMA key = '%1'").arg(password));
-
-    if (!query.exec(QStringLiteral("SELECT count(*) FROM sqlite_master"))) {
-      setLastError(tr("Invalid password or corrupted database"));
-      m_database.close();
-      QSqlDatabase::removeDatabase(m_connectionName);
-      return false;
-    }
-
-    m_isEncrypted = true;
-  } else {
-    m_isEncrypted = false;
-  }
-
+void DatabaseManager::publishOpen(bool encrypted) {
+  m_open = true;
+  m_isEncrypted = encrypted;
   emit isEncryptedChanged();
   emit isOpenChanged();
+  emit databaseOpened();
+}
 
-  ensureTablesExist();
-
-  m_password = password;
-  emit databasePathResolved(m_databasePath);
-  emit databaseOpened(password);
-  return true;
+void DatabaseManager::authenticate(Operation op, QByteArray current, QByteArray next,
+                                   std::function<void(bool)> done) {
+  // Serialize all profile operations with the writer. Never send credentials
+  // through public signals or hold a password for the lifetime of a session.
+  const bool encrypted = !next.isEmpty();
+  QMetaObject::invokeMethod(m_worker, [this, op, current = std::move(current),
+      next = std::move(next), encrypted, done = std::move(done)]() mutable {
+    bool ok = false;
+    if (op == Operation::Unlock) {
+      ok = !current.isEmpty() && m_worker->initialize(current, false);
+    } else if (m_worker->isOpen()) {
+      ok = op == Operation::Verify ? cipherstore::verify(m_databasePath, current)
+                                   : m_worker->changePassword(current, next);
+    }
+    sodium_memzero(current.data(), current.size());
+    sodium_memzero(next.data(), next.size());
+    const bool alive = m_worker->isOpen();
+    const bool pending = m_worker->cleanupPending;
+    QMetaObject::invokeMethod(this, [this, op, encrypted, ok, alive, pending, done] {
+      if (ok) m_cleanupPending = pending;
+      if (ok && op == Operation::Unlock) publishOpen(true);
+      if (ok && op == Operation::Change) {
+        m_isEncrypted = encrypted;
+        emit isEncryptedChanged();
+      }
+      if (!alive && m_open) closeDatabase();
+      done(ok);
+    }, Qt::QueuedConnection);
+  }, Qt::QueuedConnection);
 }
 
 void DatabaseWorker::loadContacts() {
@@ -524,51 +544,19 @@ void DatabaseManager::requestContactUpdate(const QString& serverId,
                         nameStyle, avatarBlob);
 }
 
-bool DatabaseManager::closeDatabase() {
-  QMutexLocker locker(&mutex_);
-
-  if (m_database.isOpen()) {
-    m_database.close();
-  }
-
-  QSqlDatabase::removeDatabase(m_connectionName);
-  m_connectionName = generateConnectionName();
-
+void DatabaseManager::closeDatabase() {
+  const bool wasOpen = m_open;
+  m_open = false;
+  runWorkerBlockingVoid(m_worker, [this] { m_worker->closeDatabase(); });
   m_doubleRatchetCache.clear();
-
-  emit isOpenChanged();
-  emit databaseClosed();
-
-  return true;
-}
-
-bool DatabaseManager::changePassword(const QString& newPassword) {
-  QMutexLocker locker(&mutex_);
-
-  if (!m_database.isOpen()) {
-    setLastError(tr("Database is not open"));
-    return false;
+  if (wasOpen) {
+    emit isOpenChanged();
+    emit databaseClosed();
   }
-
-  QSqlQuery query(m_database);
-
-  query.exec(QStringLiteral("PRAGMA kdf_iter = %1").arg(PBKDF2_ITERATIONS));
-  if (!query.exec(QStringLiteral("PRAGMA rekey = '%1'").arg(newPassword))) {
-    setLastError(query.lastError().text());
-    return false;
-  }
-  m_isEncrypted = true;
-
-  emit isEncryptedChanged();
-  emit passwordChanged();
-  emit passwordChangedWithNewPassword(newPassword);
-
-  return true;
 }
 
 bool DatabaseManager::execute(const QString& query,
                               const QVariantList& params) {
-  qDebug() << "[DatabaseManager] [execute] Executing query:" << query;
   return runWorkerBlocking(m_worker, [this, query, params]() {
     return m_worker->executeQuery(query, params);
   });
@@ -586,15 +574,14 @@ bool DatabaseManager::wipeAllData() {
   // defaults (e.g. ignoreSslErrors=1) - without this, they silently read back
   // as each call site's hardcoded fallback (often false/off) until the app is
   // fully restarted and ensureSchema() reseeds them on the next open.
-  ensureTablesExist();
+  if (!runWorkerBlocking(m_worker, [this] { return m_worker->ensureSchema(); })) return false;
+  m_doubleRatchetCache.clear();
   emit defaultsReseeded();
   return true;
 }
 
 QVariantList DatabaseManager::select(const QString& query,
                                      const QVariantList& params) {
-  qDebug() << "[DatabaseManager] [select] Executing select query:" << query
-           << "with params:" << params;
   return runWorkerBlocking(m_worker, [this, query, params]() {
     return m_worker->selectRows(query, params);
   });
@@ -619,7 +606,7 @@ bool DatabaseManager::commitTransaction() {
                            [this]() { return m_worker->commitTransaction(); });
 }
 
-bool DatabaseManager::isOpen() const { return m_database.isOpen(); }
+bool DatabaseManager::isOpen() const { return m_open; }
 
 bool DatabaseManager::isEncrypted() const { return m_isEncrypted; }
 
@@ -632,29 +619,6 @@ void DatabaseManager::setLastError(const QString& error) {
   emit lastErrorChanged();
   emit errorOccurred(error);
   qWarning() << "[DatabaseManager] Error:" << error;
-}
-
-bool DatabaseManager::configureCipher() {
-  QMutexLocker locker(&mutex_);
-
-  QSqlQuery query(m_database);
-
-  query.exec(QStringLiteral("PRAGMA cipher_page_size = 4096"));
-  query.exec(QStringLiteral("PRAGMA kdf_iter = %1").arg(PBKDF2_ITERATIONS));
-  query.exec(QStringLiteral("PRAGMA cipher_hmac_algorithm = HMAC_SHA512"));
-  query.exec(
-      QStringLiteral("PRAGMA cipher_kdf_algorithm = PBKDF2_HMAC_SHA512"));
-
-  return true;
-}
-
-void DatabaseManager::ensureTablesExist() {
-  DatabaseSchemaService schemaService;
-  QString lastError;
-  if (!schemaService.ensureSchema(&m_database, &lastError) &&
-      !lastError.isEmpty()) {
-    setLastError(lastError);
-  }
 }
 
 void DatabaseManager::enrichContactsWithAvatars(QList<Contact>* contacts) {

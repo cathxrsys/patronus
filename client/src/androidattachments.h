@@ -15,6 +15,7 @@ class AndroidAttachments final : public QObject {
 
  public:
   explicit AndroidAttachments(QQmlApplicationEngine& engine);
+  void lockSession();
   int pageSize() const { return 90; }
   Q_INVOKABLE int access(bool imagesOnly) const;
   Q_INVOKABLE void requestAccess(bool imagesOnly);
@@ -36,6 +37,7 @@ class AndroidAttachments final : public QObject {
   void previewReady(QUrl url, QString path);
 
  private:
+  quint64 session = 0;
   int previewId = 0;
   QSharedPointer<QFile> previewFile;
   QStringList recentDocuments;

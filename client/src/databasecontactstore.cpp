@@ -16,21 +16,7 @@ void DatabaseContactStore::setDatabase(QSqlDatabase* database) {
 }
 
 bool DatabaseContactStore::ensureOpen() const {
-  if (m_database == nullptr) {
-    qCritical() << "ContactStore: database is null";
-    return false;
-  }
-
-  if (m_database->isOpen()) {
-    return true;
-  }
-
-  if (!m_database->open()) {
-    qCritical() << "ContactStore: DB not open and cannot reopen!";
-    return false;
-  }
-
-  return true;
+  return m_database && m_database->isOpen();
 }
 
 QList<Contact> DatabaseContactStore::loadContactsBase() const {

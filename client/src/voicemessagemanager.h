@@ -52,6 +52,7 @@ class VoiceMessageManager : public QObject {
   Q_INVOKABLE void toggleCurrentPlayback();
   Q_INVOKABLE bool setPlaybackSpeed(qreal speed);
   Q_INVOKABLE void stopPlayback();
+  void clearPlayback() { stopPlayback(); m_player.purge(); }
 
  signals:
   void recordingChanged();

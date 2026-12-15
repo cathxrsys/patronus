@@ -6,6 +6,7 @@
 #include <QTimer>
 
 #include "androidsystemui.h"
+#include "appsessionmanager.h"
 #include "audiodevicemanager.h"
 #include "contactsmodel.h"
 #include "databasemanager.h"
@@ -51,6 +52,16 @@ void CallManager::setPreferredDesktopScreen(QScreen* screen) {
 #endif
 }
 
+void CallManager::lockSession() {
+  m_bufferedIncomingCalls.clear();
+  stopAudioStream();
+  if (m_connectionManager && m_currentCallId && !m_currentContactServer.isEmpty() &&
+      !m_currentContactPubKey.isEmpty())
+    m_connectionManager->e2eCallCancel(m_currentContactServer, m_currentContactPubKey,
+                                        m_currentCallId);
+  resetCallState(true);
+}
+
 void CallManager::destroyCallUi() {
   // No call UI on screen anymore: allow the connection to drop when backgrounded.
   if (m_connectionManager) {
@@ -72,9 +83,11 @@ void CallManager::destroyCallUi() {
 
   m_callUi->deleteLater();
   m_callUi = nullptr;
+  emit callActivityChanged();
 }
 
 QObject* CallManager::createCallUi() {
+  if (m_session.locked()) return nullptr;
   destroyCallUi();
 
   if (!m_engine) {
@@ -150,17 +163,19 @@ QObject* CallManager::createCallUi() {
   return obj;
 }
 
-CallManager::CallManager(QQmlApplicationEngine* engine, QObject* parent,
+CallManager::CallManager(const AppSessionManager& session,
+                         QQmlApplicationEngine* engine, QObject* parent,
                          ConnectionManager* connectionManager,
                          DatabaseManager* db, MessageModel* messageModel,
                          ContactsModel* contactsModel,
                          AudioDeviceManager* audioDeviceManager)
     : QObject(parent),
+      m_session(session),
       m_db(db),
       m_messageModel(messageModel),
       m_contactsModel(contactsModel),
-      m_engine(engine),
       m_connectionManager(connectionManager),
+      m_engine(engine),
       m_recorder(new OpusRecorder(audioDeviceManager, this)),
       m_player(new OpusPlayer(GITTER_DEFAULT_BUFFER_MS, this)) {
   connect(m_recorder, &OpusRecorder::frameEncoded, this,
@@ -171,10 +186,14 @@ CallManager::CallManager(QQmlApplicationEngine* engine, QObject* parent,
           &CallManager::onPlayerError);
   connect(m_connectionManager, &ConnectionManager::audioFrameReceived, this,
           &CallManager::onAudioFrameReceived);
+  // The chat page is destroyed on lock, but interface-only sessions still
+  // receive call requests and must answer them without presenting caller UI.
+  connect(m_connectionManager, &ConnectionManager::callRequestReceived, this,
+          &CallManager::showCallRequest);
   connect(m_connectionManager, &ConnectionManager::callAcceptReceived, this,
           &CallManager::onCallAccepted);
-    connect(m_connectionManager, &ConnectionManager::callDiscardReceived, this,
-      &CallManager::onCallDiscardReceived);
+  connect(m_connectionManager, &ConnectionManager::callDiscardReceived, this,
+          &CallManager::onCallDiscardReceived);
   connect(m_connectionManager, &ConnectionManager::callCancelReceived, this,
           &CallManager::onCallCancelReceived);
   connect(m_connectionManager, &ConnectionManager::offlineSyncStarted, this,
@@ -303,7 +322,7 @@ void CallManager::presentCallRequest(const PendingIncomingCall& call) {
   // their UI can show "Contact is busy") and log a missed call locally, but never
   // touch the in-progress call's state: e2eCallDiscard and addCallLogMessage act
   // only on the incoming call's identity passed here.
-  if (m_currentCallId != 0) {
+  if (m_session.locked() || m_currentCallId != 0) {
     // This incoming call (not the in-progress one) is what the OS notification
     // ringer, if any, is currently ringing for — dismiss it here or it keeps
     // ringing/vibrating forever after we silently auto-decline as busy.
@@ -454,7 +473,10 @@ void CallManager::addCallLogMessage(const QString& contactServer,
 void CallManager::accept(const QString& contactServer,
                          const QString& contactPubKey, const QString& dh_pub,
                          const QString& id, const uint64_t callId) {
-  if (m_callUi) {
+  if (!m_session.locked() && m_callUi && !m_audioActive &&
+      m_currentCallId == callId && m_currentContactServer == contactServer &&
+      m_currentContactPubKey == contactPubKey &&
+      m_callUi->property("type").toString() == QStringLiteral("incoming")) {
     if (auto* androidSystemUi = AndroidSystemUi::instance()) {
       androidSystemUi->setCallProximityActive(false);
       // Mark answered before dismissing the notification so the activity is not
@@ -516,33 +538,32 @@ void CallManager::accept(const QString& contactServer,
 }
 
 void CallManager::onCallAccepted() {
+  // The QML signal handler may have already switched "calling" to "active".
+  // The transport has matched and consumed the one pending call ID and prekey.
+  if (m_session.locked() || !m_callUi || !m_currentCallId || m_audioActive ||
+      m_callUi->property("type").toString() != QStringLiteral("outgoing") ||
+      m_currentContactServer != m_connectionManager->currentCallServer() ||
+      m_currentContactPubKey != m_connectionManager->currentCallContactPubKey())
+    return;
   if (auto* androidSystemUi = AndroidSystemUi::instance()) {
     androidSystemUi->setCallProximityActive(false);
   }
 
   m_sessionKeys = m_connectionManager->callSessionKeys();
-  const quint64 callId =
-      m_callUi ? m_callUi->property("callId").toULongLong() : m_currentCallId;
-  setCurrentCallIdentity(m_connectionManager->currentCallServer(),
-                         m_connectionManager->currentCallContactPubKey(),
-                         callId);
   m_activeCallStartEpoch = static_cast<quint64>(
       QDateTime::currentDateTimeUtc().toSecsSinceEpoch());
   m_audioSendCounter = 0;
   m_audioRecvCounter = 0;
 
-  if (m_callUi) {
-    m_callUi->setProperty("status", "active");
-    m_callUi->setProperty("mainCallInfo",
-                          m_connectionManager->getCallKeysFingerprint());
-    m_callUi->setProperty("mainTitleText", tr("Outgoing Call"));
-  }
+  m_callUi->setProperty("status", "active");
+  m_callUi->setProperty("mainCallInfo", m_connectionManager->getCallKeysFingerprint());
+  m_callUi->setProperty("mainTitleText", tr("Outgoing Call"));
 
   startAudioStream();
 }
 
 void CallManager::startAudioStream() {
-  if (m_audioActive) return;
+  if (m_session.locked() || !m_callUi || m_audioActive) return;
 
   m_audioActive = true;
   if (auto* androidSystemUi = AndroidSystemUi::instance()) {
@@ -562,6 +583,7 @@ void CallManager::stopAudioStream() {
   m_audioActive = false;
   m_recorder->stopRecording();
   m_player->stop();
+  onRemoteVoiceLevelChanged(0);
   if (auto* androidSystemUi = AndroidSystemUi::instance()) {
     androidSystemUi->setCallAudioActive(false);
   }
@@ -583,6 +605,7 @@ void CallManager::setCurrentCallIdentity(const QString& contactServer,
   m_currentContactServer = contactServer;
   m_currentContactPubKey = contactPubKey;
   m_currentCallId = callId;
+  emit callActivityChanged();
 }
 
 QString CallManager::activeCallServerId() const {
@@ -676,6 +699,7 @@ void CallManager::onCallDiscardReceived(const QString& serverId,
 
   stopAudioStream();
 
+  m_connectionManager->clearCallSession();
   // The callee was already on another call and auto-declined us as busy. Keep
   // the outgoing call window up for a moment so the QML can show "Contact is
   // busy" (it does not call discard() in this case), then tear down. The

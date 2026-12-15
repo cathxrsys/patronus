@@ -2,6 +2,7 @@
 #include "emotecatalog.h"
 #include "textformat.h"
 #include <QJsonDocument>
+#include <sodium.h>
 
 #include <corecrypto.h>
 
@@ -149,6 +150,13 @@ ConnectionManager::ConnectionManager(QObject* parent,
   payloadCallbacks.buildOwnAccountInfoJson = [this](bool isResponse) {
     return buildOwnAccountInfoJson(isResponse);
   };
+  payloadCallbacks.isPendingCall =
+      [this](const QString& server, const QString& peer, quint64 callId,
+             const QString& prekey) {
+        return m_callActive && callId && m_pendingCallId == callId &&
+               m_currentContactServer == server && m_currentContactPubKey == peer &&
+               !prekey.isEmpty() && m_pendingCallPrekey == prekey;
+      };
   payloadCallbacks.setCallSessionState =
       [this](const CoreCrypto::SessionKeys& sessionKeys,
              const QString& serverId, const QString& contactPubKey) {
@@ -314,6 +322,7 @@ const ConnectionServerRuntimeState* ConnectionManager::stateForServer(
 
 void ConnectionManager::addServer(const QString& serverUrl,
                                   const QString& serverId) {
+  if (m_profileClosed) return;
   QString id = serverId.isEmpty() ? generateServerId(serverUrl) : serverId;
   bool shouldReconnect = false;
   bool serverCreated = false;
@@ -412,9 +421,7 @@ void ConnectionManager::removeServer(const QString& serverId) {
   m_serverState.remove(serverId);
 
   if (m_currentContactServer == serverId) {
-    m_currentContactServer.clear();
-    m_currentContactPubKey.clear();
-    m_callKeys = CoreCrypto::SessionKeys{};
+    clearCallSession();
   }
 
   m_transport->removeServer(serverId);
@@ -834,6 +841,7 @@ void ConnectionManager::onPeriodicPrekeySyncTimeout() {
 
 void ConnectionManager::onTransportBinaryMessageReceived(
     const QString& serverId, const QByteArray& data) {
+  if (m_profileClosed) return;
   try {
     QByteArray responseToSend;
     QString prekeysSyncServerId;
@@ -898,7 +906,34 @@ QString ConnectionManager::generateServerId(const QString& serverUrl) {
   return serverUrl;
 }
 
+void ConnectionManager::suspendProfile() {
+  m_profileClosed = true;
+  m_protocolHandler->stopGeneration();
+  removeAllServers();
+  m_periodicPrekeySyncTimer.stop();
+  callbacks_.clear();
+  m_pendingUpdates.clear();
+  m_pendingEnrollRequests.clear();
+  m_pendingRetryRequests.clear();
+  m_pendingRetryMessageKeys.clear();
+  m_prekeyGenerationActiveServers.clear();
+  m_prekeyGenerationStatusTexts.clear();
+  clearCallSession();
+}
+
+void ConnectionManager::clearCallSession() {
+  m_pendingCallId = 0;
+  m_pendingCallPrekey.clear();
+  m_currentContactServer.clear();
+  m_currentContactPubKey.clear();
+  for (auto* key : {&m_callKeys.receive_key, &m_callKeys.send_key})
+    sodium_memzero(key->data(), key->size());
+  m_callKeys = {};
+}
+
 void ConnectionManager::addServers() {
+  m_profileClosed = false;
+  m_suspendedOffline = false;
   qDebug() << "[ConnectionManager] [addServers] Starting to add servers from "
               "database";
 
@@ -929,7 +964,7 @@ void ConnectionManager::goOffline() {
 }
 
 void ConnectionManager::goOnline() {
-  if (!m_suspendedOffline) {
+  if (m_profileClosed || !m_suspendedOffline) {
     return;
   }
   qWarning() << "[ConnectionManager] going online, reconnecting and resyncing";
@@ -978,6 +1013,8 @@ void ConnectionManager::setCallActive(bool active) {
   if (active) {
     return;
   }
+
+  clearCallSession();
 
   // The call UI was torn down. If that happened while backgrounded (a call had
   // kept us connected), go offline now. Deferred so a UI *replacement*
@@ -1323,7 +1360,6 @@ uint32_t ConnectionManager::e2eSendJSON(const QString& serverId,
                                         QJSValue callback) {
   qDebug() << "[ConnectionManager] [e2eSendJSON] Sending JSON message to server"
            << serverId << "for pubkey" << toPubKey;
-  qDebug() << "[ConnectionManager] [e2eSendJSON] JSON content:" << jsonStr;
 
   return this->e2eSendMessage(serverId, toPubKey,
                               QByteArray::fromStdString(jsonStr.toStdString()),
@@ -1588,7 +1624,11 @@ void ConnectionManager::e2eCallRequest(const QString& serverId,
   callRequestJson["timestamp"] =
       QDateTime::currentDateTimeUtc().toSecsSinceEpoch();
   callRequestJson["dh_pub"] = coreutils::bytes_to_hex(prekey.dh_pub);
-  callRequestJson["id"] = coreutils::bytes_to_hex(prekey.id);
+  m_currentContactServer = serverId;
+  m_currentContactPubKey = toPubKey;
+  m_pendingCallId = callId;
+  m_pendingCallPrekey = QString::fromStdString(coreutils::bytes_to_hex(prekey.id));
+  callRequestJson["id"] = m_pendingCallPrekey.toStdString();
   callRequestJson["callId"] = static_cast<uint64_t>(callId);
 
   // Tagged as a call so the server wakes an offline peer with a data-only call
@@ -1703,6 +1743,7 @@ QString ConnectionManager::getCallKeysFingerprint() {
 void ConnectionManager::setCallSessionState(
     const CoreCrypto::SessionKeys& sessionKeys, const QString& serverId,
     const QString& contactPubKey) {
+  clearCallSession();
   m_callKeys = sessionKeys;
   m_currentContactServer = serverId;
   m_currentContactPubKey = contactPubKey;

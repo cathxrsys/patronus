@@ -578,6 +578,12 @@ void ConnectionPayloadProcessor::handleCallAcceptMessage(
     return;
   }
 
+  // A delayed or replayed accept can outlive a lock, cancellation or even
+  // a restart. Never load a persisted prekey based on the reply alone.
+  if (!m_callbacks.isPendingCall ||
+      !m_callbacks.isPendingCall(serverId, fromPubKey, callId, idStr))
+    return;
+
   const ContactCallInfo contact = contactOpt.value();
   if (!m_storage->hasPrekey(idStr)) {
     qWarning() << "[ConnectionManager] [json_message_handler] call_accept "

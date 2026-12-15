@@ -31,6 +31,9 @@
     </queries>
 
     <application
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:name="org.qtproject.qt.android.bindings.QtApplication"
         android:label="Patronus"
         android:extractNativeLibs="true"

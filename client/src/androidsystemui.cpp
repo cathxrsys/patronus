@@ -1,4 +1,6 @@
 #include "androidsystemui.h"
+#include "arcfile.h"
+#include <QTemporaryDir>
 
 #include <QDir>
 #include <QFile>
@@ -344,7 +346,16 @@ QString AndroidSystemUi::savePublicFile(const QString& sourcePath,
     return QString();
   }
 
-  const QJniObject jSourcePath = QJniObject::fromString(sourcePath);
+  const auto root = apppaths::externalDirectory();
+  if (root.isEmpty() || !QDir().mkpath(root)) return {};
+  QTemporaryDir exportDir(root + "/XXXXXX");
+  QString source = sourcePath;
+  if (arc::managed(source)) {
+    if (!exportDir.isValid()) return {};
+    source = exportDir.filePath("export");
+    if (!arc::copyOut(sourcePath, source)) return {};
+  }
+  const QJniObject jSourcePath = QJniObject::fromString(source);
   const QJniObject jDisplayName = QJniObject::fromString(displayName);
   const QJniObject result = activity.callObjectMethod(
       "savePublicFile",

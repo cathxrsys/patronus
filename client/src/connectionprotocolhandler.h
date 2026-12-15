@@ -6,6 +6,9 @@
 #include <QJSValue>
 #include <QString>
 #include <functional>
+#include <QFuture>
+#include <memory>
+#include <atomic>
 
 class AccountManager;
 class ContactsModel;
@@ -37,6 +40,13 @@ struct ConnectionServerRuntimeState {
 
 class ConnectionProtocolHandler {
  public:
+  // Generation tokens also invalidate queued completions after a re-unlock.
+  void stopGeneration() {
+    m_cancel->store(true);
+    for (auto& task : m_tasks) task.waitForFinished();
+    m_tasks.clear();
+    m_cancel = std::make_shared<std::atomic_bool>(false);
+  }
   struct Callbacks {
     std::function<void(const QString&, bool)> authChanged;
     std::function<void(const QString&, const QString&)> protocolVersionMismatch;
@@ -69,6 +79,8 @@ class ConnectionProtocolHandler {
                          QString* prekeysSyncServerId) const;
 
  private:
+  std::shared_ptr<std::atomic_bool> m_cancel = std::make_shared<std::atomic_bool>(false);
+  mutable QList<QFuture<void>> m_tasks;
   void handleProtocolMismatchFrame(const QString& serverId,
                                    const QByteArray& data) const;
   uint32_t parseRequestId(const QByteArray& data, int offset = 1) const;

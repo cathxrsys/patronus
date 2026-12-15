@@ -300,6 +300,7 @@ set_source_files_properties(Platform.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(../icons/main.png PROPERTIES QT_RESOURCE_ALIAS main.png)
 
 add_subdirectory(syntax_highlight)
+add_subdirectory(third_party/sqlcipher)
 
 qt_add_executable(patronus
     main.cpp
@@ -318,6 +319,9 @@ qt_add_executable(patronus
     src/fonthelper.h
     src/wheelscroller.h
     src/apppaths.cpp
+    src/arcfile.cpp
+    src/vaultmigration.cpp
+    src/vaultmedia.cpp
     src/databasecontactstore.cpp
     src/databaseschemaservice.cpp
     src/databasesettingsservice.cpp
@@ -581,6 +585,8 @@ qt_add_qml_module(patronus
         resources/remove.svg
         resources/clear.svg
         resources/secure.svg
+        resources/lock.svg
+        resources/eye.svg
         resources/qr.svg
         resources/share.svg
         resources/fingerprint.svg
@@ -714,6 +720,7 @@ if(ANDROID)
 endif()
 
 target_link_libraries(patronus PRIVATE
+    profile_sql
     syntax_highlight
     Qt6::Core
     Qt6::Gui
@@ -731,6 +738,10 @@ target_link_libraries(patronus PRIVATE
 
 if(NOT ANDROID)
     target_link_libraries(patronus PRIVATE Qt6::Widgets)
+endif()
+
+if(TARGET Qt6::QSQLiteDriverPlugin)
+    qt_import_plugins(patronus EXCLUDE Qt6::QSQLiteDriverPlugin)
 endif()
 
 # Force the extra image-format plugins (WebP/TIFF/ICNS) into the deployment.
@@ -799,4 +810,27 @@ endif()
 
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
     target_compile_definitions(patronus PRIVATE QT_NO_DEBUG_OUTPUT)
+endif()
+
+option(PATRONUS_PRIVACY_TESTS "Build profile security tests" OFF)
+if(PATRONUS_PRIVACY_TESTS)
+    enable_testing()
+    add_executable(tst_profile tests/tst_profile.cpp src/arcfile.cpp src/vaultmigration.cpp
+        src/apppaths.cpp src/voicecliputils.cpp)
+    target_include_directories(tst_profile PRIVATE src ../coreutils ${PATRONUS_THIRD_PARTY_INCLUDE_DIRS})
+    target_link_libraries(tst_profile PRIVATE profile_sql ${SODIUM_LIBRARIES} ${OPUS_LIBRARIES})
+    add_test(NAME profile COMMAND tst_profile)
+endif()
+
+if(WIN32)
+    target_link_libraries(patronus PRIVATE Wtsapi32)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(Qt6 REQUIRED COMPONENTS DBus)
+    target_link_libraries(patronus PRIVATE Qt6::DBus)
+endif()
+
+if(MSVC)
+    # The generated code for Main.qml exceeds COFF's default section count.
+    set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/.rcc/qmlcache/patronus_Main_qml.cpp"
+        APPEND PROPERTY COMPILE_OPTIONS /bigobj)
 endif()

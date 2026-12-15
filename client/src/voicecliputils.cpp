@@ -1,6 +1,9 @@
 #include "voicecliputils.h"
 
+#include <QFileInfo>
 #include <QFile>
+#include <QBuffer>
+#include "arcfile.h"
 #include <QObject>
 #include <QtAlgorithms>
 #include <QtEndian>
@@ -24,14 +27,8 @@ quint32 durationForFrameCount(int frameCount) {
 
 bool writeClip(const QString& filePath, const QList<QByteArray>& frames,
                quint32 durationMs, QString* errorText) {
-  QFile file(filePath);
-  if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-    if (errorText != nullptr) {
-      *errorText = QObject::tr("Failed to create voice message file");
-    }
-    return false;
-  }
-
+  QBuffer file;
+  file.open(QIODevice::ReadWrite);
   QByteArray header;
   header.reserve(kHeaderSize);
   header.append(kMagic, 8);
@@ -64,6 +61,13 @@ bool writeClip(const QString& filePath, const QList<QByteArray>& frames,
     }
   }
 
+  file.seek(0);
+  QString key;
+  if (!arc::seal(file, filePath, key)) {
+    if (errorText) *errorText = QObject::tr("Failed to create voice message file");
+    return false;
+  }
+  arc::remember(filePath, key, file.size(), "voice_" + QFileInfo(filePath).fileName() + kDefaultExtension);
   return true;
 }
 
@@ -75,14 +79,15 @@ bool readClip(const QString& filePath, ClipData* out, QString* errorText) {
     return false;
   }
 
-  QFile file(filePath);
-  if (!file.open(QIODevice::ReadOnly)) {
+  auto input = arc::reader(filePath);
+  if (!input) {
     if (errorText != nullptr) {
       *errorText = QObject::tr("Failed to open voice message file");
     }
     return false;
   }
 
+  auto& file = *input;
   const QByteArray header = file.read(kHeaderSize);
   if (header.size() != kHeaderSize || header.left(8) != QByteArray(kMagic, 8)) {
     if (errorText != nullptr) {
@@ -120,6 +125,7 @@ bool readClip(const QString& filePath, ClipData* out, QString* errorText) {
     }
 
     const quint32 frameSize = qFromBigEndian(beFrameSize);
+    if (frameSize > 65536 || frameSize > file.bytesAvailable()) return false;
     const QByteArray frame = file.read(frameSize);
     if (frame.size() != static_cast<qsizetype>(frameSize)) {
       if (errorText != nullptr) {

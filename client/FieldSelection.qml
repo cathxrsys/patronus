@@ -34,7 +34,9 @@ Item {
     ]
     signal showKeyboard()
 
-    readonly property bool masked: editor instanceof TextInput && editor.echoMode !== TextInput.Normal
+    // Keep copy and cut unavailable while the password reveal button is held.
+    readonly property bool masked: editor instanceof TextInput
+        && (editor.echoMode !== TextInput.Normal || !!(editor.inputMethodHints & Qt.ImhHiddenText))
     readonly property bool writable: !editor.readOnly
     readonly property bool canCopy: selected && !masked
 
@@ -81,10 +83,7 @@ Item {
             if (host.lastKeyboardTarget === editor && AndroidSystemUi.keyboardHeight > 0)
                 return
             host.lastKeyboardTarget = editor
-            if (masked)
-                InputMethod.show()
-            else
-                AndroidSystemUi.showKeyboardWithHints(editor.inputMethodHints)
+            AndroidSystemUi.showKeyboardWithHints(editor.inputMethodHints)
         }
     }
     onTrackingChanged: {

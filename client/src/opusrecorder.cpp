@@ -33,7 +33,7 @@ void OpusEncoderWorker::init() {
   qDebug() << "[OpusRecorder] [init] Encoder initialized";
 }
 
-void OpusEncoderWorker::encodeFrame(const QByteArray &pcmData) {
+void OpusEncoderWorker::encodeFrame(const QByteArray &pcmData, quint64 session) {
   if (!m_encoder) return;
 
   const qint16 *pcm = reinterpret_cast<const qint16 *>(pcmData.constData());
@@ -51,7 +51,11 @@ void OpusEncoderWorker::encodeFrame(const QByteArray &pcmData) {
   }
 
   opusData.resize(encodedBytes);
-  emit encodedFrame(opusData);
+  emit encodedFrame(opusData, session);
+}
+
+void OpusEncoderWorker::reset() {
+  if (m_encoder) opus_encoder_ctl(m_encoder, OPUS_RESET_STATE);
 }
 
 void OpusEncoderWorker::cleanup() {
@@ -127,8 +131,9 @@ void OpusRecorder::startRecording() {
   // m_recording check in the callback below).
   m_recording = true;
 
-  audiopermission::ensureMicrophoneAccess(this, [this](bool granted) {
-    if (!m_recording) {
+  const auto session = ++m_session;
+  audiopermission::ensureMicrophoneAccess(this, [this, session](bool granted) {
+    if (!m_recording || session != m_session) {
       // stopRecording() already ran; the call ended before the user
       // responded to the permission prompt.
       return;
@@ -163,6 +168,10 @@ void OpusRecorder::startCapture() {
 void OpusRecorder::stopRecording() {
   if (!m_recording) return;
 
+  // Drop outstanding encoded frames and reset prediction before another call.
+  m_recording = false;
+  QMetaObject::invokeMethod(m_encoderWorker, &OpusEncoderWorker::reset,
+                            Qt::QueuedConnection);
   if (m_audioSource) {
     m_audioSource->stop();
     delete m_audioSource;
@@ -171,13 +180,12 @@ void OpusRecorder::stopRecording() {
 
   m_audioDevice = nullptr;
   m_pcmBuffer.clear();
-  m_recording = false;
 
   qDebug() << "[OpusRecorder] [stopRecording] Recording stopped";
 }
 
 void OpusRecorder::onAudioDataReady() {
-  if (!m_audioDevice) return;
+  if (!m_recording || !m_audioDevice) return;
 
   m_pcmBuffer.append(m_audioDevice->readAll());
 
@@ -185,11 +193,12 @@ void OpusRecorder::onAudioDataReady() {
     QByteArray frame = m_pcmBuffer.left(BYTES_PER_FRAME);
     m_pcmBuffer.remove(0, BYTES_PER_FRAME);
     emit frameLevelCaptured(calculateLevel(frame));
-    emit encodeRequested(frame);
+    emit encodeRequested(frame, m_session);
   }
 }
 
-void OpusRecorder::onFrameEncoded(const QByteArray &opusData) {
+void OpusRecorder::onFrameEncoded(const QByteArray &opusData, quint64 session) {
+  if (!m_recording || session != m_session) return;
   emit frameEncoded(opusData);
 }
 

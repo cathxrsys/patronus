@@ -1,4 +1,5 @@
 #include "voicemessagemanager.h"
+#include "arcfile.h"
 
 #include <QDateTime>
 
@@ -303,11 +304,7 @@ void VoiceMessageManager::onPlayerPositionChanged(int positionMs) {
 }
 
 QString VoiceMessageManager::buildRecordingPath() const {
-  const QString directoryPath = apppaths::filesDirectory();
-
-  return directoryPath + QStringLiteral("/voice_") +
-         QString::number(QDateTime::currentMSecsSinceEpoch()) +
-         QString::fromUtf8(voiceclip::kDefaultExtension);
+  return arc::target();
 }
 
 void VoiceMessageManager::finishPlayback() {

@@ -27,8 +27,7 @@ class MainSignals : public QObject {
                                      const QString& replyKind = QString(),
                                      bool replyIsOwn = false,
                                      const QVariantList& formats = {}) {
-    qDebug() << "Emitting messageSended signal:" << message_id << serverId
-             << contactPubKey << messageText << timestamp;
+
     emit messageSended(message_id, serverId, contactPubKey, messageText,
                        timestamp, replyTo, replyPreview, replyKind, replyIsOwn, formats);
   }
@@ -67,8 +66,6 @@ class MainSignals : public QObject {
       quint64 replyTo = 0, const QString& replyPreview = QString(),
       const QString& replyKind = QString(), bool replyIsOwn = false,
       int timerSeconds = -1, const QVariantList& formats = {}) {
-    qDebug() << "Emitting e2eTextMessageReceived signal:" << serverId
-             << fromPubKey << messageText << messageId << timestamp;
     emit e2eTextMessageReceived(serverId, fromPubKey, messageText, messageId,
                                 timestamp, replyTo, replyPreview, replyKind,
                                 replyIsOwn, timerSeconds, formats);
@@ -118,7 +115,6 @@ class MainSignals : public QObject {
 
   Q_INVOKABLE void emitSettingSetText(const QString& key,
                                       const QString& value) {
-    qDebug() << "Emitting settingSetText signal:" << key << value;
     emit settingSetText(key, value);
   }
 
@@ -239,8 +235,6 @@ class MainSignals : public QObject {
   Q_INVOKABLE void emitAddInfoMessage(const QString& serverId,
                                       const QString& toPubKey,
                                       const QString& text, quint64 messageId) {
-    qDebug() << "Emitting addInfoMessage signal for message ID:" << messageId
-             << "with text:" << text;
     emit addInfoMessage(serverId, toPubKey, text, messageId);
   }
 

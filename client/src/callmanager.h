@@ -12,6 +12,7 @@
 #include "opusplayer.h"
 #include "opusrecorder.h"
 
+class AppSessionManager;
 class AudioDeviceManager;
 class DatabaseManager;
 class MessageModel;
@@ -29,7 +30,8 @@ class CallManager : public QObject {
   Q_PROPERTY(qreal remoteVoiceLevel READ remoteVoiceLevel NOTIFY
                  remoteVoiceLevelChanged)
  public:
-  explicit CallManager(QQmlApplicationEngine* engine, QObject* parent = nullptr,
+  explicit CallManager(const AppSessionManager& session,
+                       QQmlApplicationEngine* engine, QObject* parent = nullptr,
                        ConnectionManager* connectionManager = nullptr,
                        DatabaseManager* db = nullptr,
                        MessageModel* messageModel = nullptr,
@@ -68,10 +70,11 @@ class CallManager : public QObject {
                           const QString& contactPubKey, const QString& dh_pub,
                           const QString& id, const uint64_t callId);
 
-  Q_INVOKABLE void startAudioStream();
   Q_INVOKABLE void stopAudioStream();
   Q_INVOKABLE void setJitterBufferMs(int ms);
   Q_INVOKABLE void dismissCallUi();
+  void lockSession();
+  bool hasCall() const { return m_currentCallId != 0 && m_callUi; }
   void refreshAudioOutputRoute();
   void setPreferredDesktopScreen(QScreen* screen);
 
@@ -81,6 +84,7 @@ class CallManager : public QObject {
   qreal remoteVoiceLevel() const { return m_remoteVoiceLevel; }
 
  signals:
+  void callActivityChanged();
   void jitterBufferMsChanged();
   void audioError(const QString& error);
   void remoteVoiceLevelChanged(qreal level);
@@ -121,9 +125,11 @@ class CallManager : public QObject {
                               const QString& contactPubKey,
                               quint64 callId);
 
+  const AppSessionManager& m_session;
   DatabaseManager* m_db = nullptr;
   MessageModel* m_messageModel = nullptr;
   ContactsModel* m_contactsModel = nullptr;
+  void startAudioStream();
   void sendAudioFrame(const QByteArray& opusData);
   QByteArray encryptAudioFrame(const QByteArray& plainFrame);
   QByteArray decryptAudioFrame(const QByteArray& encryptedFrame);

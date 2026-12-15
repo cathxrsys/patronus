@@ -2193,6 +2193,154 @@ We cannot guarantee the confidentiality of correspondence if the device on which
         <source>Could not download file</source>
         <translation>Не удалось загрузить файл</translation>
     </message>
+    <message>
+        <source>Lock interface</source>
+        <translation>Заблокировать интерфейс</translation>
+    </message>
+    <message>
+        <source>Full lock</source>
+        <translation>Полная блокировка</translation>
+    </message>
+    <message>
+        <source>Lock now</source>
+        <translation>Заблокировать</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Показать</translation>
+    </message>
+    <message>
+        <source>Patronus is locked. Notifications are still active.</source>
+        <translation>Patronus заблокирован. Уведомления включены.</translation>
+    </message>
+    <message>
+        <source>Unlock your local data on this device.</source>
+        <translation>Введите пароль для доступа к данным на этом устройстве.</translation>
+    </message>
+    <message>
+        <source>Please wait before trying again.</source>
+        <translation>Подождите немного и попробуйте снова.</translation>
+    </message>
+    <message>
+        <source>Could not unlock. Check the password and database.</source>
+        <translation>Не удалось разблокировать. Проверьте пароль и состояние базы данных.</translation>
+    </message>
+    <message>
+        <source>Unlocking…</source>
+        <translation>Разблокировка…</translation>
+    </message>
+    <message>
+        <source>Unlock</source>
+        <translation>Разблокировать</translation>
+    </message>
+    <message>
+        <source>Security</source>
+        <translation>Безопасность</translation>
+    </message>
+    <message>
+        <source>Local password, auto-lock</source>
+        <translation>Пароль и автоблокировка</translation>
+    </message>
+    <message>
+        <source>Password saved.</source>
+        <translation>Пароль сохранён.</translation>
+    </message>
+    <message>
+        <source>Password removed.</source>
+        <translation>Пароль удалён.</translation>
+    </message>
+    <message>
+        <source>Could not save changes. Check the current password and free disk space.</source>
+        <translation>Не удалось сохранить изменения. Проверьте текущий пароль и свободное место на устройстве.</translation>
+    </message>
+    <message>
+        <source>Local password</source>
+        <translation>Пароль на этом устройстве</translation>
+    </message>
+    <message>
+        <source>Some older copies could not be removed. Close any open files and restart Patronus.</source>
+        <translation>Не удалось удалить часть старых копий. Закройте открытые файлы и перезапустите Patronus.</translation>
+    </message>
+    <message>
+        <source>Removing the password will leave your local data unprotected.</source>
+        <translation>После удаления пароля данные на этом устройстве останутся без защиты.</translation>
+    </message>
+    <message>
+        <source>Your database and local attachments are protected. Original files and exported copies remain outside this protection.</source>
+        <translation>База данных и вложения в Patronus защищены. Защита не распространяется на исходные файлы и экспортированные копии.</translation>
+    </message>
+    <message>
+        <source>Use a long, unique password. Your recovery phrase cannot unlock local history.</source>
+        <translation>Используйте длинный уникальный пароль. Мнемоническая фраза не откроет историю на устройстве.</translation>
+    </message>
+    <message>
+        <source>Current password</source>
+        <translation>Текущий пароль</translation>
+    </message>
+    <message>
+        <source>Repeat password</source>
+        <translation>Повторите пароль</translation>
+    </message>
+    <message>
+        <source>Passwords do not match.</source>
+        <translation>Пароли не совпадают.</translation>
+    </message>
+    <message>
+        <source>Saving…</source>
+        <translation>Сохранение…</translation>
+    </message>
+    <message>
+        <source>Remove password</source>
+        <translation>Удалить пароль</translation>
+    </message>
+    <message>
+        <source>Change password</source>
+        <translation>Изменить пароль</translation>
+    </message>
+    <message>
+        <source>Set password</source>
+        <translation>Установить пароль</translation>
+    </message>
+    <message>
+        <source>Auto-lock after inactivity</source>
+        <translation>Блокировать при бездействии</translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation>Никогда</translation>
+    </message>
+    <message>
+        <source>15 minutes</source>
+        <translation>Через 15 минут</translation>
+    </message>
+    <message>
+        <source>Lock interface only</source>
+        <translation>Блокировать только интерфейс</translation>
+    </message>
+    <message>
+        <source>Messages can arrive while locked. Calls stop, but the database stays open and keys remain in memory.</source>
+        <translation>Сообщения продолжат поступать. Звонки завершатся, база останется открытой, а ключи останутся в памяти.</translation>
+    </message>
+    <message>
+        <source>Full lock closes the database, disconnects and stops calls. Android may still show generic push notifications.</source>
+        <translation>Полная блокировка закрывает базу, отключает соединение и завершает звонки. Android может показывать уведомления без текста сообщений.</translation>
+    </message>
+    <message>
+        <source>Full lock closes the database, disconnects and stops calls.</source>
+        <translation>Полная блокировка закрывает базу, отключает соединение и завершает звонки.</translation>
+    </message>
+    <message>
+        <source>Open this file in another app? That app may keep an unencrypted copy.</source>
+        <translation>Открыть файл в другом приложении? Оно может сохранить незашифрованную копию.</translation>
+    </message>
+    <message>
+        <source>Cannot open local data</source>
+        <translation>Не удалось открыть данные</translation>
+    </message>
+    <message>
+        <source>Check folder permissions and free space, then restart Patronus. The database may be damaged.</source>
+        <translation>Проверьте права доступа к папке и свободное место, затем перезапустите Patronus. Возможно, база повреждена.</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>

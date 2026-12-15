@@ -20,11 +20,12 @@ class OpusEncoderWorker : public QObject {
 
  public slots:
   void init();
-  void encodeFrame(const QByteArray &pcmData);
+  void encodeFrame(const QByteArray &pcmData, quint64 session);
+  void reset();
   void cleanup();
 
  signals:
-  void encodedFrame(const QByteArray &opusData);
+  void encodedFrame(const QByteArray &opusData, quint64 session);
   void errorOccurred(const QString &error);
 
  private:
@@ -50,11 +51,11 @@ class OpusRecorder : public QObject {
   void frameEncoded(const QByteArray &opusData);
   void frameLevelCaptured(qreal level);
   void errorOccurred(const QString &error);
-  void encodeRequested(const QByteArray &pcmData);
+  void encodeRequested(const QByteArray &pcmData, quint64 session);
 
  private slots:
   void onAudioDataReady();
-  void onFrameEncoded(const QByteArray &opusData);
+  void onFrameEncoded(const QByteArray &opusData, quint64 session);
 
  private:
   qreal calculateLevel(const QByteArray &pcmData) const;
@@ -70,6 +71,7 @@ class OpusRecorder : public QObject {
   OpusEncoderWorker *m_encoderWorker = nullptr;
 
   QByteArray m_pcmBuffer;
+  quint64 m_session = 0;
   bool m_recording = false;
 
   static constexpr int SAMPLE_RATE = 48000;

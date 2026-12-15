@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QCryptographicHash>
 #include <QFutureWatcher>
 #include <QHash>
 #include <QJSValue>
@@ -44,7 +45,7 @@ class BlobDownloadWorker : public QObject {
   explicit BlobDownloadWorker(const QString& urlString,
                               const QString& accessToken, bool ignoreSslErrors,
                               const QString& finalPath, const QByteArray& key,
-                              quint64 expectedFileSize,
+                              quint64 expectedFileSize, const QString& expectedHash,
                               QObject* parent = nullptr);
   ~BlobDownloadWorker() override;
 
@@ -72,6 +73,8 @@ class BlobDownloadWorker : public QObject {
   bool m_ignoreSslErrors = false;
   QString m_finalPath;
   QByteArray m_key;
+  QByteArray m_expectedHash;
+  QCryptographicHash m_hash{QCryptographicHash::Sha256};
   QByteArray m_buffer;
   QByteArray m_noncePrefix;
   quint64 m_expectedFileSize = 0;
@@ -98,6 +101,11 @@ class FileTransferManager : public QObject {
                                SettingsManager* settingsManager,
                                QObject* parent = nullptr);
 
+  Q_INVOKABLE void loadVideo(QObject* player, const QUrl& url);
+  void lockSession(bool full);
+  bool hasActiveTransfers() const {
+    return !m_activeUploads.isEmpty() || !m_activeDownloads.isEmpty();
+  }
   Q_INVOKABLE void selectAndSendFile(const QString& serverId,
                                      const QString& contactPubKey);
   Q_INVOKABLE void selectAndSendMedia(const QString& serverId,
@@ -179,6 +187,7 @@ class FileTransferManager : public QObject {
                                  const QString& contactPubKey);
 
  signals:
+  void transferActivityChanged();
   void transferError(const QString& errorText);
   void transferFinished(const QString& messageText);
   // Emitted after pickFilesForStaging resolves; `items` is a list of QVariantMap
@@ -300,7 +309,7 @@ class FileTransferManager : public QObject {
   bool autoDownloadEnabledFor(const FileMessageData& fileData) const;
 
   QString filesDirectory() const;
-  QString makeUniqueTargetPath(const QString& preferredName) const;
+
   bool copyToFolder(const QString& localPath, const QString& displayName,
                     QStandardPaths::StandardLocation location);
   QString sanitizeFileName(const QString& fileName) const;
@@ -346,8 +355,16 @@ class FileTransferManager : public QObject {
   MessageModel* m_messageModel;
   ContactsModel* m_contactsModel;
   SettingsManager* m_settingsManager;
+  quint64 m_pickerGeneration = 0;
+  QHash<QFutureWatcher<AlbumMessageData>*, std::function<void()>> m_localCopies;
   QHash<QNetworkReply*, PendingUpload*> m_uploads;
   QHash<QString, PendingUpload*> m_activeUploads;
+  struct DeferredMedia {
+    QString peer;
+    quint64 messageId;
+    bool album;
+  };
+  QHash<QString, QList<DeferredMedia>> m_deferredMedia;
   QHash<QString, PendingBlobDownload*> m_activeDownloads;
   QHash<quint64, AlbumUpload*> m_activeAlbums;
   QHash<uint32_t, PendingMessageStatus> m_pendingStatuses;

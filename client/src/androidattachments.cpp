@@ -127,11 +127,19 @@ void AndroidAttachments::load(bool files, int offset, int generation,
   }));
 }
 
+void AndroidAttachments::lockSession() {
+  ++session;
+  ++previewId;
+  previewFile.clear();
+  recentDocuments.clear();
+}
+
 void AndroidAttachments::prepare(const QVariantList& items, int generation) {
   auto* watcher = new QFutureWatcher<QStringList>(this);
   connect(watcher, &QFutureWatcherBase::finished, this,
-          [this, watcher, generation] {
-            emit prepared(generation, watcher->result());
+          [this, watcher, generation, current = session] {
+            if (session == current) emit prepared(generation, watcher->result());
+            else for (const auto& path : watcher->result()) apppaths::removeStagedFile(path);
             watcher->deleteLater();
           });
   watcher->setFuture(QtConcurrent::run([items, recent = recentDocuments] {
@@ -159,7 +167,11 @@ void AndroidAttachments::browse(bool media, int generation) {
       this, {}, {},
       media ? QStringLiteral("Media (*.jpg *.png *.mp4)")
             : QStringLiteral("All files (*)"),
-      [this, generation, media](const QStringList& paths) {
+      [this, generation, media, current = session](const QStringList& paths) {
+        if (session != current) {
+          for (const auto& path : paths) apppaths::removeStagedFile(path);
+          return;
+        }
         if (!media) {
           for (const auto& path : paths) recentDocuments.prepend(path);
           recentDocuments = recentDocuments.mid(0, 30);
@@ -169,8 +181,9 @@ void AndroidAttachments::browse(bool media, int generation) {
 }
 
 QString AndroidAttachments::cameraPath() const {
-  QDir dir(apppaths::tempDirectory());
-  if (!dir.mkpath(".")) return {};
+  const auto root = apppaths::stagingDirectory();
+  QDir dir(root);
+  if (root.isEmpty() || !dir.mkpath(".")) return {};
   return dir.filePath("IMG_" + QUuid::createUuid().toString(QUuid::Id128) +
                       ".jpg");
 }
@@ -205,8 +218,9 @@ void AndroidAttachments::preview(const QString& uri) {
 
 bool AndroidAttachments::recordVideo(QMediaRecorder* recorder) const {
   if (!recorder) return false;
-  QDir dir(apppaths::tempDirectory());
-  if (!dir.mkpath(".")) return false;
+  const auto root = apppaths::stagingDirectory();
+  QDir dir(root);
+  if (root.isEmpty() || !dir.mkpath(".")) return false;
   const auto name =
       "VID_" + QUuid::createUuid().toString(QUuid::Id128) + ".mp4";
   QMediaFormat format(QMediaFormat::MPEG4);

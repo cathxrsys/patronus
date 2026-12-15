@@ -1,5 +1,8 @@
 #pragma once
 
+#include "arcfile.h"
+#include "apppaths.h"
+#include <QDir>
 #include <QByteArray>
 #include <QFileInfo>
 #include <QList>
@@ -15,6 +18,7 @@ struct FileMessageData {
   QString fileSha256;
   QString fileKey;
   QString localPath;
+  QString localKey;  // Only for imported legacy plaintext with a distinct wire key.
   QString encryption;
   quint64 blobSize = 0;
   QString mediaType;
@@ -76,7 +80,12 @@ inline nlohmann::json toJson(const FileMessageData& data) {
   json["file_size"] = static_cast<uint64_t>(data.fileSize);
   json["file_sha256"] = data.fileSha256.toStdString();
   json["file_key"] = data.fileKey.toStdString();
-  json["local_path"] = data.localPath.toStdString();
+  if (arc::managed(data.localPath)) {
+    json["vault_path"] = QDir(apppaths::filesDirectory()).relativeFilePath(data.localPath).toStdString();
+    if (!data.localKey.isEmpty()) json["local_key"] = data.localKey.toStdString();
+  } else {
+    json["local_path"] = data.localPath.toStdString();
+  }
   json["encryption"] = data.encryption.toStdString();
   json["blob_size"] = static_cast<uint64_t>(data.blobSize);
   json["media_type"] = data.mediaType.toStdString();
@@ -117,6 +126,20 @@ inline QByteArray serialize(const FileMessageData& data) {
   return QByteArray::fromStdString(toJson(data).dump());
 }
 
+// Only persisted, local metadata may register file keys. fromJson() also
+// parses messages supplied by peers and must never trust paths from them.
+inline void restoreLocal(const nlohmann::json& json, FileMessageData* out) {
+  fromJson(json, out);
+  const auto relative = QString::fromStdString(json.value("vault_path", std::string()));
+  if (relative.isEmpty()) return;
+  const auto path = QDir(apppaths::filesDirectory()).filePath(relative);
+  if (!arc::managed(path) || QDir::cleanPath(path) != path) return;
+  out->localPath = path;
+  out->localKey = QString::fromStdString(json.value("local_key", std::string()));
+  arc::remember(path, out->localKey.isEmpty() ? out->fileKey : out->localKey,
+                out->fileSize, out->fileName);
+}
+
 inline bool deserialize(const QByteArray& raw, FileMessageData* out) {
   if (out == nullptr || raw.isEmpty()) {
     return false;
@@ -127,7 +150,7 @@ inline bool deserialize(const QByteArray& raw, FileMessageData* out) {
     return false;
   }
 
-  fromJson(json, out);
+  restoreLocal(json, out);
   return true;
 }
 
@@ -159,7 +182,7 @@ inline bool deserializeAlbum(const QByteArray& raw, AlbumMessageData* out) {
         continue;
       }
       FileMessageData item;
-      fromJson(itemJson, &item);
+      restoreLocal(itemJson, &item);
       out->items.append(item);
     }
   }

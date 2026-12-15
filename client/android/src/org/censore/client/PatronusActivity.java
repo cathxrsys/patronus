@@ -38,6 +38,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsAnimation;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputConnectionWrapper;
 import android.view.inputmethod.InputMethodManager;
@@ -177,6 +178,7 @@ public class PatronusActivity extends QtActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
             defaultNavigationBarContrast = getWindow().isNavigationBarContrastEnforced();
         Log.d(TAG, "Activity created");
@@ -664,6 +666,10 @@ public class PatronusActivity extends QtActivity {
     // ImhSensitiveData=0x2, ImhNoAutoUppercase=0x4, ImhNoPredictiveText=0x40.
     // (Qt 5 used different values like ImhMultiLine=0x4000 — do not use those.)
     private static int imhToAndroidInputType(int imhHints) {
+        if ((imhHints & 0x1) != 0) { // Qt::ImhHiddenText
+            return InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        }
         if ((imhHints & 0x10000) != 0) { // Qt::ImhDigitsOnly
             return InputType.TYPE_CLASS_NUMBER;
         }
@@ -674,6 +680,9 @@ public class PatronusActivity extends QtActivity {
         return inputType;
     }
     private static int imhToAndroidImeOptions(int imhHints) {
+        if ((imhHints & 0x1) != 0) {
+            return EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_FLAG_NO_EXTRACT_UI;
+        }
         if ((imhHints & 0x400) != 0) { // Qt 6: ImhMultiLine = 0x400
             return 0x40000000;          // IME_FLAG_NO_ENTER_ACTION
         }
@@ -702,6 +711,16 @@ public class PatronusActivity extends QtActivity {
             // requestFocus triggers Qt lambda$2 synchronously (resets m_imeOptions to 0).
             // showSoftInput sets mServedView = target via checkFocus (sync).
             target.requestFocus();
+            // Qt reuses one view for all QML fields. Set password options before
+            // the keyboard can request its first EditorInfo for this editor.
+            if (qtEt != null && (mPendingImhHints & 0x1) != 0) {
+                try {
+                    configureEditor(qtEt, mPendingImhHints, false);
+                } catch (ReflectiveOperationException e) {
+                    Log.w(TAG_NC, "Could not set password input options", e);
+                    return;
+                }
+            }
             imm.showSoftInput(target, InputMethodManager.SHOW_IMPLICIT);
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -975,6 +994,13 @@ public class PatronusActivity extends QtActivity {
         } catch (IOException | SecurityException | IllegalArgumentException ignored) {
             return "";
         }
+    }
+
+    public void setScreenPrivacy(boolean secure) {
+        runOnUiThread(() -> {
+            if (secure) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        });
     }
 
     public boolean openDocument(String path) {
@@ -1470,35 +1496,42 @@ public class PatronusActivity extends QtActivity {
     private InputConnection lastConfiguredConnection;
     private int lastConfiguredHints;
 
-    private void refreshWrappedEditor(InputMethodManager imm, View editor, boolean alreadyActive) {
-        try {
-            Class<?> cls = connectionField.getDeclaringClass();
-            if (optionsChangedField == null) {
-                inputTypeField = cls.getDeclaredField("m_inputType");
-                inputTypeField.setAccessible(true);
-                imeOptionsField = cls.getDeclaredField("m_imeOptions");
-                imeOptionsField.setAccessible(true);
-                Field changed = cls.getDeclaredField("m_optionsChanged");
-                changed.setAccessible(true);
-                optionsChangedField = changed;
-            }
-            InputConnection connection = (InputConnection) connectionField.get(editor);
-            int hints = mPendingImhHints;
-            int inputType = imhToAndroidInputType(hints);
-            int imeOptions = imhToAndroidImeOptions(hints);
-            if (alreadyActive && connection == lastConfiguredConnection && hints == lastConfiguredHints
-                    && inputTypeField.getInt(editor) == inputType && imeOptionsField.getInt(editor) == imeOptions
-                    && !optionsChangedField.getBoolean(editor)) return;
+    private boolean configureEditor(View editor, int hints, boolean alreadyActive)
+            throws ReflectiveOperationException {
+        if (optionsChangedField == null) {
+            Class<?> cls = Class.forName("org.qtproject.qt.android.QtEditText");
+            inputTypeField = cls.getDeclaredField("m_inputType");
+            inputTypeField.setAccessible(true);
+            imeOptionsField = cls.getDeclaredField("m_imeOptions");
+            imeOptionsField.setAccessible(true);
+            Field changed = cls.getDeclaredField("m_optionsChanged");
+            changed.setAccessible(true);
+            optionsChangedField = changed;
+        }
+        int inputType = imhToAndroidInputType(hints);
+        int imeOptions = imhToAndroidImeOptions(hints);
+        if (alreadyActive && inputTypeField.getInt(editor) == inputType
+                && imeOptionsField.getInt(editor) == imeOptions
+                && !optionsChangedField.getBoolean(editor)) return false;
+        inputTypeField.setInt(editor, inputType);
+        imeOptionsField.setInt(editor, imeOptions);
+        optionsChangedField.setBoolean(editor, true);
+        return true;
+    }
 
-            inputTypeField.setInt(editor, inputType);
-            imeOptionsField.setInt(editor, imeOptions);
-            optionsChangedField.setBoolean(editor, true);
+    private void refreshWrappedEditor(InputMethodManager imm, View editor, boolean alreadyActive) {
+        int hints = mPendingImhHints;
+        boolean passwordChanged = ((hints ^ lastConfiguredHints) & 0x1) != 0;
+        try {
+            InputConnection connection = (InputConnection) connectionField.get(editor);
+            if (!configureEditor(editor, hints, alreadyActive && connection == lastConfiguredConnection
+                    && hints == lastConfiguredHints)) return;
             lastConfiguredConnection = connection;
             lastConfiguredHints = hints;
         } catch (Exception e) {
             Log.w(TAG_NC, "Could not restore editor options", e);
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (!passwordChanged && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             imm.invalidateInput(editor);
         } else {
             imm.restartInput(editor);
@@ -1614,7 +1647,6 @@ public class PatronusActivity extends QtActivity {
         @Override
         public boolean setComposingText(CharSequence text, int newCursorPosition) {
             String newText = text != null ? text.toString() : "";
-            Log.d("NoComposing", "setComposingText '" + newText + "' cursor=" + newCursorPosition + " prevLen=" + mComposingLength);
             if (mComposingLength > 0) {
                 super.deleteSurroundingText(mComposingLength, 0);
             }
@@ -1625,13 +1657,11 @@ public class PatronusActivity extends QtActivity {
             }
             super.finishComposingText();
             mComposingLength = 0;
-            Log.d("NoComposing", "setComposingText done result=" + result);
             return result;
         }
 
         @Override
         public boolean commitText(CharSequence text, int newCursorPosition) {
-            Log.d("NoComposing", "commitText '" + text + "' prevLen=" + mComposingLength);
             if (mComposingLength > 0) {
                 super.deleteSurroundingText(mComposingLength, 0);
                 mComposingLength = 0;
@@ -1641,14 +1671,12 @@ public class PatronusActivity extends QtActivity {
 
         @Override
         public boolean finishComposingText() {
-            Log.d("NoComposing", "finishComposingText prevLen=" + mComposingLength);
             mComposingLength = 0;
             return super.finishComposingText();
         }
 
         @Override
         public boolean deleteSurroundingText(int beforeLength, int afterLength) {
-            Log.d("NoComposing", "deleteSurroundingText before=" + beforeLength + " after=" + afterLength + " prevLen=" + mComposingLength);
             if (mComposingLength > 0 && beforeLength > 0) {
                 mComposingLength = Math.max(0, mComposingLength - beforeLength);
             }
@@ -1657,16 +1685,9 @@ public class PatronusActivity extends QtActivity {
 
         @Override
         public boolean setComposingRegion(int start, int end) {
-            Log.d("NoComposing", "setComposingRegion " + start + "-" + end + " (suppressed)");
             return true;
         }
 
-        @Override
-        public boolean performEditorAction(int actionCode) {
-            Log.d("NoComposing", "performEditorAction actionCode=" + actionCode
-                    + " (DONE=6, SEND=4, GO=2, SEARCH=3, NONE=1, UNSPECIFIED=0)");
-            return super.performEditorAction(actionCode);
-        }
     }
     // --- end SwiftKey composing fix ---
 
