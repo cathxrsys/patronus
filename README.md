@@ -86,21 +86,31 @@ Legend: `✅` yes, `❌` no, `❗` partial / conditional / not clearly documente
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Patronus | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
 | Signal | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | ❗ | ✅ | ✅ |
-| WhatsApp | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ | ✅ | ✅ |
+| iMessage | ✅ | ✅ | ❗ | ❌ | ❗ | ❌ | ❌ | ✅ | ❗ |
+| WhatsApp | ✅ | ✅ | ❗ | ❌ | ✅ | ❌ | ❌ | ✅ | ✅ |
 | Telegram | ❗ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ✅ | ✅ |
 | Element / Matrix | ❗ | ❗ | ❗ | ✅ | ❗ | ✅ | ❗ | ✅ | ✅ |
 | MAX | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ |
 
+iMessage uses end-to-end encryption by default on Apple devices. [Local protection](https://www.apple.com/legal/privacy/data/en/messages/) depends on device security settings. With standard iCloud protection, [iCloud Backup can include the Messages encryption key](https://support.apple.com/en-us/102651).
+
+WhatsApp uses end-to-end encryption by default for personal chats. For backups in Google Drive or iCloud, [end-to-end encryption is optional](https://about.fb.com/news/2021/10/end-to-end-encrypted-backups-on-whatsapp/).
+
 ### Messaging And Collaboration
+
+The **Video Messages** column covers short, round videos recorded directly in chat, as in Telegram and WhatsApp. Regular video attachments count as **Media**. The Matrix row covers the [official Element clients](https://github.com/element-hq/element-meta/issues/3373).
 
 | Messenger | Text | Voice Messages | Video Messages | Voice Calls | Video Calls | Group Chats | Group Calls | Files | Media | Channels / Broadcast Walls |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Patronus | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ | ❌ | ✅ | ✅ | ❌ |
-| Signal | ✅ | ✅ | ❗ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
+| Signal | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
+| iMessage | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
 | WhatsApp | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Telegram | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Element / Matrix | ✅ | ✅ | ❗ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❗ |
+| Element / Matrix | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❗ |
 | MAX | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+
+In the Messages app, you can start a FaceTime audio or video call directly from a [one-on-one](https://support.apple.com/guide/iphone/iph7801d5771/ios) or [group](https://support.apple.com/guide/iphone/iph405ab67de/ios) iMessage chat.
 
 ### Identity And UX
 
@@ -108,6 +118,7 @@ Legend: `✅` yes, `❌` no, `❗` partial / conditional / not clearly documente
 | --- | --- | --- | --- | --- | --- | --- |
 | Patronus | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Signal | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| iMessage | ✅ | ✅ | ❗ | ✅ | ✅ | ✅ |
 | WhatsApp | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Telegram | ✅ | ✅ | ✅ | ✅ | ❗ | ✅ |
 | Element / Matrix | ✅ | ✅ | ✅ | ✅ | ✅ | ❗ |
@@ -1127,21 +1138,31 @@ Patronus — это мессенджер с приоритетом на безо
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Patronus | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
 | Signal | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | ❗ | ✅ | ✅ |
-| WhatsApp | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ | ✅ | ✅ |
+| iMessage | ✅ | ✅ | ❗ | ❌ | ❗ | ❌ | ❌ | ✅ | ❗ |
+| WhatsApp | ✅ | ✅ | ❗ | ❌ | ✅ | ❌ | ❌ | ✅ | ✅ |
 | Telegram | ❗ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ✅ | ✅ |
 | Element / Matrix | ❗ | ❗ | ❗ | ✅ | ❗ | ✅ | ❗ | ✅ | ✅ |
 | MAX | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ |
 
+В iMessage на устройствах Apple сквозное шифрование включено по умолчанию. [Локальная защита](https://www.apple.com/legal/privacy/data/ru/messages/) зависит от настроек безопасности устройства. При стандартной защите iCloud [резервная копия может содержать ключ шифрования сообщений](https://support.apple.com/ru-ru/102651).
+
+В WhatsApp сквозное шифрование личной переписки включено по умолчанию. Для резервных копий в Google Drive или iCloud [его можно включить отдельно](https://about.fb.com/news/2021/10/end-to-end-encrypted-backups-on-whatsapp/).
+
 ### Сообщения и совместная работа
+
+**Видеосообщения** — это короткие «кружочки», которые записывают прямо в чате, как в Telegram и WhatsApp. Обычные видео учитываются в столбце **«Медиа»**. В строке Matrix оцениваются [официальные клиенты Element](https://github.com/element-hq/element-meta/issues/3373).
 
 | Мессенджер | Текст | Голосовые сообщения | Видеосообщения | Голосовые звонки | Видеозвонки | Групповые чаты | Групповые звонки | Файлы | Медиа | Каналы / стены / broadcast |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Patronus | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ | ❌ | ✅ | ✅ | ❌ |
-| Signal | ✅ | ✅ | ❗ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
+| Signal | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
+| iMessage | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
 | WhatsApp | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Telegram | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Element / Matrix | ✅ | ✅ | ❗ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❗ |
+| Element / Matrix | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❗ |
 | MAX | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+
+В приложении «Сообщения» можно начать аудио- или видеозвонок FaceTime прямо из [личного](https://support.apple.com/ru-ru/guide/iphone/iph7801d5771/27/ios/27) или [группового](https://support.apple.com/ru-ru/guide/iphone/iph405ab67de/27/ios/27) чата iMessage.
 
 ### Профиль и UX
 
@@ -1149,6 +1170,7 @@ Patronus — это мессенджер с приоритетом на безо
 | --- | --- | --- | --- | --- | --- | --- |
 | Patronus | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Signal | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| iMessage | ✅ | ✅ | ❗ | ✅ | ✅ | ✅ |
 | WhatsApp | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Telegram | ✅ | ✅ | ✅ | ✅ | ❗ | ✅ |
 | Element / Matrix | ✅ | ✅ | ✅ | ✅ | ✅ | ❗ |
