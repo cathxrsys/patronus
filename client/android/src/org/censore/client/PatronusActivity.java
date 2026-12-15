@@ -29,6 +29,7 @@ import android.os.VibratorManager;
 import android.provider.OpenableColumns;
 import android.provider.MediaStore;
 import android.graphics.Rect;
+import android.text.InputType;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewTreeObserver;
@@ -663,9 +664,12 @@ public class PatronusActivity extends QtActivity {
     // ImhSensitiveData=0x2, ImhNoAutoUppercase=0x4, ImhNoPredictiveText=0x40.
     // (Qt 5 used different values like ImhMultiLine=0x4000 — do not use those.)
     private static int imhToAndroidInputType(int imhHints) {
-        int inputType = 0x00000001; // TYPE_CLASS_TEXT
+        if ((imhHints & 0x10000) != 0) { // Qt::ImhDigitsOnly
+            return InputType.TYPE_CLASS_NUMBER;
+        }
+        int inputType = InputType.TYPE_CLASS_TEXT;
         if ((imhHints & 0x400) != 0) { // Qt 6: ImhMultiLine = 0x400
-            inputType |= 0x00020000;   // TYPE_TEXT_FLAG_MULTI_LINE
+            inputType |= InputType.TYPE_TEXT_FLAG_MULTI_LINE;
         }
         return inputType;
     }

@@ -4251,7 +4251,10 @@ Window {
             if (!field || !field.activeFocus)
                 return
             const top = field.mapToItem(viewport.contentItem, 0, 0).y
-            const bottom = top + field.height + 8
+            // The keyboard covers the navigation padding trimmed for floating controls.
+            const keyboardOverlap = AndroidSystemUi.edgeToEdge && AndroidSystemUi.keyboardHeight > 0
+                ? mainWindow.bottomInsetTrim : 0
+            const bottom = top + field.height + 8 + keyboardOverlap
             if (bottom > viewport.contentY + viewport.height)
                 viewport.contentY = Math.min(viewport.contentHeight - viewport.height, bottom - viewport.height)
             else if (top < viewport.contentY + 8)
@@ -10268,11 +10271,11 @@ Window {
                                 icon.source: "resources/fingerprint.svg"
                                 buttonColor: theme.accent
                                 backgroundColor: "transparent"
-                                hoverEnabled: true
+                                hoverEnabled: false
                                 background: Rectangle {
                                     radius: infoPubKeyButton.cornerRadius
                                     color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b,
-                                                   infoPubKeyButton.down ? 0.19 : infoPubKeyButton.hovered ? 0.13 : 0)
+                                                   infoPubKeyButton.down ? 0.19 : 0)
                                     Behavior on color { ColorAnimation { duration: 100 } }
                                 }
                                 readonly property string publicKey: Account.getPublicKey()
@@ -10471,50 +10474,6 @@ Window {
                             }
                         }
                         SettingsPanel {
-                            heading: qsTr("Code")
-                            BoolSetting {
-                                accentColor: theme.accent
-                                settingName: "useThemeCodeBackground"
-                                settingText: qsTr("Use the active theme's background")
-                                defaultValue: true
-                                onToggled: checked => mainWindow.useThemeCodeBackground = checked
-                            }
-                            SettingsAdjustment {
-                                label: qsTr("Font size") + "\u00a0\u00a0" + codePreferences.pixelSize
-                                key: "pixelSize"
-                                preferences: codePreferences
-                                range: codePreferences.range
-                                accentColor: theme.accent
-                                settingsFontFamily: geologicaFont.name
-                            }
-                            PreviewConversation {
-                                id: codePreview
-                                readonly property int inset: Platform.isMobile ? 10 : 14
-                                Layout.fillWidth: true
-                                implicitHeight: sampleBubble.height + 2 * inset
-                                PreviewBubble {
-                                    id: sampleBubble
-                                    wallpaper: codePreview.wallpaper
-                                    x: codePreview.inset
-                                    y: codePreview.inset
-                                    width: parent.width - 2 * codePreview.inset
-                                    height: sampleCode.implicitHeight + 16
-                                    CodeBlock {
-                                        id: sampleCode
-                                        x: 8
-                                        y: 8
-                                        width: parent.width - 16
-                                        host: mainWindow
-                                        backdrop: codePreview.wallpaper
-                                        mobile: Platform.isMobile
-                                        language: "python"
-                                        code: "def stars(n):\n    return \"*\" * n\n\nprint(stars(5))"
-                                        onCopyCode: text => ClipboardHelper.setText(text)
-                                    }
-                                }
-                            }
-                        }
-                        SettingsPanel {
                             visible: Platform.isDesktop
                             heading: qsTr("Chats")
                             BoolSetting {
@@ -10647,6 +10606,50 @@ Window {
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: active ? 204 : 0
                                 sourceComponent: GlassPreview {}
+                            }
+                        }
+                        SettingsPanel {
+                            heading: qsTr("Code")
+                            BoolSetting {
+                                accentColor: theme.accent
+                                settingName: "useThemeCodeBackground"
+                                settingText: qsTr("Use the active theme's background")
+                                defaultValue: true
+                                onToggled: checked => mainWindow.useThemeCodeBackground = checked
+                            }
+                            SettingsAdjustment {
+                                label: qsTr("Font size") + "\u00a0\u00a0" + codePreferences.pixelSize
+                                key: "pixelSize"
+                                preferences: codePreferences
+                                range: codePreferences.range
+                                accentColor: theme.accent
+                                settingsFontFamily: geologicaFont.name
+                            }
+                            PreviewConversation {
+                                id: codePreview
+                                readonly property int inset: Platform.isMobile ? 10 : 14
+                                Layout.fillWidth: true
+                                implicitHeight: sampleBubble.height + 2 * inset
+                                PreviewBubble {
+                                    id: sampleBubble
+                                    wallpaper: codePreview.wallpaper
+                                    x: codePreview.inset
+                                    y: codePreview.inset
+                                    width: parent.width - 2 * codePreview.inset
+                                    height: sampleCode.implicitHeight + 16
+                                    CodeBlock {
+                                        id: sampleCode
+                                        x: 8
+                                        y: 8
+                                        width: parent.width - 16
+                                        host: mainWindow
+                                        backdrop: codePreview.wallpaper
+                                        mobile: Platform.isMobile
+                                        language: "python"
+                                        code: "def stars(n):\n    return \"*\" * n\n\nprint(stars(5))"
+                                        onCopyCode: text => ClipboardHelper.setText(text)
+                                    }
+                                }
                             }
                         }
                     }

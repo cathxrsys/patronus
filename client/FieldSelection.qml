@@ -81,7 +81,7 @@ Item {
             if (host.lastKeyboardTarget === editor && AndroidSystemUi.keyboardHeight > 0)
                 return
             host.lastKeyboardTarget = editor
-            if (masked || (editor.inputMethodHints & Qt.ImhDigitsOnly))
+            if (masked)
                 InputMethod.show()
             else
                 AndroidSystemUi.showKeyboardWithHints(editor.inputMethodHints)

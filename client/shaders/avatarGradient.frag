@@ -17,7 +17,8 @@ void main()
     float diagonal = 0.10 * (1.0 - smoothstep(0.0, 1.0, diagonalPosition));
     float highlightPosition = 0.5 - dot(p, vec2(0.939693, -0.342020));
     float highlight = 0.11 * pow(1.0 - smoothstep(0.0, 0.72, highlightPosition), 2.0);
-    float alpha = 1.0 - (1.0 - vertical) * (1.0 - diagonal) * (1.0 - highlight);
+    const float strength = 0.5;
+    float alpha = strength * (1.0 - (1.0 - vertical) * (1.0 - diagonal) * (1.0 - highlight));
 
     // Dither the combined gradient before it is rounded to framebuffer precision.
     float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
