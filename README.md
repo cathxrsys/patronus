@@ -106,7 +106,7 @@ Legend: `✅` yes, `❌` no, `❗` partial / conditional / not clearly documente
 
 | Messenger | Emoji | Reactions | Name / Bio | Avatars | Key Verification | Modern UI |
 | --- | --- | --- | --- | --- | --- | --- |
-| Patronus | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| Patronus | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Signal | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | WhatsApp | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Telegram | ✅ | ✅ | ✅ | ✅ | ❗ | ✅ |
@@ -1136,7 +1136,7 @@ Patronus — это мессенджер с приоритетом на безо
 
 | Мессенджер | Эмодзи | Реакции | Имя / био | Аватары | Верификация ключей | Современный UI |
 | --- | --- | --- | --- | --- | --- | --- |
-| Patronus | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| Patronus | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Signal | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | WhatsApp | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Telegram | ✅ | ✅ | ✅ | ✅ | ❗ | ✅ |
