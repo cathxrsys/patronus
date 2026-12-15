@@ -656,8 +656,8 @@
         <translation>O</translation>
     </message>
     <message>
-        <source>No chats yet</source>
-        <translation>Aún no hay chats</translation>
+        <source>Add your first contact</source>
+        <translation>Añade tu primer contacto</translation>
     </message>
     <message>
         <location filename="../Main.qml" line="+1113"/>
@@ -1240,6 +1240,22 @@ Puedes compararla con la huella que se muestra en su dispositivo.</translation>
         <location line="+54"/>
         <source>Clear history</source>
         <translation>Borrar historial</translation>
+    </message>
+    <message>
+        <source>Clear chat</source>
+        <translation>Vaciar chat</translation>
+    </message>
+    <message>
+        <source>Clear the chat history for both of you?</source>
+        <translation>¿Borrar el historial del chat para ambos?</translation>
+    </message>
+    <message>
+        <source>Delete all saved messages on this device?</source>
+        <translation>¿Eliminar todos los mensajes guardados en este dispositivo?</translation>
+    </message>
+    <message>
+        <source>Remove this chat and end the session?</source>
+        <translation>¿Eliminar este chat y finalizar la sesión?</translation>
     </message>
     <message>
         <location line="+350"/>

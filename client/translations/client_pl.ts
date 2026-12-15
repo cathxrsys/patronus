@@ -656,8 +656,8 @@
         <translation>LUB</translation>
     </message>
     <message>
-        <source>No chats yet</source>
-        <translation>Nie masz jeszcze czatów</translation>
+        <source>Add your first contact</source>
+        <translation>Dodaj pierwszy kontakt</translation>
     </message>
     <message>
         <location filename="../Main.qml" line="+1113"/>
@@ -1240,6 +1240,22 @@ Możesz porównać go z odciskiem wyświetlanym na ich urządzeniu.</translation
         <location line="+54"/>
         <source>Clear history</source>
         <translation>Wyczyść historię</translation>
+    </message>
+    <message>
+        <source>Clear chat</source>
+        <translation>Wyczyść czat</translation>
+    </message>
+    <message>
+        <source>Clear the chat history for both of you?</source>
+        <translation>Wyczyścić historię czatu u obu osób?</translation>
+    </message>
+    <message>
+        <source>Delete all saved messages on this device?</source>
+        <translation>Usunąć wszystkie zapisane wiadomości na tym urządzeniu?</translation>
+    </message>
+    <message>
+        <source>Remove this chat and end the session?</source>
+        <translation>Usunąć ten czat i zakończyć sesję?</translation>
     </message>
     <message>
         <location line="+350"/>

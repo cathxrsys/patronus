@@ -656,8 +656,8 @@
         <translation>OF</translation>
     </message>
     <message>
-        <source>No chats yet</source>
-        <translation>Nog geen chats</translation>
+        <source>Add your first contact</source>
+        <translation>Voeg je eerste contact toe</translation>
     </message>
     <message>
         <location filename="../Main.qml" line="+1113"/>
@@ -1240,6 +1240,22 @@ U kunt deze vergelijken met de vingerafdruk op hun apparaat.</translation>
         <location line="+54"/>
         <source>Clear history</source>
         <translation>Wis geschiedenis</translation>
+    </message>
+    <message>
+        <source>Clear chat</source>
+        <translation>Chat wissen</translation>
+    </message>
+    <message>
+        <source>Clear the chat history for both of you?</source>
+        <translation>De chatgeschiedenis voor jullie beiden wissen?</translation>
+    </message>
+    <message>
+        <source>Delete all saved messages on this device?</source>
+        <translation>Alle opgeslagen berichten op dit apparaat verwijderen?</translation>
+    </message>
+    <message>
+        <source>Remove this chat and end the session?</source>
+        <translation>Deze chat verwijderen en de sessie beëindigen?</translation>
     </message>
     <message>
         <location line="+350"/>

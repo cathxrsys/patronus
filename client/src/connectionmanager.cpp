@@ -1786,6 +1786,7 @@ void ConnectionManager::onContactRemove(const QString& serverId,
 
 void ConnectionManager::onClearHistory(const QString& serverId,
                                        const QString& contactPubKey) {
+  if (savedchat::matches(serverId, contactPubKey)) return;
   qDebug() << "[ConnectionManager] [onClearHistory] Clear history request sent "
               "for contactPubKey"
            << contactPubKey << "on server" << serverId;

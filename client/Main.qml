@@ -4570,6 +4570,159 @@ Window {
             readonly property real menuLeftMargin: Platform.isMobile ? safeAreaProbe.SafeArea.margins.left + 8 : 0
             readonly property real menuRightMargin: Platform.isMobile ? safeAreaProbe.SafeArea.margins.right + 8 : 0
             readonly property real menuBottomMargin: Platform.isMobile ? safeAreaProbe.SafeArea.margins.bottom + stack.inputInset + 8 : 0
+            component FirstContactInvite: ColumnLayout {
+                id: invite
+                required property bool active
+                required property real qrSize
+                visible: emptyInvite.active && emptyInvite.valid
+                spacing: 10
+                ContactInviteQr {
+                    id: emptyInvite
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: invite.qrSize
+                    Layout.preferredHeight: Layout.preferredWidth
+                    active: invite.active
+                }
+                ContactCodeField {
+                    compact: true
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.fillWidth: false
+                    Layout.preferredWidth: Math.ceil(inviteCaption.contentWidth) + 2 * horizontalPadding
+                    payload: emptyInvite.text
+                }
+                Text {
+                    id: inviteCaption
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: Math.min(invite.width, Platform.isMobile ? 260 : 166)
+                    text: qsTr("Let your contact scan this code to add you.")
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    color: theme.halfAccent
+                    font.family: geologicaFont.name
+                    font.pixelSize: Platform.isMobile ? 14 : 15
+                }
+            }
+
+            component FirstContactActions: ColumnLayout {
+                id: actions
+                required property int headingSize
+                spacing: Platform.isMobile ? 8 : 12
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("Add your first contact")
+                    wrapMode: Text.Wrap
+                    color: theme.text
+                    font.family: geologicaFont.name
+                    font.pixelSize: actions.headingSize
+                    font.weight: Font.DemiBold
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("Scan your contact's QR code, or paste their contact code to add them.")
+                    wrapMode: Text.Wrap
+                    color: theme.halfAccent
+                    font.family: geologicaFont.name
+                    font.pixelSize: Platform.isMobile ? 14 : 15
+                }
+                GridLayout {
+                    Layout.topMargin: 8
+                    Layout.alignment: Qt.AlignLeft
+                    Layout.minimumWidth: 0
+                    columns: actions.width >= addButton.implicitWidth + scanButton.implicitWidth + columnSpacing ? 2 : 1
+                    columnSpacing: 8
+                    rowSpacing: 4
+                    SettingsEntryButton {
+                        id: addButton
+                        text: qsTr("Add contact")
+                        onClicked: stack.push(addContactPage)
+                    }
+                    SettingsEntryButton {
+                        id: scanButton
+                        text: qsTr("Scan QR")
+                        secondary: true
+                        onClicked: stack.push(scanQrPage)
+                    }
+                }
+            }
+
+            component ChatConfirmation: Popup {
+                parent: Overlay.overlay
+                anchors.centerIn: Overlay.overlay
+                width: Math.min(390, mainWindow.width - 40)
+                padding: 20
+                modal: true
+                focus: true
+                closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+                Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
+                background: Rectangle {
+                    radius: 16
+                    color: theme.background
+                    PanelBorder { edgeColor: mainWindow.messageBubbleRim }
+                }
+            }
+
+            ChatConfirmation {
+                id: chatActionDialog
+                property string server
+                property string peer
+                property bool removing
+                property bool saved
+
+                function ask(removeChat) {
+                    const contact = mainPagePage.openContact
+                    if (!contact || (removeChat && contact.savedChat)) return
+                    server = contact.server
+                    peer = contact.pubkeyFingerprint
+                    removing = removeChat
+                    saved = contact.savedChat
+                    open()
+                }
+                function confirm() {
+                    close()
+                    if (!messageModel.isCurrentChat(server, peer) || !contactsModel.hasContact(server, peer))
+                        return
+                    if (messageModel.indexOfMessageId(voiceMessageManager.playingMessageId) >= 0)
+                        voiceMessageManager.stopPlayback()
+                    if (removing) {
+                        mainPagePage.closeCurrentChat()
+                        MainSignals.emitContactRemove(server, peer)
+                    } else {
+                        replyDraft.clear()
+                        MainSignals.emitClearHistory(server, peer)
+                        if (mainPagePage.isMobileLayout && mainPagePage.mobilePane === mainPagePage.mobilePaneInfo)
+                            mainPagePage.navigateMobileBack()
+                    }
+                }
+                contentItem: ColumnLayout {
+                    spacing: 20
+                    Text {
+                        Layout.fillWidth: true
+                        text: chatActionDialog.removing ? qsTr("Remove this chat and end the session?")
+                            : chatActionDialog.saved ? qsTr("Delete all saved messages on this device?")
+                            : qsTr("Clear the chat history for both of you?")
+                        wrapMode: Text.Wrap
+                        font.family: geologicaFont.name
+                        font.weight: Font.Medium
+                        font.pixelSize: 17
+                        color: theme.accent
+                    }
+                    RowLayout {
+                        spacing: 8
+                        EntryButton {
+                            text: qsTr("Cancel")
+                            secondary: true
+                            onClicked: chatActionDialog.close()
+                        }
+                        EntryButton {
+                            id: confirmChatAction
+                            text: chatActionDialog.removing ? qsTr("Remove chat") : qsTr("Clear")
+                            fillColor: theme.redAccent
+                            onClicked: chatActionDialog.confirm()
+                        }
+                    }
+                }
+            }
+
             component ChatContextMenu: BubbleMenu {
                 host: mainWindow
                 compact: Platform.isDesktop
@@ -4582,6 +4735,7 @@ Window {
             readonly property int mobilePaneChat: 1
             readonly property int mobilePaneInfo: 2
             property int mobilePane: mobilePaneChats
+            readonly property bool onlySavedChat: chats.count === 1 && contactsModel.isSaved(0)
             // Exposed so the root-level bottom nav bar (which overlays the whole
             // StackView) can tell when this page is showing the chats list.
             readonly property bool atChatsList: mobilePane === mobilePaneChats
@@ -4710,6 +4864,14 @@ Window {
 
             // Dismiss chat popups before navigating away from the chat.
             function closeComposerPopupIfOpen() {
+                if (chatActionDialog.visible) {
+                    chatActionDialog.close()
+                    return true
+                }
+                if (chatHeaderMenu.visible) {
+                    chatHeaderMenu.close()
+                    return true
+                }
                 if (reactionPicker.visible) {
                     reactionPicker.close()
                     return true
@@ -4814,9 +4976,13 @@ Window {
                         id: sideBar
                         visible: !mainPagePage.isMobileLayout || mainPagePage.mobilePane === mainPagePage.mobilePaneChats
                         readonly property bool fullWidth: mainPagePage.isMobileLayout || chats.count === 0
-                        Layout.preferredWidth: fullWidth ? parent.width : mainPagePage.sideBarWidth
-                        Layout.minimumWidth: fullWidth ? 0 : mainPagePage.sideBarWidth
-                        Layout.maximumWidth: fullWidth ? parent.width : mainPagePage.sideBarWidth
+                        // Leave room for the first-contact prompt in narrow windows.
+                        readonly property real paneWidth: mainPagePage.onlySavedChat
+                            ? Math.min(mainPagePage.sideBarWidth, Math.max(250, chatColumns.width - 312))
+                            : mainPagePage.sideBarWidth
+                        Layout.preferredWidth: fullWidth ? parent.width : paneWidth
+                        Layout.minimumWidth: fullWidth ? 0 : paneWidth
+                        Layout.maximumWidth: fullWidth ? parent.width : paneWidth
                         Layout.preferredHeight: parent.height
                         Layout.maximumHeight: parent.height
                         Layout.alignment: Qt.AlignLeft
@@ -4922,141 +5088,6 @@ Window {
                                 }
                             }
                         }
-                        Flickable {
-                            id: emptyChats
-                            visible: chats.count === 0
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            bottomMargin: updatePill.visible ? updatePill.height + updatePill.anchors.bottomMargin + 8 : (mainPagePage.isMobileLayout ? bottomNavBar.occupiedHeight + mainWindow.safeBottomInset : 0)
-                            clip: true
-                            contentWidth: width
-                            contentHeight: mainPagePage.isMobileLayout
-                                ? Math.max(height - bottomMargin, emptyContent.y + emptyContent.implicitHeight + 12)
-                                : Math.max(height, emptyContent.implicitHeight + 32)
-                            interactive: contentHeight + bottomMargin > height
-                            boundsBehavior: Flickable.StopAtBounds
-
-                            GridLayout {
-                                id: emptyContent
-                                readonly property bool wide: emptyChats.width >= 680 && !mainPagePage.isMobileLayout
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                y: mainPagePage.isMobileLayout ? 24 : (parent.height - height) / 2
-                                width: Math.min(wide && qrChoice.visible ? 808 : 360, Math.max(0, emptyChats.width - 48))
-                                columns: wide && qrChoice.visible ? 3 : 1
-                                columnSpacing: wide ? 32 : 0
-                                rowSpacing: wide ? 0 : 16
-
-                                ColumnLayout {
-                                    id: qrChoice
-                                    visible: emptyInvite.active && emptyInvite.valid
-                                    Layout.column: 0
-                                    Layout.row: emptyContent.wide ? 0 : 2
-                                    Layout.alignment: mainPagePage.isMobileLayout ? Qt.AlignCenter : Qt.AlignVCenter
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 280
-                                    spacing: 10
-                                    ContactInviteQr {
-                                        id: emptyInvite
-                                        Layout.alignment: Qt.AlignHCenter
-                                        Layout.preferredWidth: Math.min(emptyContent.width, emptyContent.wide ? 272 : (mainPagePage.isMobileLayout ? 296 : 184))
-                                        Layout.preferredHeight: Layout.preferredWidth
-                                        active: emptyChats.visible && mainPagePage.homeServerConnected
-                                    }
-                                    ContactCodeField {
-                                        compact: true
-                                        Layout.alignment: Qt.AlignHCenter
-                                        Layout.fillWidth: false
-                                        Layout.preferredWidth: Math.ceil(inviteCaption.contentWidth) + 2 * horizontalPadding
-                                        payload: emptyInvite.text
-                                    }
-                                    Text {
-                                        id: inviteCaption
-                                        Layout.alignment: Qt.AlignHCenter
-                                        Layout.preferredWidth: Math.min(qrChoice.width, 166)
-                                        text: qsTr("Let your contact scan this code to add you.")
-                                        horizontalAlignment: Text.AlignHCenter
-                                        wrapMode: Text.Wrap
-                                        color: theme.halfAccent
-                                        font.family: geologicaFont.name
-                                        font.pixelSize: 15
-                                    }
-                                }
-
-                                Item {
-                                    id: choiceDivider
-                                    opacity: 0.72
-                                    visible: qrChoice.visible
-                                    Layout.column: emptyContent.wide ? 1 : 0
-                                    Layout.row: emptyContent.wide ? 0 : 1
-                                    Layout.topMargin: mainPagePage.isMobileLayout ? 16 : 0
-                                    Layout.alignment: Qt.AlignCenter
-                                    Layout.preferredWidth: emptyContent.wide ? orLabel.implicitWidth + 12 : Math.min(emptyContent.width, 244)
-                                    Layout.preferredHeight: emptyContent.wide ? 200 : orLabel.implicitHeight
-                                    Text {
-                                        id: orLabel
-                                        anchors.centerIn: parent
-                                        text: qsTr("OR")
-                                        color: theme.accent
-                                        font.family: geologicaFont.name
-                                        font.pixelSize: 13
-                                        font.weight: Font.DemiBold
-                                    }
-                                    Repeater {
-                                        model: 2
-                                        Rectangle {
-                                            required property int index
-                                            readonly property bool vertical: emptyContent.wide
-                                            width: vertical ? 1 : Math.max(0, orLabel.x - 12)
-                                            height: vertical ? Math.max(0, orLabel.y - 12) : 1
-                                            x: vertical ? Math.floor(choiceDivider.width / 2) : index * (choiceDivider.width - width)
-                                            y: vertical ? index * (choiceDivider.height - height) : Math.floor(choiceDivider.height / 2)
-                                            color: Qt.alpha(theme.accent, 0.16)
-                                        }
-                                    }
-                                }
-
-                                ColumnLayout {
-                                    Layout.column: emptyContent.wide && qrChoice.visible ? 2 : 0
-                                    Layout.row: 0
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: mainPagePage.isMobileLayout ? Math.min(280, emptyContent.width - 24) : 356
-                                    Layout.maximumWidth: mainPagePage.isMobileLayout ? Layout.preferredWidth : Infinity
-                                    Layout.alignment: Qt.AlignCenter
-                                    spacing: 12
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: qsTr("No chats yet")
-                                        wrapMode: Text.Wrap
-                                        color: theme.text
-                                        font.family: geologicaFont.name
-                                        font.pixelSize: emptyContent.wide ? 34 : 27
-                                        font.weight: Font.DemiBold
-                                    }
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: qsTr("Scan your contact's QR code, or paste their contact code to add them.")
-                                        wrapMode: Text.Wrap
-                                        color: theme.halfAccent
-                                        font.family: geologicaFont.name
-                                        font.pixelSize: 15
-                                    }
-                                    RowLayout {
-                                        Layout.topMargin: 8
-                                        Layout.alignment: Qt.AlignLeft
-                                        spacing: 8
-                                        SettingsEntryButton {
-                                            text: qsTr("Add contact")
-                                            onClicked: stack.push(addContactPage)
-                                        }
-                                        SettingsEntryButton {
-                                            text: qsTr("Scan QR")
-                                            secondary: true
-                                            onClicked: stack.push(scanQrPage)
-                                        }
-                                    }
-                                }
-                            }
-                        }
                         ListView { // chats list
                             id: chats
                             readonly property var dateLocale: Qt.locale(languageChanger.currentLocale)
@@ -5083,10 +5114,41 @@ Window {
                             visible: count > 0
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            // Trailing space so the last chat can scroll clear of the
-                            // floating bottom nav bar (mobile) instead of hiding behind it.
-                            bottomMargin: updatePill.visible ? updatePill.height + updatePill.anchors.bottomMargin + 8 : (mainPagePage.isMobileLayout ? bottomNavBar.occupiedHeight + 16 : 0)
+                            readonly property int rowHeight: 72
+                            readonly property bool showFirstContact: mainPagePage.isMobileLayout && mainPagePage.onlySavedChat
+                            readonly property real overlayHeight: updatePill.visible
+                                ? updatePill.height + updatePill.anchors.bottomMargin + 8
+                                : mainPagePage.isMobileLayout ? bottomNavBar.occupiedHeight : 0
+                            // The first-contact footer reserves this space itself so its
+                            // caption clears the floating tabs even at positionViewAtEnd().
+                            bottomMargin: showFirstContact ? 0 : overlayHeight
+                                + (mainPagePage.isMobileLayout && !updatePill.visible ? 16 : 0)
                             model: contactsModel
+                            footer: showFirstContact ? firstContactFooter : addContactFooter
+                            Component {
+                                id: firstContactFooter
+                                Item {
+                                    width: chats.width
+                                    height: Math.max(prompt.implicitHeight + 32 + chats.overlayHeight,
+                                                     chats.height - chats.rowHeight)
+                                    ColumnLayout {
+                                        id: prompt
+                                        anchors.centerIn: parent
+                                        anchors.verticalCenterOffset: -chats.overlayHeight / 2
+                                        width: Math.min(380, parent.width - 32)
+                                        spacing: 16
+                                        FirstContactActions {
+                                            Layout.fillWidth: true
+                                            headingSize: 21
+                                        }
+                                        FirstContactInvite {
+                                            Layout.alignment: Qt.AlignHCenter
+                                            active: prompt.visible && mainPagePage.homeServerConnected
+                                            qrSize: Math.min(prompt.width, 272)
+                                        }
+                                    }
+                                }
+                            }
                             spacing: 6
                             currentIndex: -1
                             property Item draggedChat: null
@@ -5126,7 +5188,7 @@ Window {
                                 width: chats.width
                                 leftInset: 3
                                 rightInset: 3
-                                height: 72
+                                height: chats.rowHeight
                                 readonly property bool dragging: chats.draggedChat === chatDelegate
                                 z: dragging ? 3 : 1
                                 transform: Translate {
@@ -5520,13 +5582,13 @@ Window {
                                     }
                                 }
                             }
-                            footer: ItemDelegate {
+                            readonly property Component addContactFooter: ItemDelegate {
                                 id: addContactRow
                                 hoverEnabled: !mainPagePage.isMobileLayout
                                 width: chats.width
                                 leftInset: 3
                                 rightInset: 3
-                                height: 72 + chats.spacing
+                                height: chats.rowHeight + chats.spacing
                                 topInset: chats.spacing
                                 background: ChatRowBackground {
                                     visible: addContactRow.hovered || addContactRow.pressed
@@ -5646,7 +5708,7 @@ Window {
                             property real startWidth
                             onPressed: {
                                 startX = mapToItem(null, mouse.x, 0). x
-                                startWidth = mainPagePage. sideBarWidth
+                                startWidth = sideBar.width
                             }
                             onPositionChanged: {
                                 var mouseX = mapToItem(null, mouse.x, 0).x
@@ -5656,9 +5718,81 @@ Window {
                             }
                         }
                     }
-                    Item {
+                    Flickable {
+                        id: emptyChats
                         visible: !sideBar.fullWidth && chats.currentIndex === -1
                         Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        contentWidth: width
+                        contentHeight: emptyContent.visible ? Math.max(height, emptyContent.implicitHeight + 32) : height
+                        interactive: contentHeight > height
+                        boundsBehavior: Flickable.StopAtBounds
+
+                        GridLayout {
+                            id: emptyContent
+                            visible: mainPagePage.onlySavedChat
+                            readonly property bool wide: emptyChats.width >= 680
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: (emptyChats.contentHeight - height) / 2
+                            width: Math.min(wide && qrChoice.visible ? 808 : 360, Math.max(0, emptyChats.width - 48))
+                            columns: wide && qrChoice.visible ? 3 : 1
+                            columnSpacing: wide ? 32 : 0
+                            rowSpacing: wide ? 0 : 16
+
+                            FirstContactInvite {
+                                id: qrChoice
+                                active: emptyContent.visible && mainPagePage.homeServerConnected
+                                qrSize: Math.min(emptyContent.width, emptyContent.wide ? 272 : 184)
+                                Layout.column: 0
+                                Layout.row: emptyContent.wide ? 0 : 2
+                                Layout.alignment: Qt.AlignVCenter
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 280
+                            }
+
+                            Item {
+                                id: choiceDivider
+                                opacity: 0.72
+                                visible: qrChoice.visible
+                                Layout.column: emptyContent.wide ? 1 : 0
+                                Layout.row: emptyContent.wide ? 0 : 1
+                                Layout.alignment: Qt.AlignCenter
+                                Layout.preferredWidth: emptyContent.wide ? orLabel.implicitWidth + 12 : Math.min(emptyContent.width, 244)
+                                Layout.preferredHeight: emptyContent.wide ? 200 : orLabel.implicitHeight
+                                Text {
+                                    id: orLabel
+                                    anchors.centerIn: parent
+                                    text: qsTr("OR")
+                                    color: theme.accent
+                                    font.family: geologicaFont.name
+                                    font.pixelSize: 13
+                                    font.weight: Font.DemiBold
+                                }
+                                Repeater {
+                                    model: 2
+                                    Rectangle {
+                                        required property int index
+                                        readonly property bool vertical: emptyContent.wide
+                                        width: vertical ? 1 : Math.max(0, orLabel.x - 12)
+                                        height: vertical ? Math.max(0, orLabel.y - 12) : 1
+                                        x: vertical ? Math.floor(choiceDivider.width / 2) : index * (choiceDivider.width - width)
+                                        y: vertical ? index * (choiceDivider.height - height) : Math.floor(choiceDivider.height / 2)
+                                        color: Qt.alpha(theme.accent, 0.16)
+                                    }
+                                }
+                            }
+
+                            FirstContactActions {
+                                Layout.column: emptyContent.wide && qrChoice.visible ? 2 : 0
+                                Layout.row: 0
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.preferredWidth: 356
+                                Layout.alignment: Qt.AlignCenter
+                                headingSize: emptyContent.wide ? 34 : 27
+                            }
+                        }
                     }
                     Item { // mainChatContainer
                         id: mainChatContainer
@@ -6076,7 +6210,9 @@ Window {
                             ColumnLayout {
                                 anchors.fill: parent
                                 anchors.leftMargin: mainPagePage.isMobileLayout ? 102 : 60 + mainChatContainer.desktopContentInset
-                                anchors.rightMargin: mainPagePage.savedChatOpen ? 12 : mainPagePage.isMobileLayout ? 126 : parent.width - timerButton.x
+                                anchors.rightMargin: mainPagePage.savedChatOpen
+                                    ? (mainPagePage.isMobileLayout ? chatMenuButton.width + 10 : 12)
+                                    : mainPagePage.isMobileLayout ? 126 : parent.width - timerButton.x
                                 anchors.topMargin: 8
                                 anchors.bottomMargin: 10
                                 anchors.left: parent.left
@@ -6527,7 +6663,7 @@ Window {
                             } // chatMenuButton
                             BottomButton {
                                 id: chatMenuButton
-                                visible: mainPagePage.isMobileLayout && !mainPagePage.savedChatOpen
+                                visible: mainPagePage.isMobileLayout
                                 height: parent.height
                                 width: chatHeaderRect.actionWidth
                                 anchors.right: parent.right
@@ -6544,21 +6680,42 @@ Window {
                                     chatHeaderMenu.open()
                                 }
                             }
-                            BubbleMenu {
+                            ChatContextMenu {
                                 id: chatHeaderMenu
-                                host: mainWindow
                                 backdrop: messagesContainer
-                                compact: false
                                 transformOrigin: Item.TopRight
-                                topMargin: mainPagePage.menuTopMargin
-                                leftMargin: mainPagePage.menuLeftMargin
-                                rightMargin: mainPagePage.menuRightMargin
-                                bottomMargin: mainPagePage.menuBottomMargin
                                 width: Math.max(180, rowsSize.width)
+                                readonly property var contact: mainPagePage.openContact
+                                readonly property bool hasPeer: !!contact && !contact.savedChat
                                 BubbleMenu.Entry {
+                                    offered: chatHeaderMenu.hasPeer
                                     text: qsTr("Contact info")
                                     onTriggered: mainPagePage.showInfoPane()
                                     iconSource: "resources/info.svg"
+                                }
+                                BubbleMenu.Entry {
+                                    offered: chatHeaderMenu.hasPeer
+                                    readonly property bool muted: !!chatHeaderMenu.contact?.notificationsMuted
+                                    text: muted ? qsTr("Enable notifications") : qsTr("Mute notifications")
+                                    iconSource: muted ? "resources/bell.svg" : "resources/bell-off.svg"
+                                    onTriggered: {
+                                        const contact = chatHeaderMenu.contact
+                                        if (chatHeaderMenu.hasPeer)
+                                            contactsModel.setNotificationsMuted(contact.server, contact.pubkeyFingerprint, !muted)
+                                    }
+                                }
+                                BubbleMenu.Entry {
+                                    text: qsTr("Clear chat")
+                                    iconSource: "resources/clear.svg"
+                                    isRed: true
+                                    onTriggered: chatActionDialog.ask(false)
+                                }
+                                BubbleMenu.Entry {
+                                    offered: chatHeaderMenu.hasPeer
+                                    text: qsTr("Remove chat")
+                                    iconSource: "resources/remove.svg"
+                                    isRed: true
+                                    onTriggered: chatActionDialog.ask(true)
                                 }
                             }
                         }
@@ -6606,7 +6763,7 @@ Window {
                                     sharedMessageMenu.close()
                                 }
                             }
-                            Popup {
+                            ChatConfirmation {
                                 id: pinDialog
                                 property var targetId: 0
                                 property string server
@@ -6619,19 +6776,6 @@ Window {
                                     preview = mainWindow.pinLabel(messageModel.pinPreview(mid))
                                     privatePin.checked = false
                                     open()
-                                }
-                                parent: Overlay.overlay
-                                anchors.centerIn: Overlay.overlay
-                                width: Math.min(390, mainWindow.width - 40)
-                                padding: 20
-                                modal: true
-                                focus: true
-                                closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-                                Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
-                                background: Rectangle {
-                                    radius: 16
-                                    color: theme.background
-                                    PanelBorder { edgeColor: mainWindow.messageBubbleRim }
                                 }
                                 contentItem: ColumnLayout {
                                     spacing: 12
@@ -9492,7 +9636,9 @@ Window {
                     }
                     Rectangle { // rightBarPanel
                         id: rightBarPanel
-                        readonly property bool panelVisible: !mainPagePage.savedChatOpen && chats.currentIndex !== -1 && (mainPagePage.isMobileLayout ? mainPagePage.mobilePane === mainPagePage.mobilePaneInfo : mainWindow.width >= 1200)
+                        readonly property bool panelVisible: chats.currentIndex !== -1 && (mainPagePage.isMobileLayout
+                            ? !mainPagePage.savedChatOpen && mainPagePage.mobilePane === mainPagePage.mobilePaneInfo
+                            : mainWindow.width >= 1200)
                         Layout.preferredWidth: panelVisible ? (mainPagePage.isMobileLayout ? parent.width : rightBarWidth) : 0
                         Layout.minimumWidth: panelVisible ? (mainPagePage.isMobileLayout ? 0 : rightBarWidth) : 0
                         Layout.maximumWidth: panelVisible ? (mainPagePage.isMobileLayout ? parent.width : rightBarWidth) : 0
@@ -9563,29 +9709,24 @@ Window {
                                     Layout.preferredHeight: 70
                                     Layout.topMargin: 30
                                     Layout.alignment: Qt.AlignTop | Qt.AlignHCenter
-                                    showGradient: avatarLetter2.visible
+                                    showGradient: !headerAvatarImg.photo
                                     color: theme.minimumAccent
                                     layer.enabled: true
-                                    Text { // ! move to variables
-                                        id: avatarLetter2
+                                    ColorImage {
                                         anchors.centerIn: parent
-                                        text: contactsModel.getFirstName(chats.currentIndex).charAt(0)
+                                        visible: mainPagePage.savedChatOpen
+                                        width: 36
+                                        height: width
+                                        source: "resources/bookmark.svg"
+                                        accentColor: theme.accent
+                                    }
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: additionalNameText.firstName.charAt(0)
                                         font.pixelSize: 34
                                         font.family: geologicaFont.name
                                         color: theme.accent
-                                        visible: !contactsModel.getAvatarSource(chats.currentIndex).startsWith("image://avatars/")
-                                    }
-                                    Connections { // !
-                                        target: contactsModel
-                                        function onContactUpdated(index) {
-                                            if (index === chats.currentIndex) {
-                                                avatarLetter2.text = contactsModel.getFirstName(chats.currentIndex).charAt(0)
-                                                // Refresh visibility too: a live avatar arrival must
-                                                // hide this letter (the binding above only re-runs when
-                                                // the open chat changes, not on dataChanged).
-                                                avatarLetter2.visible = !contactsModel.getAvatarSource(chats.currentIndex).startsWith("image://avatars/")
-                                            }
-                                        }
+                                        visible: !mainPagePage.savedChatOpen && !headerAvatarImg.photo
                                     }
                                     Image {
                                         id: avatarImg2
@@ -9613,23 +9754,11 @@ Window {
                                         source: avatarImg2
                                         maskEnabled: true
                                         maskSource: mask2
-                                        // startsWith (not length > 0): the anonymous placeholder
-                                        // ("resources/avatars/anonymous.svg") also has length > 0 but
-                                        // isn't a real avatar, so the old check showed an empty masked
-                                        // circle for contacts with no avatar set.
-                                        visible: contactsModel.getAvatarSource(chats.currentIndex).startsWith("image://avatars/")
+                                        visible: headerAvatarImg.photo
                                         smooth: true
                                         antialiasing: true
                                         maskSpreadAtMin: 1.0
                                         maskThresholdMin: 0.6
-                                    }
-                                    Connections { // !
-                                        target: contactsModel
-                                        function onContactUpdated(index) {
-                                            if (index === chats.currentIndex) {
-                                                avatarMaskEffect2.visible = contactsModel.getAvatarSource(chats.currentIndex).startsWith("image://avatars/")
-                                            }
-                                        }
                                     }
                                     MouseArea {
                                         anchors.fill: parent
@@ -9650,7 +9779,7 @@ Window {
                                             currentServerConnected = currentServerId.length > 0 ? connections.isConnected(currentServerId) : false
                                         }
 
-                                        visible: currentServerId.length > 0 && (currentIsOnline || !currentServerConnected)
+                                        visible: !mainPagePage.savedChatOpen && currentServerId.length > 0 && (currentIsOnline || !currentServerConnected)
                                         width: 14
                                         height: 14
                                         radius: 7
@@ -9682,9 +9811,9 @@ Window {
                                 } // avatar
                                 StyledName { // firstName + lastName
                                     id: additionalNameText
-                                    firstName: contactsModel.getFirstName(chats.currentIndex)
-                                    lastName: contactsModel.getLastName(chats.currentIndex)
-                                    styleCss: contactsModel.getNameStyle(chats.currentIndex)
+                                    firstName: contactNameText.firstName
+                                    lastName: contactNameText.lastName
+                                    styleCss: contactNameText.styleCss
                                     pixelSize: 14
                                     fontFamily: "Roboto"
                                     fontWeight: Font.Medium
@@ -9707,7 +9836,7 @@ Window {
                                     Layout.topMargin: 30
                                     Layout.bottomMargin: 30
                                     Layout.alignment: Qt.AlignTop | Qt.AlignHCenter
-                                    visible: chats.model.get(chats.currentIndex).aboutMe.length > 0
+                                    visible: !mainPagePage.savedChatOpen && aboutText.text.length > 0
                                     Rectangle {
                                         Layout.alignment: Qt.AlignVCenter | Qt.AlignLeft
                                         Layout.preferredHeight: 50
@@ -9731,7 +9860,7 @@ Window {
                                         Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
                                         Layout.fillWidth: true
                                         id: aboutText
-                                        text: contactsModel.getAboutMe(chats.currentIndex)
+                                        text: mainPagePage.openContact?.aboutMe ?? ""
                                         font.pixelSize: 12
                                         font.family: "Roboto"
                                         font.weight: Font.Light
@@ -9739,18 +9868,10 @@ Window {
                                         Layout.leftMargin: 15
                                         Layout.rightMargin: 5
                                     }
-                                    Connections { // !
-                                        target: contactsModel
-                                        function onContactUpdated(index) {
-                                            if (index === chats.currentIndex) {
-                                                aboutText.text = contactsModel.getAboutMe(chats.currentIndex)
-                                                aboutContainer.visible = contactsModel.getAboutMe(chats.currentIndex).length > 0
-                                            }
-                                        }
-                                    }
                                 }
                                 ContactInfoButton {
                                     id: infoSecureButton
+                                    visible: !mainPagePage.savedChatOpen
                                     icon.source: "resources/secure.svg"
                                     text: qsTr("Chat is protected by end-to-end encryption")
                                     onClicked: {
@@ -9759,6 +9880,7 @@ Window {
                                 }
                                 ContactInfoButton {
                                     id: infoPubKeyButton
+                                    visible: !mainPagePage.savedChatOpen
                                     icon.source: "resources/fingerprint.svg"
                                     property string originalText: qsTr("Public key:\n") + contactsModel.getPubKeyFingerprint(chats.currentIndex)
                                     text: qsTr("Public key:\n") + contactsModel.getPubKeyFingerprint(chats.currentIndex) // ! move to a variable
@@ -9777,6 +9899,7 @@ Window {
                                 }
                                 ContactInfoButton {
                                     id: infoSessionFingerprintButton
+                                    visible: !mainPagePage.savedChatOpen
 
                                     property string sessionFingerprint: contactsModel.getSessionFingerprint(chats.currentIndex)
 
@@ -9810,6 +9933,7 @@ Window {
                                 // }
                                 ContactInfoButton {
                                     id: infoServerButton
+                                    visible: !mainPagePage.savedChatOpen
                                     icon.source: "resources/server.svg"
                                     property string originalText: contactsModel.getServer(chats.currentIndex)
                                     text: contactsModel.getServer(chats.currentIndex)
@@ -9853,29 +9977,18 @@ Window {
                                 // }
                                 ContactInfoButton {
                                     id: removeChatButton
+                                    visible: !mainPagePage.savedChatOpen
                                     icon.source: "resources/remove.svg"
                                     buttonColor: theme.redAccent
                                     text: qsTr("Remove chat")
-                                    onClicked: {
-                                        MainSignals.emitContactRemove(
-                                            contactsModel.getServer(chats.currentIndex),
-                                            contactsModel.getPubKeyFingerprint(chats.currentIndex)
-                                        );
-                                    }
+                                    onClicked: chatActionDialog.ask(true)
                                 }
                                 ContactInfoButton {
                                     id: clearChatButton
                                     icon.source: "resources/clear.svg"
                                     buttonColor: theme.redAccent
                                     text: qsTr("Clear history")
-                                    onClicked: {
-                                        MainSignals.emitClearHistory(
-                                            contactsModel.getServer(chats.currentIndex),
-                                            contactsModel.getPubKeyFingerprint(chats.currentIndex)
-                                        );
-                                        if (mainPagePage.isMobileLayout)
-                                            mainPagePage.showChatPane()
-                                    }
+                                    onClicked: chatActionDialog.ask(false)
                                 }
                                 ContactInfoButton {
                                     id: donateRightButton

@@ -656,8 +656,8 @@
         <translation>SAU</translation>
     </message>
     <message>
-        <source>No chats yet</source>
-        <translation>Încă nu ai conversații</translation>
+        <source>Add your first contact</source>
+        <translation>Adaugă primul contact</translation>
     </message>
     <message>
         <location filename="../Main.qml" line="+1113"/>
@@ -1240,6 +1240,22 @@ Poți să o compari cu amprenta afișată pe dispozitivul lor.</translation>
         <location line="+54"/>
         <source>Clear history</source>
         <translation>Șterge istoric</translation>
+    </message>
+    <message>
+        <source>Clear chat</source>
+        <translation>Golește conversația</translation>
+    </message>
+    <message>
+        <source>Clear the chat history for both of you?</source>
+        <translation>Ștergi istoricul conversației pentru amândoi?</translation>
+    </message>
+    <message>
+        <source>Delete all saved messages on this device?</source>
+        <translation>Ștergi toate mesajele salvate pe acest dispozitiv?</translation>
+    </message>
+    <message>
+        <source>Remove this chat and end the session?</source>
+        <translation>Ștergi conversația și închei sesiunea?</translation>
     </message>
     <message>
         <location line="+350"/>

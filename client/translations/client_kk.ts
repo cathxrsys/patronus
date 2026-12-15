@@ -656,8 +656,8 @@
         <translation>НЕМЕСЕ</translation>
     </message>
     <message>
-        <source>No chats yet</source>
-        <translation>Әзірге чат жоқ</translation>
+        <source>Add your first contact</source>
+        <translation>Алғашқы контактіні қосыңыз</translation>
     </message>
     <message>
         <location filename="../Main.qml" line="+1113"/>
@@ -1240,6 +1240,22 @@ You can compare it with the fingerprint shown on their device.</source>
         <location line="+54"/>
         <source>Clear history</source>
         <translation>Тарихты өшіру</translation>
+    </message>
+    <message>
+        <source>Clear chat</source>
+        <translation>Чатты тазалау</translation>
+    </message>
+    <message>
+        <source>Clear the chat history for both of you?</source>
+        <translation>Чат тарихын екі тарап үшін де тазалайсыз ба?</translation>
+    </message>
+    <message>
+        <source>Delete all saved messages on this device?</source>
+        <translation>Осы құрылғыда сақталған барлық хабарларды жоясыз ба?</translation>
+    </message>
+    <message>
+        <source>Remove this chat and end the session?</source>
+        <translation>Осы чатты жойып, сеансты аяқтайсыз ба?</translation>
     </message>
     <message>
         <location line="+350"/>

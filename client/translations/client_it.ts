@@ -656,8 +656,8 @@
         <translation>OPPURE</translation>
     </message>
     <message>
-        <source>No chats yet</source>
-        <translation>Ancora nessuna chat</translation>
+        <source>Add your first contact</source>
+        <translation>Aggiungi il tuo primo contatto</translation>
     </message>
     <message>
         <location filename="../Main.qml" line="+1113"/>
@@ -1240,6 +1240,22 @@ Puoi confrontarla con l&apos;impronta mostrata sul loro dispositivo.</translatio
         <location line="+54"/>
         <source>Clear history</source>
         <translation>Cancella cronologia</translation>
+    </message>
+    <message>
+        <source>Clear chat</source>
+        <translation>Svuota chat</translation>
+    </message>
+    <message>
+        <source>Clear the chat history for both of you?</source>
+        <translation>Cancellare la cronologia della chat per entrambi?</translation>
+    </message>
+    <message>
+        <source>Delete all saved messages on this device?</source>
+        <translation>Eliminare tutti i messaggi salvati su questo dispositivo?</translation>
+    </message>
+    <message>
+        <source>Remove this chat and end the session?</source>
+        <translation>Eliminare questa chat e terminare la sessione?</translation>
     </message>
     <message>
         <location line="+350"/>

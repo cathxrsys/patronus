@@ -1178,8 +1178,8 @@
     </message>
     <message>
         <location line="+30" />
-        <source>No chats yet</source>
-        <translation>अभी कोई चैट नहीं है</translation>
+        <source>Add your first contact</source>
+        <translation>अपना पहला संपर्क जोड़ें</translation>
     </message>
     <message>
         <location line="+9" />
@@ -1427,6 +1427,22 @@
         <location line="+12" />
         <source>Clear history</source>
         <translation>इतिहास साफ़ करें</translation>
+    </message>
+    <message>
+        <source>Clear chat</source>
+        <translation>चैट साफ़ करें</translation>
+    </message>
+    <message>
+        <source>Clear the chat history for both of you?</source>
+        <translation>क्या आप दोनों के लिए चैट का इतिहास साफ़ करें?</translation>
+    </message>
+    <message>
+        <source>Delete all saved messages on this device?</source>
+        <translation>इस डिवाइस पर सेव किए गए सभी मैसेज मिटाएँ?</translation>
+    </message>
+    <message>
+        <source>Remove this chat and end the session?</source>
+        <translation>इस चैट को मिटाकर सत्र समाप्त करें?</translation>
     </message>
     <message>
         <location line="+61" />

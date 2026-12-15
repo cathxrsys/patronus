@@ -656,8 +656,8 @@
         <translation>或</translation>
     </message>
     <message>
-        <source>No chats yet</source>
-        <translation>暂无聊天</translation>
+        <source>Add your first contact</source>
+        <translation>添加第一位联系人</translation>
     </message>
     <message>
         <location filename="../Main.qml" line="+1113"/>
@@ -1240,6 +1240,22 @@ You can compare it with the fingerprint shown on their device.</source>
         <location line="+54"/>
         <source>Clear history</source>
         <translation>清除历史记录</translation>
+    </message>
+    <message>
+        <source>Clear chat</source>
+        <translation>清空聊天</translation>
+    </message>
+    <message>
+        <source>Clear the chat history for both of you?</source>
+        <translation>清空双方的聊天记录？</translation>
+    </message>
+    <message>
+        <source>Delete all saved messages on this device?</source>
+        <translation>删除此设备上所有已收藏的消息？</translation>
+    </message>
+    <message>
+        <source>Remove this chat and end the session?</source>
+        <translation>删除此聊天并结束会话？</translation>
     </message>
     <message>
         <location line="+350"/>

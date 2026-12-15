@@ -656,8 +656,8 @@
         <translation>TAI</translation>
     </message>
     <message>
-        <source>No chats yet</source>
-        <translation>Ei vielä keskusteluja</translation>
+        <source>Add your first contact</source>
+        <translation>Lisää ensimmäinen yhteystietosi</translation>
     </message>
     <message>
         <location filename="../Main.qml" line="+1113"/>
@@ -1240,6 +1240,22 @@ Voit verrata sitä heidän laitteellaan näkyvään sormenjälkeen.</translation
         <location line="+54"/>
         <source>Clear history</source>
         <translation>Tyhjennä historia</translation>
+    </message>
+    <message>
+        <source>Clear chat</source>
+        <translation>Tyhjennä keskustelu</translation>
+    </message>
+    <message>
+        <source>Clear the chat history for both of you?</source>
+        <translation>Tyhjennetäänkö keskusteluhistoria molemmilta?</translation>
+    </message>
+    <message>
+        <source>Delete all saved messages on this device?</source>
+        <translation>Poistetaanko kaikki tälle laitteelle tallennetut viestit?</translation>
+    </message>
+    <message>
+        <source>Remove this chat and end the session?</source>
+        <translation>Poistetaanko keskustelu ja lopetetaanko istunto?</translation>
     </message>
     <message>
         <location line="+350"/>

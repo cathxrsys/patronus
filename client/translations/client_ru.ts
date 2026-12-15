@@ -784,8 +784,8 @@
         <translation>ИЛИ</translation>
     </message>
     <message>
-        <source>No chats yet</source>
-        <translation>Пока нет чатов</translation>
+        <source>Add your first contact</source>
+        <translation>Добавьте первый контакт</translation>
     </message>
     <message>
         <location filename="../Main.qml" line="+1113"/>
@@ -1411,6 +1411,22 @@ You can compare it with the fingerprint shown on their device.</source>
         <translation>Очистить историю</translation>
     </message>
     <message>
+        <source>Clear chat</source>
+        <translation>Очистить чат</translation>
+    </message>
+    <message>
+        <source>Clear the chat history for both of you?</source>
+        <translation>Очистить историю чата у вас и собеседника?</translation>
+    </message>
+    <message>
+        <source>Delete all saved messages on this device?</source>
+        <translation>Удалить все сообщения из «Избранного» на этом устройстве?</translation>
+    </message>
+    <message>
+        <source>Remove this chat and end the session?</source>
+        <translation>Удалить чат и завершить сеанс связи с собеседником?</translation>
+    </message>
+    <message>
         <location line="+350"/>
         <location line="+10"/>
         <location line="+1030"/>
@@ -1961,7 +1977,7 @@ We cannot guarantee the confidentiality of correspondence if the device on which
     <message>
         <location line="+59"/>
         <source>Scan your contact&apos;s QR code, or paste their contact code to add them.</source>
-        <translation>Отсканируйте QR-код контакта или вставьте его код контакта, чтобы добавить его.</translation>
+        <translation>Отсканируйте QR-код собеседника или вставьте его код контакта.</translation>
     </message>
     <message>
         <location line="+19"/>

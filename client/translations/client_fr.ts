@@ -656,8 +656,8 @@
         <translation>OU</translation>
     </message>
     <message>
-        <source>No chats yet</source>
-        <translation>Aucune conversation pour le moment</translation>
+        <source>Add your first contact</source>
+        <translation>Ajoutez votre premier contact</translation>
     </message>
     <message>
         <location filename="../Main.qml" line="+1113"/>
@@ -1240,6 +1240,22 @@ Vous pouvez la comparer avec l&apos;empreinte affichée sur son appareil.</trans
         <location line="+54"/>
         <source>Clear history</source>
         <translation>Effacer l&apos;historique</translation>
+    </message>
+    <message>
+        <source>Clear chat</source>
+        <translation>Vider la discussion</translation>
+    </message>
+    <message>
+        <source>Clear the chat history for both of you?</source>
+        <translation>Effacer l’historique de la discussion pour vous deux ?</translation>
+    </message>
+    <message>
+        <source>Delete all saved messages on this device?</source>
+        <translation>Supprimer tous les messages enregistrés sur cet appareil ?</translation>
+    </message>
+    <message>
+        <source>Remove this chat and end the session?</source>
+        <translation>Supprimer cette discussion et fermer la session ?</translation>
     </message>
     <message>
         <location line="+350"/>

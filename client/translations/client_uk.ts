@@ -656,8 +656,8 @@
         <translation>АБО</translation>
     </message>
     <message>
-        <source>No chats yet</source>
-        <translation>Поки що немає чатів</translation>
+        <source>Add your first contact</source>
+        <translation>Додайте перший контакт</translation>
     </message>
     <message>
         <location filename="../Main.qml" line="+1113"/>
@@ -1240,6 +1240,22 @@ You can compare it with the fingerprint shown on their device.</source>
         <location line="+54"/>
         <source>Clear history</source>
         <translation>Очистити історію</translation>
+    </message>
+    <message>
+        <source>Clear chat</source>
+        <translation>Очистити чат</translation>
+    </message>
+    <message>
+        <source>Clear the chat history for both of you?</source>
+        <translation>Очистити історію чату у вас і співрозмовника?</translation>
+    </message>
+    <message>
+        <source>Delete all saved messages on this device?</source>
+        <translation>Видалити всі збережені повідомлення на цьому пристрої?</translation>
+    </message>
+    <message>
+        <source>Remove this chat and end the session?</source>
+        <translation>Видалити чат і завершити сеанс?</translation>
     </message>
     <message>
         <location line="+350"/>

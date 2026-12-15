@@ -656,8 +656,8 @@
         <translation>ELLER</translation>
     </message>
     <message>
-        <source>No chats yet</source>
-        <translation>Inga chattar ännu</translation>
+        <source>Add your first contact</source>
+        <translation>Lägg till din första kontakt</translation>
     </message>
     <message>
         <location filename="../Main.qml" line="+1113"/>
@@ -1240,6 +1240,22 @@ Du kan jämföra det med fingeravtrycket som visas på deras enhet.</translation
         <location line="+54"/>
         <source>Clear history</source>
         <translation>Rensa historik</translation>
+    </message>
+    <message>
+        <source>Clear chat</source>
+        <translation>Rensa chatten</translation>
+    </message>
+    <message>
+        <source>Clear the chat history for both of you?</source>
+        <translation>Rensa chatthistoriken för er båda?</translation>
+    </message>
+    <message>
+        <source>Delete all saved messages on this device?</source>
+        <translation>Radera alla sparade meddelanden på den här enheten?</translation>
+    </message>
+    <message>
+        <source>Remove this chat and end the session?</source>
+        <translation>Ta bort chatten och avsluta sessionen?</translation>
     </message>
     <message>
         <location line="+350"/>

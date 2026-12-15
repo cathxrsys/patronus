@@ -1178,8 +1178,8 @@
     </message>
     <message>
         <location line="+30" />
-        <source>No chats yet</source>
-        <translation>Belum ada obrolan</translation>
+        <source>Add your first contact</source>
+        <translation>Tambahkan kontak pertama Anda</translation>
     </message>
     <message>
         <location line="+9" />
@@ -1427,6 +1427,22 @@
         <location line="+12" />
         <source>Clear history</source>
         <translation>Hapus riwayat</translation>
+    </message>
+    <message>
+        <source>Clear chat</source>
+        <translation>Bersihkan obrolan</translation>
+    </message>
+    <message>
+        <source>Clear the chat history for both of you?</source>
+        <translation>Hapus riwayat obrolan untuk kedua pihak?</translation>
+    </message>
+    <message>
+        <source>Delete all saved messages on this device?</source>
+        <translation>Hapus semua pesan yang tersimpan di perangkat ini?</translation>
+    </message>
+    <message>
+        <source>Remove this chat and end the session?</source>
+        <translation>Hapus obrolan ini dan akhiri sesi?</translation>
     </message>
     <message>
         <location line="+61" />

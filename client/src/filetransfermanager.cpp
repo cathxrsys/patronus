@@ -526,10 +526,15 @@ FileTransferManager::FileTransferManager(ConnectionManager* connectionManager,
               retryPendingAlbumMessages(serverId);
             }
           });
-  connect(m_db, &DatabaseManager::defaultsReseeded, this, [this]() {
+  const auto clearSavedFiles = [this]() {
     const auto root = filesDirectory();
     if (!root.isEmpty()) QDir(root + "/saved").removeRecursively();
-  });
+  };
+  connect(m_db, &DatabaseManager::defaultsReseeded, this, clearSavedFiles);
+  connect(&MainSignals::instance(), &MainSignals::clearHistory, this,
+          [clearSavedFiles](const QString& server, const QString& peer) {
+            if (savedchat::matches(server, peer)) clearSavedFiles();
+          });
   connect(m_messageModel, &MessageModel::messagesLoaded, this,
           &FileTransferManager::onChatOpened);
   connect(&MainSignals::instance(), &MainSignals::localMessageDelete, this,
@@ -935,6 +940,11 @@ void FileTransferManager::saveLocalMedia(AlbumMessageData media,
   auto* watcher = new QFutureWatcher<AlbumMessageData>(this);
   connect(m_db, &DatabaseManager::databaseClosed, watcher, &QFutureWatcherBase::cancel);
   connect(m_db, &DatabaseManager::defaultsReseeded, watcher, &QFutureWatcherBase::cancel);
+  // A copy still running when Saved Messages is cleared must not reappear.
+  connect(&MainSignals::instance(), &MainSignals::clearHistory, watcher,
+          [watcher](const QString& server, const QString& peer) {
+            if (savedchat::matches(server, peer)) watcher->cancel();
+          });
   connect(watcher, &QFutureWatcherBase::finished, this,
           [this, watcher, directory, id, type, reply]() {
     watcher->deleteLater();

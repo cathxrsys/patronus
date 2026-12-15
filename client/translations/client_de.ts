@@ -656,8 +656,8 @@
         <translation>ODER</translation>
     </message>
     <message>
-        <source>No chats yet</source>
-        <translation>Noch keine Chats</translation>
+        <source>Add your first contact</source>
+        <translation>Füge deinen ersten Kontakt hinzu</translation>
     </message>
     <message>
         <location filename="../Main.qml" line="+1113"/>
@@ -1240,6 +1240,22 @@ Sie können ihn mit dem Fingerabdruck auf seinem Gerät vergleichen.</translatio
         <location line="+54"/>
         <source>Clear history</source>
         <translation>Verlauf löschen</translation>
+    </message>
+    <message>
+        <source>Clear chat</source>
+        <translation>Chat leeren</translation>
+    </message>
+    <message>
+        <source>Clear the chat history for both of you?</source>
+        <translation>Den Chatverlauf für euch beide löschen?</translation>
+    </message>
+    <message>
+        <source>Delete all saved messages on this device?</source>
+        <translation>Alle auf diesem Gerät gespeicherten Nachrichten löschen?</translation>
+    </message>
+    <message>
+        <source>Remove this chat and end the session?</source>
+        <translation>Diesen Chat löschen und die Sitzung beenden?</translation>
     </message>
     <message>
         <location line="+350"/>
