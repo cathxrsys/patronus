@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.19)
 
-project(client VERSION 1.2.5 LANGUAGES C CXX)
+project(client VERSION 1.3.0 LANGUAGES C CXX)
 
 if(WIN32)
     set(PATRONUS_WINDOWS_LIB_CONFIG "Release" CACHE STRING "Windows configuration used for internal prebuilt libraries")
@@ -715,7 +715,7 @@ if(ANDROID)
         # to ICameraService.setVersionName() when opening the camera, and a null
         # version makes openCamera throw NPE (see android/build.gradle + QrScanner).
         QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
-        QT_ANDROID_VERSION_CODE 12
+        QT_ANDROID_VERSION_CODE 13
     )
 endif()
 
