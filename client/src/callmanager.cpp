@@ -52,7 +52,23 @@ void CallManager::setPreferredDesktopScreen(QScreen* screen) {
 #endif
 }
 
-void CallManager::lockSession() {
+bool CallManager::callsAllowed() const {
+  return !m_session.locked() ||
+         (m_session.interfaceLocked() && m_db && m_db->isOpen());
+}
+
+QString CallManager::callStatus() const {
+  if (!hasCall() || !callsAllowed()) return {};
+  return m_callUi->property("status").toString();
+}
+
+void CallManager::lockSession(bool full) {
+  if (auto* ui = AndroidSystemUi::instance()) ui->consumePendingCallAction();
+  if (!full) {
+    updateCallVisibility();
+    return;
+  }
+  m_syncingServers.clear();
   m_bufferedIncomingCalls.clear();
   stopAudioStream();
   if (m_connectionManager && m_currentCallId && !m_currentContactServer.isEmpty() &&
@@ -86,8 +102,22 @@ void CallManager::destroyCallUi() {
   emit callActivityChanged();
 }
 
-QObject* CallManager::createCallUi() {
-  if (m_session.locked()) return nullptr;
+// Keep one controller and ringtone across lock/unlock. Only the lock page
+// displays controls while locked, never the caller's name or avatar.
+void CallManager::updateCallVisibility() {
+  if (!m_callUi) return;
+  const bool show = !m_session.locked();
+  if (auto* window = qobject_cast<QQuickWindow*>(m_callUi.data())) {
+    window->setVisible(show);
+    if (show) window->requestActivate();
+  } else if (auto* item = qobject_cast<QQuickItem*>(m_callUi.data())) {
+    item->setVisible(show);
+    if (show) item->forceActiveFocus();
+  }
+}
+
+QObject* CallManager::createCallUi(bool incoming) {
+  if (m_session.locked() && (!incoming || !callsAllowed())) return nullptr;
   destroyCallUi();
 
   if (!m_engine) {
@@ -123,11 +153,10 @@ QObject* CallManager::createCallUi() {
       return nullptr;
     }
 
+    item->setVisible(false);
     item->setParent(mainWindow->contentItem());
     item->setParentItem(mainWindow->contentItem());
     item->setZ(10'000);
-    item->setVisible(true);
-    item->forceActiveFocus();
   } else {
     auto* window = qobject_cast<QQuickWindow*>(obj);
     if (!window) {
@@ -149,12 +178,10 @@ QObject* CallManager::createCallUi() {
       window->setX(availableGeometry.center().x() - window->width() / 2);
       window->setY(availableGeometry.center().y() - window->height() / 2);
     }
-
-    window->show();
-    window->requestActivate();
   }
 
   m_callUi = obj;
+  updateCallVisibility();
   // A call is on screen now (outgoing/ringing/active); keep the connection alive
   // even if the app is backgrounded so the call isn't dropped.
   if (m_connectionManager) {
@@ -186,8 +213,9 @@ CallManager::CallManager(const AppSessionManager& session,
           &CallManager::onPlayerError);
   connect(m_connectionManager, &ConnectionManager::audioFrameReceived, this,
           &CallManager::onAudioFrameReceived);
-  // The chat page is destroyed on lock, but interface-only sessions still
-  // receive call requests and must answer them without presenting caller UI.
+  connect(&m_session, &AppSessionManager::unlocked, this,
+          &CallManager::updateCallVisibility);
+  // Incoming calls must also work when the chat page is destroyed on lock.
   connect(m_connectionManager, &ConnectionManager::callRequestReceived, this,
           &CallManager::showCallRequest);
   connect(m_connectionManager, &ConnectionManager::callAcceptReceived, this,
@@ -224,6 +252,8 @@ CallManager::CallManager(const AppSessionManager& session,
   if (auto* androidSystemUi = AndroidSystemUi::instance()) {
     connect(androidSystemUi, &AndroidSystemUi::notificationCallActionRequested,
             this, &CallManager::applyPendingCallAction);
+    // An FCM intent can arrive before native code starts on a cold launch.
+    if (m_session.locked()) androidSystemUi->consumePendingCallAction();
   }
 }
 
@@ -297,6 +327,7 @@ void CallManager::showCallRequest(const QString& contactFirstName,
                                   const QString& contactPubKey,
                                   const QString& dh_pub, const QString& id,
                                   const uint64_t callId) {
+  if (!callsAllowed()) return;
   const PendingIncomingCall call{contactFirstName, contactAvatar,
                                  contactServer,    contactPubKey,
                                  dh_pub,           id,
@@ -316,13 +347,14 @@ void CallManager::showCallRequest(const QString& contactFirstName,
 }
 
 void CallManager::presentCallRequest(const PendingIncomingCall& call) {
+  if (!callsAllowed()) return;
   // Already engaged in another call (outgoing/ringing/active): auto-decline this
   // one as busy instead of ringing. The server stays a dumb relay — "busy" is a
   // purely client-side, online-only decision. We tell the caller (reason=busy so
   // their UI can show "Contact is busy") and log a missed call locally, but never
   // touch the in-progress call's state: e2eCallDiscard and addCallLogMessage act
   // only on the incoming call's identity passed here.
-  if (m_session.locked() || m_currentCallId != 0) {
+  if (m_currentCallId != 0) {
     // This incoming call (not the in-progress one) is what the OS notification
     // ringer, if any, is currently ringing for — dismiss it here or it keeps
     // ringing/vibrating forever after we silently auto-decline as busy.
@@ -336,7 +368,7 @@ void CallManager::presentCallRequest(const PendingIncomingCall& call) {
     return;
   }
 
-  QObject* callUi = createCallUi();
+  QObject* callUi = createCallUi(true);
 
   if (callUi) {
     // A call surfaced from an FCM push is already being rung by the system
@@ -372,7 +404,16 @@ void CallManager::presentCallRequest(const PendingIncomingCall& call) {
       androidSystemUi->setCallProximityActive(false);
       // If this call woke us from an FCM push, relabel that generic notification
       // with who is actually calling (no-op for live foreground calls).
-      androidSystemUi->updateIncomingCallNotification(call.firstName);
+      if (!m_session.locked())
+        androidSystemUi->updateIncomingCallNotification(call.firstName);
+    }
+
+    if (m_session.interfaceLocked() && !useEmbeddedCallUi()) {
+      if (auto* window = mainApplicationWindow()) {
+        if (window->visibility() == QWindow::Minimized) window->showNormal();
+        window->alert(0);
+        window->requestActivate();
+      }
     }
 
     // If the user already tapped Accept/Decline on the notification before the
@@ -382,20 +423,16 @@ void CallManager::presentCallRequest(const PendingIncomingCall& call) {
 }
 
 void CallManager::applyPendingCallAction() {
-  // Only meaningful once a call is on screen. If none is yet (e.g. still
-  // connecting/buffering), leave the action queued; presentCallRequest applies
-  // it when the call appears.
-  if (!m_callUi) {
-    return;
-  }
+  auto* ui = AndroidSystemUi::instance();
+  if (!ui) return;
 
-  auto* androidSystemUi = AndroidSystemUi::instance();
-  if (!androidSystemUi) {
-    return;
-  }
-
-  const QString action = androidSystemUi->consumePendingCallAction();
-  if (action == QStringLiteral("accept")) {
+  // Without a presented call, keep the action queued only for an unlocked
+  // session waiting for sync. A locked notification can open the password
+  // page, but cannot answer now or automatically after a later unlock.
+  if (!m_callUi && !m_session.locked()) return;
+  const QString action = ui->consumePendingCallAction();
+  if (callStatus() != QStringLiteral("request")) return;
+  if (action == QStringLiteral("accept") && !m_session.locked()) {
     QMetaObject::invokeMethod(m_callUi, "acceptCallView");
   } else if (action == QStringLiteral("decline")) {
     QMetaObject::invokeMethod(m_callUi, "closeCallView");
@@ -540,7 +577,7 @@ void CallManager::accept(const QString& contactServer,
 void CallManager::onCallAccepted() {
   // The QML signal handler may have already switched "calling" to "active".
   // The transport has matched and consumed the one pending call ID and prekey.
-  if (m_session.locked() || !m_callUi || !m_currentCallId || m_audioActive ||
+  if (!callsAllowed() || !m_callUi || !m_currentCallId || m_audioActive ||
       m_callUi->property("type").toString() != QStringLiteral("outgoing") ||
       m_currentContactServer != m_connectionManager->currentCallServer() ||
       m_currentContactPubKey != m_connectionManager->currentCallContactPubKey())
@@ -563,9 +600,10 @@ void CallManager::onCallAccepted() {
 }
 
 void CallManager::startAudioStream() {
-  if (m_session.locked() || !m_callUi || m_audioActive) return;
+  if (!callsAllowed() || !m_callUi || m_audioActive) return;
 
   m_audioActive = true;
+  emit callActivityChanged();
   if (auto* androidSystemUi = AndroidSystemUi::instance()) {
     androidSystemUi->setCallAudioActive(true);
   }
@@ -604,6 +642,8 @@ void CallManager::setCurrentCallIdentity(const QString& contactServer,
                                          quint64 callId) {
   m_currentContactServer = contactServer;
   m_currentContactPubKey = contactPubKey;
+  if (m_currentCallId != callId)
+    m_callTime = QTime::currentTime().toString(QStringLiteral("hh:mm"));
   m_currentCallId = callId;
   emit callActivityChanged();
 }

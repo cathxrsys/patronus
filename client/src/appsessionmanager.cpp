@@ -171,6 +171,7 @@ void AppSessionManager::lockWithMode(bool interfaceOnly) {
     return;
   }
   m_locked = true;
+  m_interfaceLocked = interfaceOnly;
   m_timer.stop();
   qGuiApp->inputMethod()->reset();
   qGuiApp->inputMethod()->hide();
@@ -219,6 +220,7 @@ void AppSessionManager::finished(bool ok, bool changing) {
   }
   m_failures = 0;
   m_locked = false;
+  m_interfaceLocked = false;
   restore();
   if (pending && protectedProfile()) {
     lockWithMode(*pending);

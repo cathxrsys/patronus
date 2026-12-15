@@ -156,8 +156,9 @@ you have inspected the sender's receipts.
   after a password change and after locking during upload.
 - Establish a call in both directions. Check decoded audio on both ends.
   Leave the call active past the idle timeout. Check that the client stays
-  unlocked. Trigger each lock mode manually and verify that capture stops
-  on both sides.
+  unlocked. Lock the interface manually. Audio should continue and the
+  lock page should show the call status without controls. Unlocking should
+  restore the existing call without restarting audio. Full lock should end it.
 - Repeat the idle check while recording a voice message, uploading a file,
   downloading a file and doing both transfers at once. The full idle interval
   starts when the last operation completes, fails or is cancelled. Queued
@@ -165,10 +166,20 @@ you have inspected the sender's receipts.
 - Hold or right-click the lock next to Patronus and the Lock now button.
   Choose each mode with the opposite default selected, then unlock and check
   that a short click and the idle timer still use the saved default.
-- Delay acceptance until after the caller has locked or cancelled. No microphone,
-  call window or accepted-call entry should appear. A new incoming call during
-  an interface lock should return busy and leave one missed call. A call
+- Delay acceptance until after the caller has fully locked or cancelled.
+  No microphone, call window or accepted-call entry should appear. A call
   cancelled while fully offline should not ring when replayed.
+- Call an interface-locked client. Check for one ringtone and a call message
+  bubble without controls, caller name or avatar. Try an incorrect password
+  and the Android notification's answer action. Neither should start audio.
+  Unlock and check the call is still ringing until explicitly answered.
+  Remote cancellation should remove the bubble. Only a second concurrent
+  call should return busy.
+- Quit while interface-locked with that mode saved. Start a new process
+  with the same profile. Check the database is closed until a correct password
+  is entered, then verify the saved mode applies to the next manual lock.
+- Repeat with full lock. The desktop client should stay offline and silent.
+  Android can still show FCM notifications in either mode.
 
 The local password is optional. Without it, attachment keys are readable in
 the database. With it, keep the password safe. The mnemonic cannot recover the

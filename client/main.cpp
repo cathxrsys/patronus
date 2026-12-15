@@ -519,7 +519,7 @@ int main(int argc, char* argv[]) {
     account.clearAvatarExport();
     voiceMessageManager.cancelRecording();
     voiceMessageManager.clearPlayback();
-    callManager.lockSession();
+    callManager.lockSession(full);
     messageModel.closeCurrentChat();
     fileTransferManager.lockSession(full);
     if (!full) return;

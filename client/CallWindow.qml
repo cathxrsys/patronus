@@ -94,6 +94,35 @@ Window {
     property string dh_id: ""
     property real callId: 0
 
+    function closeCallView() {
+        callingSound.stop()
+        requestSound.stop()
+        discardSound.play()
+        if (mainWindow.type === "error") {
+            mainWindow.close()
+        } else if (mainWindow.type === "outgoing" && mainWindow.status !== "active") {
+            // Cancelling before the other party answers records a missed call.
+            callManager.cancel(mainWindow.contactServer, mainWindow.contactPubKey,
+                               mainWindow.callId, true, mainWindow.status)
+        } else {
+            callManager.discard(mainWindow.contactServer, mainWindow.contactPubKey,
+                                mainWindow.callId, mainWindow.type === "outgoing", mainWindow.status)
+        }
+    }
+
+    function acceptCallView() {
+        if (AppSession.locked || mainWindow.status !== "request") return
+        callingSound.stop()
+        requestSound.stop()
+        acceptSound.play()
+
+        mainWindow.status = "active"
+        mainWindow.descriptionCallVisible = true
+        callManager.accept(mainWindow.contactServer, mainWindow.contactPubKey,
+                           mainWindow.dh_pub, mainWindow.dh_id, mainWindow.callId)
+        mainWindow.mainCallInfo = connections.getCallKeysFingerprint()
+    }
+
     Connections { // !!!!!!
         target: connections
 
@@ -196,7 +225,8 @@ Window {
 
     color: theme.background
 
-    visible: true
+    // CallManager shows this window only when the session is unlocked.
+    visible: false
     title: Platform.useMacWindowFrame ? "" : qsTr("Call")
     onVisibilityChanged: {
         isWindowMaximized = visibility === Window.Maximized
@@ -524,44 +554,7 @@ Window {
                 icon.width: 40
                 icon.height: 40
 
-                onClicked: {
-                    callingSound.stop()
-                    requestSound.stop()
-                    discardSound.play()
-                    if (mainWindow.type === "error") {
-                        mainWindow.close()
-                        return
-                    } else if (mainWindow.type === "incoming") {
-                        callManager.discard(
-                            mainWindow.contactServer,
-                            mainWindow.contactPubKey,
-                            mainWindow.callId,
-                            false,
-                            mainWindow.status
-                        )
-                    } else if (mainWindow.type === "outgoing") {
-                        // The caller hanging up before the call is answered is a
-                        // missed call (call_cancel); ending an active call is a
-                        // normal hang up (call_discard).
-                        if (mainWindow.status === "active") {
-                            callManager.discard(
-                                mainWindow.contactServer,
-                                mainWindow.contactPubKey,
-                                mainWindow.callId,
-                                true,
-                                mainWindow.status
-                            )
-                        } else {
-                            callManager.cancel(
-                                mainWindow.contactServer,
-                                mainWindow.contactPubKey,
-                                mainWindow.callId,
-                                true,
-                                mainWindow.status
-                            )
-                        }
-                    }
-                }
+                onClicked: mainWindow.closeCallView()
 
                 PropertyAnimation {
                     id: discardWobbleAnim1
@@ -628,25 +621,7 @@ Window {
                 icon.width: 40
                 icon.height: 40
 
-                onClicked: {
-                    callingSound.stop()
-                    requestSound.stop()
-                    acceptSound.play()
-
-                    mainWindow.status = "active"
-                    
-                    mainWindow.descriptionCallVisible = true
-
-                    callManager.accept(
-                        mainWindow.contactServer,
-                        mainWindow.contactPubKey,
-                        mainWindow.dh_pub,
-                        mainWindow.dh_id,
-                        mainWindow.callId
-                    )
-
-                    mainWindow.mainCallInfo = connections.getCallKeysFingerprint()
-                }
+                onClicked: mainWindow.acceptCallView()
 
                 PropertyAnimation {
                     id: acceptWobbleAnim1

@@ -25,6 +25,8 @@ constexpr int GITTER_DEFAULT_BUFFER_MS = 150;
 
 class CallManager : public QObject {
   Q_OBJECT
+  Q_PROPERTY(QString callStatus READ callStatus NOTIFY callActivityChanged)
+  Q_PROPERTY(QString callTime READ callTime NOTIFY callActivityChanged)
   Q_PROPERTY(int jitterBufferMs READ jitterBufferMs WRITE setJitterBufferMs
                  NOTIFY jitterBufferMsChanged)
   Q_PROPERTY(qreal remoteVoiceLevel READ remoteVoiceLevel NOTIFY
@@ -73,7 +75,9 @@ class CallManager : public QObject {
   Q_INVOKABLE void stopAudioStream();
   Q_INVOKABLE void setJitterBufferMs(int ms);
   Q_INVOKABLE void dismissCallUi();
-  void lockSession();
+  void lockSession(bool full);
+  QString callStatus() const;
+  QString callTime() const { return hasCall() ? m_callTime : QString(); }
   bool hasCall() const { return m_currentCallId != 0 && m_callUi; }
   void refreshAudioOutputRoute();
   void setPreferredDesktopScreen(QScreen* screen);
@@ -105,14 +109,12 @@ class CallManager : public QObject {
 
  private:
   struct PendingIncomingCall;
-  QObject* createCallUi();
+  bool callsAllowed() const;
+  QObject* createCallUi(bool incoming = false);
+  void updateCallVisibility();
   void destroyCallUi();
   void presentCallRequest(const PendingIncomingCall& call);
-  // Applies an Accept/Decline the user picked from the call notification, if a
-  // call is on screen. Safe to call repeatedly: consumePendingCallAction() is
-  // the single gate, so the action is applied exactly once whether it arrives
-  // before the call is shown (handled in presentCallRequest) or after (handled
-  // via the notification poke).
+  // An answer tapped while locked must never be replayed after unlock.
   void applyPendingCallAction();
   void addCallLogMessage(const QString& contactServer,
                          const QString& contactPubKey, quint64 callId,
@@ -136,7 +138,7 @@ class CallManager : public QObject {
 
   ConnectionManager* m_connectionManager;
   QQmlApplicationEngine* m_engine;
-  QObject* m_callUi = nullptr;
+  QPointer<QObject> m_callUi;
   CoreCrypto::SessionKeys m_sessionKeys;
 
   OpusRecorder* m_recorder = nullptr;
@@ -154,6 +156,7 @@ class CallManager : public QObject {
   QString m_currentContactServer;
   QString m_currentContactPubKey;
   quint64 m_currentCallId = 0;
+  QString m_callTime;
   // True while the CURRENT call still owns a live OS-level incoming-call
   // notification/ringer (set from presentCallRequest's externalRing check,
   // cleared once dismissed). resetCallState() only cancels the OS

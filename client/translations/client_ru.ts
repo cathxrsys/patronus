@@ -512,6 +512,10 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Call in progress</source>
+        <translation>Идёт разговор</translation>
+    </message>
+    <message>
         <source>Pinned message</source>
         <translation>Закреплённое сообщение</translation>
     </message>
@@ -2318,8 +2322,8 @@ We cannot guarantee the confidentiality of correspondence if the device on which
         <translation>Блокировать только интерфейс</translation>
     </message>
     <message>
-        <source>Messages can arrive while locked. Calls stop, but the database stays open and keys remain in memory.</source>
-        <translation>Сообщения продолжат поступать. Звонки завершатся, база останется открытой, а ключи останутся в памяти.</translation>
+        <source>Messages and calls can arrive while locked. Unlock to answer a call. The database stays open and keys remain in memory.</source>
+        <translation>Сообщения и звонки продолжат поступать. Чтобы ответить на звонок, разблокируйте приложение. База останется открытой, а ключи — в памяти.</translation>
     </message>
     <message>
         <source>Full lock closes the database, disconnects and stops calls. Android may still show generic push notifications.</source>

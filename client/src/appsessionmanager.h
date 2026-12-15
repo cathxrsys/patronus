@@ -29,6 +29,8 @@ class AppSessionManager : public QObject
   bool locked() const { return m_locked; }
   bool busy() const { return m_busy; }
   bool protectedProfile() const;
+  // The lock menu can override the saved preference for a single lock.
+  bool interfaceLocked() const { return m_locked && m_interfaceLocked; }
   bool interfaceOnly() const { return m_interfaceOnly; }
   bool delayed() const { return m_retry.isActive(); }
   int timeoutSeconds() const { return m_seconds; }
@@ -66,6 +68,7 @@ class AppSessionManager : public QObject
   std::optional<bool> m_pendingInterfaceOnly;
   bool m_autoLockPaused = false;
   bool m_interfaceOnly = false;
+  bool m_interfaceLocked = false;
   int m_seconds = 300;
   int m_failures = 0;
 };

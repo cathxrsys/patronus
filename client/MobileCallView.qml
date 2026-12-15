@@ -163,6 +163,7 @@ Rectangle {
     }
 
     function acceptCallView() {
+        if (AppSession.locked || mainWindow.status !== "request") return
         stopRingSounds()
         acceptSound.play()
 

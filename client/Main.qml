@@ -3864,18 +3864,87 @@ Window {
         }
     }
 
-    component PreviewBubble: Rectangle {
-        required property Item wallpaper
+    component MessageBubble: Rectangle {
+        id: surface
+        required property Item texture
+        property vector2d textureOrigin: Qt.vector2d(x, y)
         property bool accented: false
+        property bool bare: false
+        property bool mediaMessage: false
+        property bool inViewport: true
+        readonly property color foreground: accented ? theme.background : theme.accent
+        readonly property color secondaryForeground: accented ? theme.background : theme.halfAccent
         radius: 14
-        color: glassPreferences.glassBubbles ? "transparent" : (accented ? theme.accent : mainWindow.messageBubbleFill)
+        readonly property bool glass: glassPreferences.glassBubbles && GraphicsInfo.api !== GraphicsInfo.Software
+        color: bare || glass ? "transparent"
+             : accented ? theme.accent : mediaMessage ? theme.background : mainWindow.messageBubbleFill
         BubbleGlass {
-            visible: glassPreferences.glassBubbles
-            backdrop: parent.accented ? theme.accent : theme.background
-            source: parent.wallpaper.bubbleTexture
-            sourceOrigin: Qt.vector2d(parent.x, parent.y)
+            visible: !surface.bare && surface.glass && surface.inViewport
+            backdrop: surface.accented ? theme.accent : theme.background
+            source: surface.texture
+            sourceOrigin: surface.textureOrigin
         }
-        PanelBorder { edgeColor: mainWindow.messageBubbleRim }
+        PanelBorder {
+            visible: !surface.bare && !surface.mediaMessage
+            edgeColor: mainWindow.messageBubbleRim
+        }
+    }
+
+    component CallMessageContent: Row {
+        id: call
+        required property MessageBubble surface
+        required property string timeText
+        property bool outgoing: false
+        property bool missed: false
+        property bool pinned: false
+        property bool talking: false
+        spacing: 24
+        Column {
+            spacing: 4
+            Text {
+                text: call.talking ? qsTr("Call in progress") : call.missed ? qsTr("Missed Call")
+                    : call.outgoing ? qsTr("Outgoing Call") : qsTr("Incoming Call")
+                color: call.surface.foreground
+                font.pixelSize: 14
+                font.family: geologicaFont.name
+                font.weight: Font.Normal
+            }
+            Row {
+                spacing: 6
+                ControlsImpl.IconImage {
+                    width: 16
+                    height: width
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: call.outgoing ? "resources/arrow-up-right.svg" : "resources/arrow-down-left.svg"
+                    sourceSize: Qt.size(48, 48)
+                    color: call.missed && !call.surface.accented ? theme.redAccent : call.surface.foreground
+                }
+                ControlsImpl.IconImage {
+                    visible: call.pinned
+                    width: 12
+                    height: width
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: "resources/pin-solid.svg"
+                    sourceSize: Qt.size(48, 48)
+                    color: call.surface.secondaryForeground
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: call.timeText
+                    font.pixelSize: 10
+                    color: call.surface.secondaryForeground
+                    opacity: 0.7
+                }
+            }
+        }
+        ControlsImpl.IconImage {
+            width: 18
+            height: width
+            anchors.verticalCenter: parent.verticalCenter
+            source: "resources/call.svg"
+            sourceSize: Qt.size(64, 64)
+            color: call.surface.foreground
+        }
     }
 
     component GlassPreview: Item {
@@ -3888,10 +3957,10 @@ Window {
             anchors.fill: parent
             Repeater {
                 model: [qsTr("Hello!"), qsTr("Good to see you!")]
-                delegate: PreviewBubble {
+                delegate: MessageBubble {
                     required property int index
                     required property string modelData
-                    wallpaper: conversation.wallpaper
+                    texture: conversation.wallpaper.bubbleTexture
                     x: index === 0 ? 14 : parent.width - width - 14
                     y: index === 0 ? 51 : 105
                     width: bubbleText.implicitWidth + 26
@@ -4516,6 +4585,36 @@ Window {
                 : db.isOpen ? qsTr("Patronus is locked. Notifications are still active.")
                                             : qsTr("Unlock your local data on this device.")
             fields: [
+                MessageBubble {
+                    id: lockCall
+                    objectName: "lockCallBubble"
+                    readonly property string status: callManager.callStatus
+                    visible: db.isOpen && status.length > 0
+                    Layout.alignment: Qt.AlignLeft
+                    implicitWidth: lockedContent.implicitWidth + 34
+                    implicitHeight: lockedContent.implicitHeight + 16
+                    accented: mainWindow.accentIncomingMessages && !lockedContent.outgoing
+                    // Refract the lock page colour, never the private chat wallpaper.
+                    texture: lockBackdrop
+                    textureOrigin: Qt.vector2d(0, 0)
+                    Rectangle {
+                        id: lockBackdrop
+                        width: 1
+                        height: 1
+                        color: theme.background
+                        layer.enabled: glassPreferences.glassBubbles
+                        visible: false
+                    }
+                    CallMessageContent {
+                        id: lockedContent
+                        x: 10
+                        y: 8
+                        surface: lockCall
+                        timeText: callManager.callTime
+                        outgoing: lockCall.status === "calling"
+                        talking: lockCall.status === "active"
+                    }
+                },
                 SettingsInput {
                     id: pass
                     Layout.fillWidth: true
@@ -7296,8 +7395,13 @@ Window {
                                         visible: mainPagePage.isMobileLayout && delegateItem.swipeOffset < 0
                                         opacity: Math.min(1, Math.abs(delegateItem.swipeOffset) / 46)
                                     }
-                                    Rectangle {
+                                    MessageBubble {
                                         id: bubble
+                                        texture: messageWallpaper.bubbleTexture
+                                        textureOrigin: Qt.vector2d(messagesList.x + delegateItem.x + bubble.x + delegateItem.swipeOffset,
+                                                                  messagesList.y + delegateItem.y + bubble.y - messagesList.contentY - messageWallpaper.y)
+                                        bare: sticker || isDate || isInfo
+                                        inViewport: delegateItem.isInViewport
                                         transform: Translate { x: delegateItem.swipeOffset }
                                         // Brief brightness pulse when jumped-to from a reply quote.
                                         // Driven by an explicit animation (not a State/Transition,
@@ -7335,10 +7439,8 @@ Window {
                                         readonly property real stickerHeight: 8 * Math.round(14 * 1.28)
                                         readonly property real stickerWidth: sticker
                                             ? Math.min(maxPossibleWidth - 18, stickerHeight * emoteLayout.single.width / emoteLayout.single.height) : 0
-                                        readonly property bool accented: !sticker && mainWindow.accentIncomingMessages && !isOwn && !isDate && !isInfo
-                                        readonly property color foreground: accented ? theme.background : theme.accent
-                                        readonly property color secondaryForeground: accented ? theme.background : theme.halfAccent
-                                        readonly property bool mediaMessage: isFile && !isAudio && (isImage || isVideo)
+                                        accented: !bare && mainWindow.accentIncomingMessages && !isOwn
+                                        mediaMessage: isFile && !isAudio && (isImage || isVideo)
                                         readonly property int contentInset: 8
                                         readonly property real previewRadius: Math.max(0, radius - contentInset)
                                         readonly property real maxPossibleWidth: messagesList.width * 0.75
@@ -7363,39 +7465,14 @@ Window {
                                         )
                                         readonly property real footerWidth: (reactionLoader.active ? reactionLoader.implicitWidth + 8 : 0)
                                             + (isCall ? 0 : statusRow.implicitWidth) + 18
-                                        readonly property real callArrowIconSize: 16
-                                        readonly property real callSecondColumnIconSize: 18
-                                        readonly property real callRowSpacing: 24
-                                        readonly property real callIconTimeSpacing: 6
-                                        readonly property real callIconTrailingMargin: 16
-                                        readonly property real callContentSideMargins: 18
-                                        readonly property real callBubbleWidth: internalPadding
-                                            + Math.max(callTitleMetrics.boundingRect.width, callArrowIconSize + callIconTimeSpacing + callTimeMetrics.boundingRect.width)
-                                            + callRowSpacing + callSecondColumnIconSize + callIconTrailingMargin + callContentSideMargins
+                                        readonly property real callBubbleWidth: isCall
+                                            ? (messageContentLoader.item?.implicitWidth ?? 0) + 34 : 0
                                         width: isInfo ? (dateText.width + internalPadding) :
                                             (isDate ? (dateText.implicitWidth + internalPadding) :
-                                            (isCall ? Math.max(80, footerWidth, Math.min(callBubbleWidth + (model.messagePinned ? 18 : 0), maxPossibleWidth)) :
+                                            (isCall ? Math.max(80, footerWidth, Math.min(callBubbleWidth, maxPossibleWidth)) :
                                             Math.max(replyMinWidth, footerWidth,
                                             (isAlbum ? preferredAlbumWidth : (isAudio ? preferredAudioWidth : ((isImage || isVideo) ? preferredMediaWidth : (isFile ? preferredFileWidth : Math.max(80, Math.min(fullTextWidth, maxPossibleWidth)))))))))
                                         height: (isDate || isInfo) ? (dateText.implicitHeight + 12) : (contentColumn.height + 2 * contentInset)
-                                        radius: 14
-                                        color: (sticker || isDate || isInfo || glassPreferences.glassBubbles) ? "transparent"
-                                               : accented ? theme.accent : mediaMessage ? theme.background : mainWindow.messageBubbleFill
-                                        BubbleGlass {
-                                            visible: !bubble.sticker && glassPreferences.glassBubbles && !isDate && !isInfo && delegateItem.isInViewport
-                                            backdrop: bubble.accented ? theme.accent : theme.background
-                                            source: messageWallpaper.bubbleTexture
-                                            sourceOrigin: Qt.vector2d(messagesList.x + delegateItem.x + bubble.x + delegateItem.swipeOffset,
-                                                                      messagesList.y + delegateItem.y + bubble.y - messagesList.contentY - messageWallpaper.y)
-                                        }
-                                        // Rim tracing the full rounded silhouette (see PanelBorder.qml),
-                                        // only on real filled bubbles — date/info separators and the
-                                        // single-media message get none.
-                                        PanelBorder {
-                                            visible: !(bubble.sticker || isDate || isInfo || bubble.mediaMessage)
-                                            cornerRadius: bubble.radius
-                                            edgeColor: mainWindow.messageBubbleRim
-                                        }
                                         anchors.horizontalCenter: (isDate || isInfo) ? parent.horizontalCenter : undefined
                                         anchors.right: (!(isDate || isInfo) && isOwn) ? parent.right : undefined
                                         anchors.left: (!(isDate || isInfo) && !isOwn) ? parent.left : undefined
@@ -7412,20 +7489,6 @@ Window {
                                             id: replyPreviewMetrics
                                             text: quotedPreview.label.split("\n", 1)[0]
                                             font: Fonts.emoji("Roboto", 12, Font.Normal)
-                                        }
-                                        TextMetrics {
-                                            id: callTitleMetrics
-                                            text: isMissedCall ? qsTr("Missed Call") : (isOwn ? qsTr("Outgoing Call") : qsTr("Incoming Call"))
-                                            font.pixelSize: 13
-                                            font.family: geologicaFont.name
-                                            font.weight: Font.Normal
-                                        }
-                                        TextMetrics {
-                                            id: callTimeMetrics
-                                            text: model.callDurationSec > 0
-                                                ? (model.time + " · " + mainWindow.formatDuration(model.callDurationSec * 1000))
-                                                : model.time
-                                            font.pixelSize: 10
                                         }
                                         Text { // dateText
                                             id: dateText
@@ -8251,65 +8314,14 @@ Window {
                                             }
                                             Component {
                                                 id: callContentComponent
-
-                                                Row {
-                                                    width: contentColumn.width
-                                                    spacing: 0
-
-                                                    Row {
-                                                        spacing: bubble.callRowSpacing
-
-                                                        Column {
-                                                            spacing: 4
-
-                                                            Text {
-                                                                text: isMissedCall ? qsTr("Missed Call") : (isOwn ? qsTr("Outgoing Call") : qsTr("Incoming Call"))
-                                                                color: bubble.foreground
-                                                                font.pixelSize: 14
-                                                                font.family: geologicaFont.name
-                                                                font.weight: Font.Normal
-                                                            }
-                                                            Row {
-                                                                spacing: bubble.callIconTimeSpacing
-
-                                                                ColorImage {
-                                                                    width: bubble.callArrowIconSize
-                                                                    height: bubble.callArrowIconSize
-                                                                    anchors.verticalCenter: parent.verticalCenter
-                                                                    source: isOwn ? "resources/arrow-up-right.svg" : "resources/arrow-down-left.svg"
-                                                                    accentColor: isMissedCall && !bubble.accented ? theme.redAccent : bubble.foreground
-                                                                }
-                                                                ColorImage {
-                                                                    visible: model.messagePinned
-                                                                    anchors.verticalCenter: parent.verticalCenter
-                                                                    width: 12
-                                                                    height: width
-                                                                    source: "resources/pin-solid.svg"
-                                                                    accentColor: bubble.secondaryForeground
-                                                                }
-                                                                Text {
-                                                                    text: model.callDurationSec > 0
-                                                                        ? (model.time + " · " + mainWindow.formatDuration(model.callDurationSec * 1000))
-                                                                        : model.time
-                                                                    font.pixelSize: 10
-                                                                    color: bubble.secondaryForeground
-                                                                    opacity: 0.7
-                                                                    anchors.verticalCenter: parent.verticalCenter
-                                                                }
-                                                            }
-                                                        }
-                                                        ColorImage {
-                                                            width: bubble.callSecondColumnIconSize
-                                                            height: bubble.callSecondColumnIconSize
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            source: "resources/call.svg"
-                                                            accentColor: bubble.foreground
-                                                        }
-                                                    }
-                                                    Item {
-                                                        width: bubble.callIconTrailingMargin
-                                                        height: 1
-                                                    }
+                                                CallMessageContent {
+                                                    surface: bubble
+                                                    outgoing: isOwn
+                                                    missed: delegateItem.isMissedCall
+                                                    pinned: model.messagePinned
+                                                    timeText: model.callDurationSec > 0
+                                                        ? model.time + " · " + mainWindow.formatDuration(model.callDurationSec * 1000)
+                                                        : model.time
                                                 }
                                             }
                                             Item {
@@ -11129,9 +11141,9 @@ Window {
                                 readonly property int inset: Platform.isMobile ? 10 : 14
                                 Layout.fillWidth: true
                                 implicitHeight: sampleBubble.height + 2 * inset
-                                PreviewBubble {
+                                MessageBubble {
                                     id: sampleBubble
-                                    wallpaper: codePreview.wallpaper
+                                    texture: codePreview.wallpaper.bubbleTexture
                                     x: codePreview.inset
                                     y: codePreview.inset
                                     width: parent.width - 2 * codePreview.inset
@@ -11303,7 +11315,7 @@ Window {
                             }
                             PrivacyNote {
                                 text: AppSession.interfaceOnly
-                                    ? qsTr("Messages can arrive while locked. Calls stop, but the database stays open and keys remain in memory.")
+                                    ? qsTr("Messages and calls can arrive while locked. Unlock to answer a call. The database stays open and keys remain in memory.")
                                     : Platform.isAndroid
                                       ? qsTr("Full lock closes the database, disconnects and stops calls. Android may still show generic push notifications.")
                                       : qsTr("Full lock closes the database, disconnects and stops calls.")

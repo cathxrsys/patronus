@@ -138,7 +138,7 @@ The local password is optional. End-to-end encryption works with or without it.
 
 The password covers data stored inside Patronus. Original files and exported copies remain outside this protection.
 
-You can lock Patronus manually or set an inactivity timer. **Full lock** closes the database and disconnects the client. **Lock interface only** keeps the database open and keys in memory so the client can receive messages and show notifications. Both modes require the password when you restart the app.
+You can lock Patronus manually or set an inactivity timer. **Full lock** closes the database and disconnects the client. **Lock interface only** keeps the database open and keys in memory so the client can receive messages and calls. Unlock the app to answer a call. A password-protected profile always starts fully locked, even if you selected interface-only locking.
 
 ## Self-Hosted Server
 
@@ -1156,7 +1156,7 @@ Ratchet-слой в этом проекте работает по тем же б
 
 Пароль защищает данные внутри Patronus. Защита не распространяется на исходные файлы и экспортированные копии.
 
-Patronus можно блокировать вручную или по таймеру бездействия. **Полная блокировка** закрывает базу и отключает клиент от сервера. В режиме **«Блокировать только интерфейс»** база остаётся открытой, а ключи — в памяти, чтобы клиент мог получать сообщения и показывать уведомления. После перезапуска приложения оба режима требуют пароль.
+Patronus можно блокировать вручную или по таймеру бездействия. **Полная блокировка** закрывает базу и отключает клиент от сервера. В режиме **«Блокировать только интерфейс»** база остаётся открытой, а ключи — в памяти, чтобы клиент мог получать сообщения и звонки. Чтобы ответить на звонок, разблокируйте приложение. При запуске защищённого паролем профиля база всегда закрыта до ввода пароля, даже если выбрана блокировка только интерфейса.
 
 ## Собственный сервер
 
