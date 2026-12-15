@@ -76,9 +76,11 @@ If you already know why this project exists and just want the right entry point:
 
 ## Comparison
 
-[![Security, messaging, calls and profile features in Patronus, Signal, iMessage, WhatsApp, Telegram, Element / Matrix and MAX](table_en.jpg)](table_en.jpg)
+[![Security, messaging, calls and profile features in Patronus, Signal, Telegram, iMessage, WhatsApp, Element / Matrix and MAX](table_en.png)](table_en.png)
 
 [Text version](COMPARISON.md) · The comparison reflects typical use and publicly documented features. A yellow exclamation mark indicates partial support, settings that affect availability or limited public documentation.
+
+**Public source code** covers the official client and server. ✅ means both are public, ❗ means only one is public, and ❌ means neither is public. [Telegram](https://telegram.org/faq#q-can-i-get-telegram-39s-server-side-code) publishes only its clients. Patronus publishes both under a [restricted license](LICENSE).
 
 iMessage uses end-to-end encryption by default on Apple devices. [Local protection](https://www.apple.com/legal/privacy/data/en/messages/) depends on device security settings. With standard iCloud protection, [iCloud Backup can include the Messages encryption key](https://support.apple.com/en-us/102651).
 
@@ -1092,9 +1094,11 @@ Patronus — это мессенджер с приоритетом на безо
 
 ## Сравнение
 
-[![Безопасность, сообщения, звонки и профиль в Patronus, Signal, iMessage, WhatsApp, Telegram, Element / Matrix и MAX](table_ru.jpg)](table_ru.jpg)
+[![Безопасность, сообщения, звонки и профиль в Patronus, Signal, Telegram, iMessage, WhatsApp, Element / Matrix и MAX](table_ru.png)](table_ru.png)
 
 [Текстовая версия](COMPARISON.md) · Сравнение основано на типичных сценариях использования и открытой документации. Жёлтый восклицательный знак означает частичную поддержку, зависимость от настроек или нехватку публичных данных.
+
+**Открытый исходный код** означает доступность исходников для чтения. ✅ — опубликованы и клиент, и сервер, ❗ — только одна из этих частей, ❌ — обе закрыты. [Telegram](https://telegram.org/faq#q-can-i-get-telegram-39s-server-side-code) публикует только клиенты. У Patronus доступны обе части, а условия использования определяет [лицензия](LICENSE).
 
 В iMessage на устройствах Apple сквозное шифрование включено по умолчанию. [Локальная защита](https://www.apple.com/legal/privacy/data/ru/messages/) зависит от настроек безопасности устройства. При стандартной защите iCloud [резервная копия может содержать ключ шифрования сообщений](https://support.apple.com/ru-ru/102651).
 
