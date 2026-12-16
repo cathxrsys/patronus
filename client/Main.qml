@@ -4711,6 +4711,13 @@ Window {
             objectName: "mainPage"
             id: mainPagePage
             readonly property bool noteOpen: noteLoader.active
+            property bool legacyRecordButton: Settings.getBoolSetting("legacyVoiceVideoButton", true)
+            Connections {
+                target: MainSignals
+                function onSettingSetBool(key, value) {
+                    if (key === "legacyVoiceVideoButton") mainPagePage.legacyRecordButton = value
+                }
+            }
             VideoNotePlayback {
                 id: notePlayback
                 transfers: fileTransferManager
@@ -4773,6 +4780,7 @@ Window {
                     backdrop: messagesContainer
                     audioDevices: audioDeviceManager
                     preferences: Settings
+                    held: recordGesture.holding
                     limitMs: 60000 * mainWindow.noteLimits[mainWindow.noteLimitIndex()]
                     onDone: noteLoader.active = false
                     onCaptured: recorder => {
@@ -9582,27 +9590,66 @@ Window {
                                         || inputDevices.videoInputs.length > 0
                                     property bool videoMode: false
                                     onCanRecordVideoChanged: if (!canRecordVideo) videoMode = false
-                                    MouseArea {
+                                    function switchMode() {
+                                        if (!canRecordVideo || voiceMessageManager.recording || noteLoader.active) return
+                                        videoMode = !videoMode
+                                        switchAnimation.restart()
+                                    }
+                                    RecordingGesture {
+                                        id: recordGesture
                                         anchors.fill: parent
-                                        preventStealing: true
-                                        property real startX
-                                        property real startY
-                                        property bool switched
-                                        onPressed: mouse => {
-                                            startX = mouse.x
-                                            startY = mouse.y
-                                            switched = false
-                                        }
-                                        onPositionChanged: mouse => {
-                                            const up = startY - mouse.y
-                                            if (!switched && voiceButton.canRecordVideo && !voiceMessageManager.recording
-                                                    && up >= 26 && up > Math.abs(startX - mouse.x)) {
-                                                switched = true
-                                                voiceButton.videoMode = !voiceButton.videoMode
-                                                switchAnimation.restart()
+                                        legacy: mainPagePage.legacyRecordButton
+                                        recording: voiceMessageManager.recording || noteLoader.active
+                                        onToggleMode: voiceButton.switchMode()
+                                        onActivate: voiceButton.click()
+                                        onStartRecording: voiceButton.beginRecording()
+                                        onFinishRecording: send => {
+                                            if (noteLoader.active) noteLoader.item?.releaseRecording(send)
+                                            else if (voiceMessageManager.recording) {
+                                                if (send) voiceButton.sendVoice()
+                                                else voiceMessageManager.cancelRecording()
                                             }
                                         }
-                                        onClicked: if (!switched) voiceButton.click()
+                                    }
+                                    Loader {
+                                        parent: mainWindow.contentItem
+                                        z: noteLoader.z + 1
+                                        active: recordGesture.showGuide && !AppSession.locked
+                                        width: 44
+                                        height: 82
+                                        readonly property point center: noteLoader.item?.recordButtonCenter ?? recordGesture.buttonCenter
+                                        x: Math.max(4, Math.min(parent.width - width - 4, center.x - width / 2))
+                                        y: Math.max(mainWindow.safeTopInset, center.y - height - 54)
+                                        sourceComponent: MediaBubble {
+                                            id: lockGuide
+                                            host: mainWindow
+                                            glass: mainWindow.selectionGlass
+                                            backdrop: messagesContainer
+                                            radius: width / 2
+                                            border.width: 1
+                                            border.color: Qt.alpha(theme.accent, 0.1)
+                                            property real pull: recordGesture.progress
+                                            Behavior on pull { NumberAnimation { duration: 70; easing.type: Easing.OutQuad } }
+                                            opacity: Math.min(1, (1 - pull) * 2)
+                                            ColorImage {
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                y: 10
+                                                width: 30
+                                                height: width
+                                                source: "resources/unlocked.svg"
+                                                accentColor: theme.halfAccent
+                                                opacity: Math.max(0, 1 - lockGuide.pull * 1.65)
+                                            }
+                                            ColorImage {
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                y: 49 - 38 * lockGuide.pull
+                                                width: 26
+                                                height: width
+                                                source: "resources/chevron-down.svg"
+                                                rotation: 180
+                                                accentColor: theme.halfAccent
+                                            }
+                                        }
                                     }
                                     NumberAnimation {
                                         id: switchAnimation
@@ -9616,14 +9663,21 @@ Window {
                                     anchors.centerIn: parent
                                     width: voiceMessageManager.recording ? 86 : parent.width
                                     height: voiceMessageManager.recording ? Math.max(parent.height, 86) : parent.height
-                                    icon.source: voiceMessageManager.recording ? "resources/send.svg"
-                                        : videoMode ? "resources/video-note.svg" : "resources/mic.svg"
-                                    icon.color: (chatInputBar.floating || voiceMessageManager.recording) ? theme.background : (enabled ? theme.accent : theme.lowAccent)
-                                    icon.width: voiceMessageManager.recording ? 34 : 24
-                                    icon.height: voiceMessageManager.recording ? 34 : 24
+                                    contentItem: RecordingButtonIcon {
+                                        recordSource: voiceButton.videoMode ? "resources/video-note.svg" : "resources/mic.svg"
+                                        showSend: voiceMessageManager.recording && !recordGesture.holding
+                                        tint: chatInputBar.floating ? theme.background
+                                            : mainWindow.mixColors(voiceButton.enabled ? theme.accent : theme.lowAccent,
+                                                                   theme.background, voiceButtonBackground.expansion)
+                                        iconSize: 24 + 10 * voiceButtonBackground.expansion
+                                    }
 
                                     background: Item {
                                         id: voiceButtonBackground
+                                        property real expansion: voiceMessageManager.recording ? 1 : 0
+                                        Behavior on expansion {
+                                            NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
+                                        }
                                         property real level: Math.sqrt(voiceMessageManager.recordingLevel)
                                         Behavior on level {
                                             NumberAnimation { duration: 155; easing.type: Easing.OutQuad }
@@ -9632,6 +9686,8 @@ Window {
                                         component RecordingWave: Shape {
                                             id: wave
                                             required property real deformation
+                                            required property real peakScale
+                                            scale: 0.9 + (peakScale - 0.9) * voiceButtonBackground.expansion
                                             // Blend each Bézier coordinate from a circle toward the moving contour.
                                             function contour(circle, irregular) {
                                                 return circle + deformation * (irregular - circle)
@@ -9661,7 +9717,7 @@ Window {
                                                 }
                                             }
                                             anchors.centerIn: parent
-                                            visible: voiceMessageManager.recording
+                                            visible: voiceButtonBackground.expansion > 0
                                             width: 48
                                             height: 48
                                             preferredRendererType: Shape.CurveRenderer
@@ -9703,26 +9759,27 @@ Window {
                                         RecordingWave {
                                             deformation: 0.80
                                             travelDirection: 1
-                                            opacity: 0.26
-                                            scale: 1.71 + 1.59 * voiceButtonBackground.level
+                                            opacity: 0.26 * voiceButtonBackground.expansion
+                                            peakScale: 1.71 + 1.59 * voiceButtonBackground.level
                                         }
                                         RecordingWave {
                                             deformation: 0.43
                                             travelDirection: -1
                                             rotation: 38
-                                            opacity: 0.38
-                                            scale: 1.56 + 1.12 * voiceButtonBackground.level
+                                            opacity: 0.38 * voiceButtonBackground.expansion
+                                            peakScale: 1.56 + 1.12 * voiceButtonBackground.level
                                         }
 
                                         RecordingWave {
                                             deformation: 0.08
                                             travelDirection: 1
                                             rotation: -22
-                                            scale: 1.47 + 0.36 * voiceButtonBackground.level
+                                            opacity: chatInputBar.floating ? 1 : voiceButtonBackground.expansion
+                                            peakScale: 1.47 + 0.36 * voiceButtonBackground.level
                                         }
 
                                         Rectangle {
-                                            visible: chatInputBar.floating && !voiceMessageManager.recording
+                                            visible: chatInputBar.floating && voiceButtonBackground.expansion < 1
                                             anchors.centerIn: parent
                                             width: 40
                                             height: width
@@ -9731,35 +9788,36 @@ Window {
                                         }
                                     }
 
-                                    onClicked: {
-                                        if (chats.currentIndex === -1)
-                                            return
-
-                                        if (voiceMessageManager.recording) {
-                                            // Attach + consume the active reply, so the voice message
-                                            // is sent as a reply and the quote clears from the input.
-                                            var rTo = replyDraft.active ? replyDraft.replyToId : 0
-                                            var rPreview = replyDraft.active ? replyDraft.preview : ""
-                                            var rKind = replyDraft.active ? replyDraft.kind : ""
-                                            var rIsOwn = replyDraft.active ? replyDraft.isOwn : false
-                                            replyDraft.clear()
-                                            voiceMessageManager.stopRecordingAndSend(
-                                                contactsModel.getServer(chats.currentIndex),
-                                                contactsModel.getPubKeyFingerprint(chats.currentIndex),
-                                                rTo, rPreview, rKind, rIsOwn
-                                            )
-                                        } else if (videoMode && canRecordVideo) {
+                                    property string voiceServer
+                                    property string voicePeer
+                                    function beginRecording() {
+                                        if (chats.currentIndex < 0 || AppSession.locked || callManager.callStatus
+                                                || mainChatContainer.currentContactRevoked || noteLoader.active
+                                                || voiceMessageManager.recording) return
+                                        if (videoMode && canRecordVideo) {
                                             noteLoader.begin()
-                                        } else {
-                                            // Close the emoji panel before recording. The smile button
-                                            // hides while recording, but the picker Popup is a separate
-                                            // surface (docked at the bottom on mobile) that would stay
-                                            // open — its taps kept inserting emoji into the field mid-
-                                            // recording. Closing it also collapses the reserved panel
-                                            // space via emojiPicker.onClosed.
-                                            emojiPicker.close()
-                                            voiceMessageManager.startRecording()
+                                            return
                                         }
+                                        voiceServer = contactsModel.getServer(chats.currentIndex)
+                                        voicePeer = contactsModel.getPubKeyFingerprint(chats.currentIndex)
+                                        emojiPicker.close()
+                                        voiceMessageManager.startRecording()
+                                    }
+                                    function sendVoice() {
+                                        if (chats.currentIndex < 0 || AppSession.locked || callManager.callStatus
+                                                || mainChatContainer.currentContactRevoked
+                                                || !messageModel.isCurrentChat(voiceServer, voicePeer)) {
+                                            voiceMessageManager.cancelRecording()
+                                            return
+                                        }
+                                        voiceMessageManager.stopRecordingAndSend(voiceServer, voicePeer,
+                                            replyDraft.replyToId, replyDraft.preview, replyDraft.kind, replyDraft.isOwn)
+                                        replyDraft.clear()
+                                    }
+                                    onClicked: {
+                                        if (voiceMessageManager.recording) sendVoice()
+                                        else if (mainPagePage.legacyRecordButton) switchMode()
+                                        else beginRecording()
                                     }
                                 }
                             }
@@ -11638,8 +11696,19 @@ Window {
                             }
                             SettingsPanel {
                                 Layout.alignment: Qt.AlignTop
-                                heading: qsTr("Maximum video message length")
+                                heading: qsTr("Voice/Video messages")
+                                Text {
+                                    id: videoLengthLabel
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    text: qsTr("Maximum video message length")
+                                    color: theme.accent
+                                    font.family: geologicaFont.name
+                                    font.pixelSize: 14
+                                    wrapMode: Text.Wrap
+                                }
                                 SettingsComboBox {
+                                    Accessible.name: videoLengthLabel.text
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: Platform.isMobile ? 46 : 36
                                     font.family: geologicaFont.name
@@ -11650,6 +11719,12 @@ Window {
                                     model: [qsTr("1 minute"), qsTr("2 minutes"), qsTr("5 minutes"), qsTr("10 minutes"), qsTr("1 hour")]
                                     currentIndex: mainWindow.noteLimitIndex()
                                     onActivated: index => Settings.setTextSetting("videoNoteMinutes", String(mainWindow.noteLimits[index]))
+                                }
+                                BoolSetting {
+                                    accentColor: theme.accent
+                                    settingText: qsTr("Legacy voice/video button")
+                                    settingName: "legacyVoiceVideoButton"
+                                    defaultValue: true
                                 }
                             }
                             SettingsPanel {

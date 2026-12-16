@@ -528,6 +528,10 @@
         <translation>2 минуты</translation>
     </message>
     <message>
+        <source>Voice/Video messages</source>
+        <translation>Голосовые и видеосообщения</translation>
+    </message>
+    <message>
         <source>Maximum video message length</source>
         <translation>Максимальная длительность кружочка</translation>
     </message>
@@ -1809,6 +1813,10 @@ You can compare it with the fingerprint shown on their device.</source>
         <location line="+59"/>
         <source>Live media-preview</source>
         <translation>Предпросмотр медиа в реальном времени</translation>
+    </message>
+    <message>
+        <source>Legacy voice/video button</source>
+        <translation>Классическая кнопка голосовых и видеосообщений</translation>
     </message>
     <message>
         <location line="+8"/>

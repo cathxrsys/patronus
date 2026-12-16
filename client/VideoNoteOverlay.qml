@@ -14,6 +14,10 @@ FocusScope {
     required property var audioDevices
     required property var preferences
     required property int limitMs
+    required property bool held
+    readonly property point recordButtonCenter: Qt.point(bar.x + recordButton.x + recordButton.width / 2,
+                                                        bar.y + recordButton.y + recordButton.height / 2)
+    property bool releasedToSend: false
     property bool waitingForFrame: true
     readonly property var theme: host.theme
     property bool started: false
@@ -42,6 +46,12 @@ FocusScope {
         started = true
         capture.start(preview.videoSink, audioDevices.selectedAudioInput(),
                       Platform.isAndroid ? preferences.getTextSetting("videoNoteCamera", "") : "")
+    }
+    function releaseRecording(send) {
+        if (send && warning) return
+        // A release during startup must not record or send a later frame.
+        releasedToSend = send && started && capture.duration >= 400
+        finish(releasedToSend)
     }
     function finish(send) {
         if (completedClip) {
@@ -89,7 +99,7 @@ FocusScope {
                 view.preferences.setTextSetting("videoNoteCamera", cameraId)
         }
         onFinished: {
-            if (view.atLimit && view.sending) {
+            if (view.atLimit && view.sending && !view.releasedToSend) {
                 // At the time limit stop capturing, but wait for an explicit send.
                 view.completedClip = true
                 view.closing = false
@@ -269,6 +279,7 @@ FocusScope {
         }
         Panel {
             anchors.right: parent.right
+            visible: !view.held
             height: parent.height
             width: height
             Action {
@@ -325,16 +336,23 @@ FocusScope {
             }
             onClicked: view.finish(false)
         }
-        Action {
+        Controls.AbstractButton {
+            id: recordButton
             anchors.verticalCenter: parent.verticalCenter
             anchors.right: parent.right
             anchors.rightMargin: -6
             width: 66
+            height: width
             padding: 19
             text: qsTr("Send")
-            glyph: "resources/send.svg"
-            tint: view.theme.background
-            enabled: !view.closing && capture.duration >= 400
+            contentItem: RecordingButtonIcon {
+                recordSource: "resources/video-note.svg"
+                showSend: !view.held
+                tint: view.theme.background
+                iconSize: 28
+            }
+            enabled: !view.held && !view.closing && capture.duration >= 400
+            opacity: view.held ? 1 : enabled ? 1 : 0.35
             visible: !view.warning
             background: Rectangle { radius: width / 2; color: view.theme.accent }
             onClicked: view.finish(true)

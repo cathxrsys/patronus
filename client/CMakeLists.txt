@@ -525,6 +525,8 @@ qt_add_qml_module(patronus
         MessageReactions.qml
         AttachmentSheet.qml
         MobileTabBar.qml
+        RecordingGesture.qml
+        RecordingButtonIcon.qml
         VideoNoteOverlay.qml
         VideoNotePlayer.qml
         VideoNotePlayback.qml
@@ -618,6 +620,7 @@ qt_add_qml_module(patronus
         resources/video-camera.LICENSE
         resources/flip-camera.svg
         resources/video-note.svg
+        resources/unlocked.svg
         resources/torch.svg
         resources/mic.svg
         resources/play.svg
