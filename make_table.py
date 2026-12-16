@@ -52,7 +52,11 @@ def comparison(markdown, lang):
     columns = list(zip(*(row["marks"] for group in groups for row in group["rows"]), strict=True))
     totals = [dict(rating=mark, label=label, counts=[col.count(mark) for col in columns])
               for mark, label in zip(RATINGS, labels, strict=True)]
-    groups.append(dict(title="Итого" if lang == "ru" else "Totals", icon="double_checked", rows=totals))
+    yes, partial, no = (total["counts"] for total in totals)
+    scores = [y - p / 2 - n for y, p, n in zip(yes, partial, no, strict=True)]
+    score = dict(label="Балл" if lang == "ru" else "Score", counts=scores, isScore=True)
+    groups.append(dict(title="Итого" if lang == "ru" else "Totals", icon="double_checked",
+                       rows=[*totals, score]))
     return dict(names=names, groups=groups, legend=totals)
 
 
@@ -64,7 +68,8 @@ def update_totals(markdown, model):
     lines = [TOTALS_START, "", "## Totals · Итого", "",
              row(["Rating / Оценка", *names]), row(["---"] + [":---:"] * len(names))]
     for total in model["groups"][-1]["rows"]:
-        lines.append(row([total["rating"], *total["counts"]]))
+        label = total.get("rating", "**Score / Балл** (✅ − ❗/2 − ❌)")
+        lines.append(row([label, *(f"{value:g}" for value in total["counts"])]))
     lines.extend(["", TOTALS_END])
     before, start, rest = markdown.partition(TOTALS_START)
     if start:
@@ -86,6 +91,7 @@ Item {
     id: page
     required property var dataModel
     required property string family
+    required property string language
     property int paintedPanels: 0
     ThemeHighContrast { id: theme }
     // Dim the bubble fill while keeping the client's 1% lift on the rim.
@@ -233,27 +239,43 @@ Item {
                             id: feature
                             required property var modelData
                             required property int index
+                            readonly property bool isScore: modelData.isScore ?? false
                             width: panel.width
-                            height: Math.max(34, name.implicitHeight + 10)
+                            height: isScore ? 42 : Math.max(34, name.implicitHeight + 10)
                             Rectangle {
                                 x: 18; width: parent.width - 36; height: 1
-                                color: feature.index === 0 ? theme.minimumAccent : theme.aroundZeroAccent
+                                color: feature.index === 0 || feature.isScore ? theme.minimumAccent : theme.aroundZeroAccent
                             }
                             Mark {
                                 id: rowMark
                                 x: 17
                                 anchors.verticalCenter: parent.verticalCenter
-                                visible: feature.modelData.counts !== undefined
+                                visible: feature.modelData.rating !== undefined
                                 rating: feature.modelData.rating ?? ""
                             }
                             Label {
                                 id: name
                                 x: rowMark.visible ? 49 : 20
-                                width: page.first - x - 8
+                                width: feature.isScore ? implicitWidth : page.first - x - 8
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: feature.modelData.label
+                                font.weight: feature.isScore ? Font.DemiBold : Font.Normal
                                 wrapMode: Text.WordWrap
                                 opacity: 0.9
+                            }
+                            Loader {
+                                active: feature.isScore
+                                anchors.left: name.right
+                                anchors.leftMargin: 14
+                                anchors.verticalCenter: parent.verticalCenter
+                                sourceComponent: Row {
+                                    spacing: 2
+                                    Mark { rating: "✅" }
+                                    Label { height: 24; text: "−" }
+                                    Mark { rating: "❗" }
+                                    Label { height: 24; text: "/ 2 −" }
+                                    Mark { rating: "❌" }
+                                }
                             }
                             Row {
                                 x: page.first
@@ -270,11 +292,11 @@ Item {
                                     model: feature.modelData.counts ?? []
                                     Label {
                                         width: page.cell
-                                        text: modelData
+                                        text: page.language === "ru" ? String(modelData).replace(".", ",") : modelData
                                         horizontalAlignment: Text.AlignHCenter
                                         font.pixelSize: 18
                                         font.weight: Font.DemiBold
-                                        color: rowMark.ink
+                                        color: feature.isScore ? theme.text : rowMark.ink
                                     }
                                 }
                             }
@@ -295,7 +317,7 @@ def render(lang, family, model):
     url = QUrl.fromLocalFile(str(CLIENT / "Comparison.qml"))
     component.setData(QML.encode("utf-8"), url)
     root = component.createWithInitialProperties({
-        "dataModel": model, "family": family,
+        "dataModel": model, "family": family, "language": lang,
     })
     if root is None:
         raise RuntimeError(component.errorString())
