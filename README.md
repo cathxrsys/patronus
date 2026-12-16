@@ -62,7 +62,10 @@ If you already know why this project exists and just want the right entry point:
 
 <a href="screenshots/desktop-chat-formatting.png"><img src="screenshots/desktop-chat-formatting.png" width="640" alt="Bold, italic and monospace text with a syntax-highlighted C++ code block on desktop"></a>
 
-<a href="screenshots/desktop-call.png"><img src="screenshots/desktop-call.png" width="240" alt="Incoming call on desktop"></a>
+<p>
+<a href="screenshots/desktop-call.png"><img src="screenshots/desktop-call.png" width="316" title="Incoming call · Входящий звонок" alt="Incoming call from qwecloud on desktop"></a>
+<a href="screenshots/desktop-call-active.png"><img src="screenshots/desktop-call-active.png" width="316" title="Active call · Во время звонка" alt="Desktop call with qwecloud showing the verification code and call controls"></a>
+</p>
 
 ### Mobile · Мобильная версия
 
@@ -71,7 +74,11 @@ If you already know why this project exists and just want the right entry point:
 <a href="screenshots/mobile-chat.png"><img src="screenshots/mobile-chat.png" width="150" title="Conversation · Переписка" alt="Mobile chat with a round video message showing a sunset, a ZIP archive and a voice message"></a>
 <a href="screenshots/mobile-chat-media.png"><img src="screenshots/mobile-chat-media.png" width="150" title="Media · Медиа" alt="Video preview and a two-photo album"></a>
 <a href="screenshots/mobile-chat-files.png"><img src="screenshots/mobile-chat-files.png" width="150" title="Files · Файлы" alt="Mobile chat with TXT and CSV attachments and a round video message showing lilacs"></a>
-<a href="screenshots/mobile-call.png"><img src="screenshots/mobile-call.png" width="150" title="Call · Звонок" alt="Incoming call on mobile"></a>
+</p>
+
+<p>
+<a href="screenshots/mobile-call.png"><img src="screenshots/mobile-call.png" width="220" title="Incoming call · Входящий звонок" alt="Incoming call from qwecloud on mobile"></a>
+<a href="screenshots/mobile-call-active.png"><img src="screenshots/mobile-call-active.png" width="220" title="Active call · Во время звонка" alt="Mobile call with qwecloud showing the verification code and call controls"></a>
 </p>
 
 ## Comparison

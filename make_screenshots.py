@@ -59,6 +59,7 @@ void CoreCrypto::secure_memory_zero(std::string& buf) {
 # real QML page and grab its rendered window, independent of focus or occlusion.
 DRIVER = r"""
 #include <cstdlib>
+#include <QDateTime>
 #include <QGuiApplication>
 #include <QQuickWindow>
 #include <QQuickItem>
@@ -112,6 +113,51 @@ static void capture(QQuickWindow *window, const QString &name, bool mobile) {
     }
     if (!image.save(qEnvironmentVariable("CAPTURE_DIR") + "/" + name + ".png"))
         qFatal("Could not save screenshot");
+}
+
+// Keep the incoming view and its contact. Supply only the state that would
+// normally arrive from the media session, without connecting or using devices.
+static void showActiveCall(QObject *call, QQmlContext *ctx) {
+    QObject *view = call;
+    if (auto window = qobject_cast<QQuickWindow *>(call)) {
+        view = nullptr;
+        for (auto item : window->contentItem()->childItems()) {
+            if (item->metaObject()->indexOfProperty("callController") >= 0) {
+                view = item;
+                break;
+            }
+        }
+    }
+    if (!view) qFatal("Missing call view");
+    QQmlComponent demo(ctx->engine());
+    demo.setData(R"QML(
+        import QtQuick
+        QtObject {
+            property bool speakerMuted: false
+            property bool microphoneMuted: false
+            property int relayLatencyMs: 74
+            property real remoteVoiceLevel: 0.35
+            property QtObject video: QtObject {
+                property bool available: true
+                property bool enabled: false
+                property bool cameraActive: false
+                property bool localVisible: false
+                property bool remoteVisible: false
+                signal failed(string message)
+                function attach(local, remote) {}
+            }
+        }
+    )QML", QUrl());
+    auto controller = demo.create(ctx);
+    if (!controller) qFatal("%s", qPrintable(demo.errorString()));
+    controller->setParent(view);
+    if (!view->setProperty("callController", QVariant::fromValue(controller))
+        || !view->setProperty("status", "active") || !view->property("talking").toBool())
+        qFatal("Could not activate demo call");
+    view->setProperty("descriptionCallVisible", true);
+    view->setProperty("mainCallInfo", "1 9 2 4  6 7 3 5");
+    view->setProperty("acceptedAt", QDateTime::currentMSecsSinceEpoch() - 83000);
+    view->setProperty("elapsedSeconds", 83);
 }
 
 extern "C" Q_DECL_EXPORT void qt_testability_init() {
@@ -242,6 +288,7 @@ extern "C" Q_DECL_EXPORT void qt_testability_init() {
                 {"contactPubKey", caller.value("pubkeyFingerprint")},
                 {"avatarSource", caller.value("avatarSource")}
             };
+            if (!mobile) props.insert("themeSource", QVariant::fromValue(main));
             call = component.createWithInitialProperties(props, ctx);
             if (!call) qFatal("%s", qPrintable(component.errorString()));
             if (mobile) {
@@ -254,6 +301,10 @@ extern "C" Q_DECL_EXPORT void qt_testability_init() {
         } else if (stage == callStage + 1) {
             capture(mobile ? main : qobject_cast<QQuickWindow *>(call),
                     mobile ? "mobile-call" : "desktop-call", mobile);
+            showActiveCall(call, ctx);
+        } else if (stage == callStage + 2) {
+            capture(mobile ? main : qobject_cast<QQuickWindow *>(call),
+                    mobile ? "mobile-call-active" : "desktop-call-active", mobile);
             timer->stop();
             std::_Exit(EXIT_SUCCESS);
         }
@@ -454,7 +505,7 @@ def demo_chats(folder):
     ]
 
 
-def seed(profile, *, oled=False, chat_bg=None, lg_border=None):
+def seed(profile, *, oled=False, chat_bg=None, lg_border=None, lg_tint=None, lg_highlight=None):
     chats = demo_chats(profile)
     # The simulated phone clock always shows 09:41, even on early morning runs.
     today = dt.date.today()
@@ -471,9 +522,11 @@ def seed(profile, *, oled=False, chat_bg=None, lg_border=None):
         if chat_bg is not None:
             db.execute("INSERT OR REPLACE INTO textsettings (name, value) VALUES ('chatWallpaper', ?)",
                        (json.dumps({"strength": chat_bg}),))
-        if lg_border is not None:
+        glass = {"borderOpacity": lg_border, "tint": lg_tint, "highlightBrightness": lg_highlight}
+        glass = {key: value for key, value in glass.items() if value is not None}
+        if glass:
             db.execute("INSERT OR REPLACE INTO textsettings (name, value) VALUES ('liquidGlass', ?)",
-                       (json.dumps({"borderOpacity": lg_border}),))
+                       (json.dumps(glass),))
         server, = db.execute("SELECT value FROM textsettings WHERE name='serverAddress'").fetchone()
         for index, (nick, preset, days_ago, clock, messages) in enumerate(chats):
             key = hashlib.sha256(f"demo-{index}".encode()).hexdigest()
@@ -529,24 +582,29 @@ def hidden_display(work, env):
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(
-        usage="%(prog)s [-h] [--oled] [--chat-bg-N] [--lg-border-N]",
+        usage="%(prog)s [-h] [--oled] [--chat-bg-N] [--lg-border-N] [--lg-tint-N] [--lg-highlight-N]",
         allow_abbrev=False,
-        description="Сделать скриншоты Patronus.",
-        epilog="--chat-bg-N задаёт непрозрачность обоев чата, а --lg-border-N управляет "
-               "обводкой панелей Liquid Glass. N — целое число от 0 до 100. "
-               "Например, --oled --chat-bg-10 --lg-border-40.")
+        description="Сделать скриншоты чатов, входящего звонка и разговора в Patronus.",
+        epilog="--chat-bg-N задаёт непрозрачность обоев чата, --lg-border-N — обводку панелей, "
+               "--lg-tint-N — тонировку стекла (0–100), --lg-highlight-N — яркость бликов (0–200). "
+               "Например, --oled --chat-bg-10 --lg-border-40 --lg-tint-60 --lg-highlight-200.")
     parser.add_argument("--oled", action="store_true", help="Тема OLED. По умолчанию обои скрыты.")
     args, extra = parser.parse_known_args(argv)
     values = {}
     for option in extra:
-        match = re.fullmatch(r"--(chat-bg|lg-border)-([0-9]{1,3})", option)
-        if not match or int(match[2]) > 100:
-            parser.error(f"Недопустимый параметр {option}. Ожидается --chat-bg-N или --lg-border-N, N от 0 до 100.")
+        match = re.fullmatch(r"--(chat-bg|lg-border|lg-tint|lg-highlight)-([0-9]{1,3})", option)
+        if not match:
+            parser.error(f"Недопустимый параметр {option}. См. --help.")
+        limit = 200 if match[1] == "lg-highlight" else 100
+        if int(match[2]) > limit:
+            parser.error(f"Для --{match[1]}-N укажите целое число от 0 до {limit}.")
         if match[1] in values:
             parser.error(f"Параметр --{match[1]}-N указан дважды")
         values[match[1]] = int(match[2])
     args.chat_bg = values.get("chat-bg", 0 if args.oled else None)
     args.lg_border = values.get("lg-border")
+    args.lg_tint = values.get("lg-tint")
+    args.lg_highlight = values.get("lg-highlight")
     return args
 
 
@@ -601,8 +659,8 @@ def main():
             run("--mobile_preview")
         output = ROOT / "screenshots"
         names = ("desktop-chat", "desktop-chat-media", "desktop-chat-files", "desktop-chat-formatting",
-                 "desktop-call", "mobile-chats", "mobile-chat", "mobile-chat-media", "mobile-chat-files",
-                 "mobile-call")
+                 "desktop-call", "desktop-call-active", "mobile-chats", "mobile-chat",
+                 "mobile-chat-media", "mobile-chat-files", "mobile-call", "mobile-call-active")
         for name in names:
             if not (work / f"{name}.png").is_file():
                 raise SystemExit(f"Отсутствует снимок {name}")
