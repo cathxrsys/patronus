@@ -14,7 +14,6 @@ import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Insets;
 import android.media.AudioAttributes;
-import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.media.RingtoneManager;
@@ -147,9 +146,11 @@ public class PatronusActivity extends QtActivity {
     private PowerManager powerManager;
     private PowerManager.WakeLock proximityWakeLock;
     private Vibrator vibrator;
-    private boolean callAudioActive;
+    private volatile boolean callAudioActive;
+    private volatile CallAudioRoute callRoute;
+    private volatile int routeGeneration;
     private boolean callProximityActive;
-    private boolean speakerphoneEnabled;
+    private volatile boolean speakerphoneEnabled;
     private MediaPlayer ringtonePlayer;
     private boolean ringtoneUsesEarpiece;
     private final BroadcastReceiver fcmTokenReceiver = new BroadcastReceiver() {
@@ -760,8 +761,9 @@ public class PatronusActivity extends QtActivity {
         runOnUiThread(() -> applyCallProximityActive(active));
     }
 
-    public void setSpeakerphoneEnabled(boolean enabled) {
-        applySpeakerphoneRoute(enabled);
+    public void toggleSpeakerphone() {
+        CallAudioRoute route = callRoute;
+        if (route != null) route.toggle();
     }
 
     private synchronized void applyCallAudioModeImmediate(boolean active) {
@@ -773,16 +775,20 @@ public class PatronusActivity extends QtActivity {
 
         if (active) {
             audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
-            applySpeakerphoneRoute(false);
+            final int generation = ++routeGeneration;
+            callRoute = new CallAudioRoute(audioManager, enabled -> runOnUiThread(() -> {
+                if (generation != routeGeneration || !callAudioActive || speakerphoneEnabled == enabled) return;
+                speakerphoneEnabled = enabled;
+                nativeOnSpeakerphoneChanged(enabled);
+                updateProximityWakeLock();
+            }));
             return;
         }
 
         callProximityActive = false;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            audioManager.clearCommunicationDevice();
-        } else {
-            audioManager.setSpeakerphoneOn(false);
-        }
+        CallAudioRoute route = callRoute;
+        callRoute = null;
+        if (route != null) route.close();
         audioManager.setMode(AudioManager.MODE_NORMAL);
 
         if (speakerphoneEnabled) {
@@ -800,6 +806,7 @@ public class PatronusActivity extends QtActivity {
         }
 
         if (active) {
+            updateProximityWakeLock();
             w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             setVolumeControlStream(AudioManager.STREAM_VOICE_CALL);
         } else {
@@ -816,89 +823,6 @@ public class PatronusActivity extends QtActivity {
 
         callProximityActive = active;
         updateProximityWakeLock();
-    }
-
-    private void applySpeakerphoneRoute(boolean enabled) {
-        if (audioManager == null) {
-            return;
-        }
-
-        boolean actualEnabled = enabled;
-
-        if (!callAudioActive && !enabled) {
-            updateProximityWakeLock();
-            return;
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            audioManager.setSpeakerphoneOn(enabled);
-
-            if (enabled) {
-                AudioDeviceInfo speakerDevice = findCommunicationDevice(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER);
-                if (speakerDevice != null) {
-                    boolean applied = audioManager.setCommunicationDevice(speakerDevice);
-                    if (!applied) {
-                        audioManager.clearCommunicationDevice();
-                    }
-                } else {
-                    audioManager.clearCommunicationDevice();
-                }
-                actualEnabled = true;
-            } else {
-                // Earpiece is the default output in MODE_IN_COMMUNICATION when no device is
-                // explicitly set. Avoid setCommunicationDevice(EARPIECE) because it only routes
-                // STREAM_VOICE_CALL, not Qt's STREAM_MUSIC, and may cause Qt's defaultAudioOutput()
-                // to return the earpiece (which doesn't support 48 kHz), silently breaking QAudioSink.
-                audioManager.clearCommunicationDevice();
-                actualEnabled = !hasBuiltinEarpiece();
-            }
-        } else {
-            actualEnabled = enabled || !hasBuiltinEarpiece();
-            audioManager.setSpeakerphoneOn(actualEnabled);
-        }
-
-        audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
-
-        if (speakerphoneEnabled != actualEnabled) {
-            speakerphoneEnabled = actualEnabled;
-            nativeOnSpeakerphoneChanged(actualEnabled);
-        }
-
-        updateProximityWakeLock();
-    }
-
-    private AudioDeviceInfo findCommunicationDevice(int type) {
-        if (audioManager == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            return null;
-        }
-
-        for (AudioDeviceInfo device : audioManager.getAvailableCommunicationDevices()) {
-            if (device.getType() == type) {
-                return device;
-            }
-        }
-
-        return null;
-    }
-
-    private boolean hasBuiltinEarpiece() {
-        if (audioManager == null) {
-            return getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY);
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            return findCommunicationDevice(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE) != null;
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            for (AudioDeviceInfo device : audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
-                if (device.getType() == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE) {
-                    return true;
-                }
-            }
-        }
-
-        return getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY);
     }
 
     private void updateProximityWakeLock() {

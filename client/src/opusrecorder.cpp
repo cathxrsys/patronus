@@ -179,15 +179,37 @@ void OpusRecorder::stopRecording() {
   }
 
   m_audioDevice = nullptr;
+  m_dropNextRead = false;
   m_pcmBuffer.clear();
 
   qDebug() << "[OpusRecorder] [stopRecording] Recording stopped";
 }
 
+void OpusRecorder::setMuted(bool muted) {
+  if (m_muted == muted) return;
+  m_muted = muted;
+  // Do not invalidate an outstanding permission request before capture starts.
+  if (!m_audioDevice) return;
+
+  ++m_session;  // Ignore encoded frames still in flight across either edge.
+  m_pcmBuffer.clear();
+  m_audioDevice->readAll();
+  // The next hardware buffer can straddle the unmute boundary.
+  m_dropNextRead = !muted;
+  if (muted)
+    QMetaObject::invokeMethod(m_encoderWorker, &OpusEncoderWorker::reset,
+                              Qt::QueuedConnection);
+}
+
 void OpusRecorder::onAudioDataReady() {
   if (!m_recording || !m_audioDevice) return;
 
-  m_pcmBuffer.append(m_audioDevice->readAll());
+  const auto pcm = m_audioDevice->readAll();
+  if (m_muted || m_dropNextRead) {
+    m_dropNextRead = false;
+    return;
+  }
+  m_pcmBuffer.append(pcm);
 
   while (m_pcmBuffer.size() >= BYTES_PER_FRAME) {
     QByteArray frame = m_pcmBuffer.left(BYTES_PER_FRAME);
@@ -198,7 +220,7 @@ void OpusRecorder::onAudioDataReady() {
 }
 
 void OpusRecorder::onFrameEncoded(const QByteArray &opusData, quint64 session) {
-  if (!m_recording || session != m_session) return;
+  if (!m_recording || m_muted || session != m_session) return;
   emit frameEncoded(opusData);
 }
 

@@ -14,11 +14,21 @@
 #include <QStandardPaths>
 
 #include "apppaths.h"
+#include "avatarpalette.h"
 #include "databasemanager.h"
 #include "filepicker.h"
 #include "inviteutils.h"
 #include "mainsignals.h"
 #include "settingsmanager.h"
+
+QVariantList AccountManager::avatarWaveColors(const QString& url) const {
+  const QString prefix = QStringLiteral("image://avatars/");
+  if (!m_avatarProvider || !url.startsWith(prefix)) return {};
+  const auto id = url.mid(prefix.size()).section('?', 0, 0);
+  const auto thumbnail = m_avatarProvider->requestImage(
+      id + QStringLiteral("?circle=48"), nullptr, {});
+  return avatarpalette::waveColors(thumbnail);
+}
 
 QString AccountManager::prepareAvatarExport(const QString& url) {
   const QString prefix = QStringLiteral("image://avatars/");

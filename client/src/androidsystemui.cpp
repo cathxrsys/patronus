@@ -71,7 +71,8 @@ void AndroidSystemUi::setSpeakerphoneOnFromJni(bool enabled) {
   QMetaObject::invokeMethod(
       s_instance,
       [enabled]() {
-        if (!s_instance || s_instance->m_speakerphoneOn == enabled) {
+        if (!s_instance || !s_instance->m_callAudioActive ||
+            s_instance->m_speakerphoneOn == enabled) {
           return;
         }
 
@@ -310,31 +311,17 @@ void AndroidSystemUi::setCallProximityActive(bool active) {
 #endif
 }
 
-void AndroidSystemUi::setSpeakerphoneOn(bool enabled) {
-  if (m_speakerphoneOn == enabled && !m_callAudioActive) {
-    return;
-  }
-
+void AndroidSystemUi::toggleSpeakerphone() {
 #ifdef Q_OS_ANDROID
+  if (!m_callAudioActive) return;
   const QJniObject activity = QNativeInterface::QAndroidApplication::context();
   if (activity.isValid()) {
-    activity.callMethod<void>("setSpeakerphoneEnabled", "(Z)V",
-                              static_cast<jboolean>(enabled));
+    // The Android route callback is the sole source of the displayed state.
+    activity.callMethod<void>("toggleSpeakerphone", "()V");
     QJniEnvironment env;
     env.checkAndClearExceptions();
   }
 #endif
-
-  if (m_speakerphoneOn == enabled) {
-    return;
-  }
-
-  m_speakerphoneOn = enabled;
-  emit speakerphoneOnChanged();
-}
-
-void AndroidSystemUi::toggleSpeakerphone() {
-  setSpeakerphoneOn(!m_speakerphoneOn);
 }
 
 QString AndroidSystemUi::savePublicFile(const QString& sourcePath,

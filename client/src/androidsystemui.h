@@ -39,7 +39,6 @@ class AndroidSystemUi : public QObject {
   Q_INVOKABLE void showKeyboardWithHints(int qtImhHints);
   Q_INVOKABLE void setCallAudioActive(bool active);
   Q_INVOKABLE void setCallProximityActive(bool active);
-  Q_INVOKABLE void setSpeakerphoneOn(bool enabled);
   Q_INVOKABLE void toggleSpeakerphone();
   Q_INVOKABLE void startRingtone(const QString& resourcePath, bool useEarpiece = false);
   Q_INVOKABLE void stopRingtone();

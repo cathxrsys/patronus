@@ -329,6 +329,7 @@ void OpusPlayer::setupAudio() {
   }
 
   m_audioSink = new QAudioSink(outputDevice, format, this);
+  m_audioSink->setVolume(m_muted ? 0.0f : 1.0f);
   m_audioSink->setBufferSize(
       (SAMPLE_RATE * CHANNELS * sizeof(qint16) * m_outputBufferMs) / 1000);
   qDebug() << "[OpusPlayer] QAudioSink created for device:" << outputDevice.description()
@@ -336,6 +337,11 @@ void OpusPlayer::setupAudio() {
            << "state:" << m_audioSink->state()
            << "error:" << m_audioSink->error();
 #endif
+}
+
+void OpusPlayer::setMuted(bool muted) {
+  m_muted = muted;
+  if (m_audioSink) m_audioSink->setVolume(muted ? 0.0f : 1.0f);
 }
 
 void OpusPlayer::start() {
@@ -374,6 +380,7 @@ void OpusPlayer::stop() {
   QMetaObject::invokeMethod(m_decoderWorker, &OpusDecoderWorker::reset,
                             Qt::QueuedConnection);
   m_playbackTimer->stop();
+  updateVoiceLevel({});
 
 #ifdef Q_OS_ANDROID
   if (m_voicePlayer.isValid()) {
@@ -406,9 +413,6 @@ void OpusPlayer::onFrameDecoded(const QByteArray &pcmData, quint64 session) {
   static int s_decodedCount = 0;
   ++s_decodedCount;
 
-  qreal rawLevel = calculateVoiceLevel(pcmData);
-  emit voiceLevelChanged(rawLevel);
-
   m_jitterBuffer->push(pcmData);
 
   if (s_decodedCount % 50 == 1) {
@@ -430,11 +434,10 @@ void OpusPlayer::onPlaybackTimer() {
              << "audioBufBytes:" << m_audioBuffer->bufferedSize();
   }
 
-  if (!m_jitterBuffer->isReady()) {
-    return;
-  }
-
   QByteArray pcmData = m_jitterBuffer->pop();
+  // Meter only incoming audio at playout. A muted peer can stop sending
+  // frames entirely, so an empty buffer must also clear the indicator.
+  updateVoiceLevel(pcmData);
   if (pcmData.isEmpty()) return;
 
 #ifdef Q_OS_ANDROID
@@ -450,6 +453,15 @@ void OpusPlayer::onPlaybackTimer() {
 #else
   m_audioBuffer->addPcmData(pcmData);
 #endif
+}
+
+void OpusPlayer::updateVoiceLevel(const QByteArray &pcmData) {
+  constexpr qreal kNoiseGate = 0.02;
+  const qreal level = calculateVoiceLevel(pcmData);
+  const qreal gated = level >= kNoiseGate ? level : 0.0;
+  if (qFuzzyCompare(m_voiceLevel, gated)) return;
+  m_voiceLevel = gated;
+  emit voiceLevelChanged(m_voiceLevel);
 }
 
 qreal OpusPlayer::calculateVoiceLevel(const QByteArray &pcmData) {

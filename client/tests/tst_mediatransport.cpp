@@ -36,6 +36,8 @@ class Endpoint : public QObject {
           if (status == int(ConnectionTransport::ConnectionStatus::Connected))
             media.start();
         });
+    connect(&media, &MediaTransport::relayLatencyChanged, this,
+            [this](int ms) { latency = ms; });
     connect(&media, &MediaTransport::ticketNeeded, this, [this, id, peer] {
       ++requests;
       QByteArray request = QByteArray::fromHex("0d00000001");
@@ -96,6 +98,7 @@ class Endpoint : public QObject {
   ConnectionTransport chat;
   MediaTransport media;
   QTimer timer;
+  int latency = -1;
   int requests = 0, received = 0;
   quint64 sent = 0, last = 0;
 };
@@ -107,7 +110,7 @@ int main(int argc, char** argv) {
   auto bob = std::make_unique<Endpoint>(argv[1], 2, 1);
   QElapsedTimer unpaired;
   QObject::connect(&alice.media, &MediaTransport::timedOut, &app, [&] {
-    if (bob || unpaired.elapsed() < 12000 || unpaired.elapsed() > 17500)
+    if (bob || alice.latency != -1 || unpaired.elapsed() < 12000 || unpaired.elapsed() > 17500)
       qFatal("Unexpected peer timeout");
     qInfo() << "Peer timeout after" << unpaired.elapsed() << "ms";
     app.quit();
@@ -116,7 +119,7 @@ int main(int argc, char** argv) {
     qInfo() << "Decoded frames" << alice.received << bob->received
             << "ticket requests" << alice.requests << bob->requests;
     const auto healthy = [](const Endpoint& e) {
-      return e.received > 200 && e.last + 10 >= e.sent;
+      return e.latency >= 0 && e.received > 200 && e.last + 10 >= e.sent;
     };
     if (!healthy(alice) || !healthy(*bob) || alice.requests != 2 ||
         bob->requests != 1)

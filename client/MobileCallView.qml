@@ -3,16 +3,14 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Material
 import QtQuick.Effects
-import QtQuick.Layouts
 import QtMultimedia
 
-Rectangle {
+Item {
     id: mainWindow
 
     anchors.fill: parent
     z: 10000
-    focus: true
-    color: mainWindow.theme.background
+    focus: !minimized
 
     FontLoader {
         id: geologicaFont
@@ -20,7 +18,13 @@ Rectangle {
     }
 
     property string themeId: Settings.getTextSetting("themeKey", themeCatalog.defaultTheme)
-    property var theme: themeLoader.item
+    property var appWindow: mainWindow.Window.window
+    readonly property var theme: appWindow?.theme ?? themeLoader.item
+    readonly property var glassHost: appWindow?.selectionGlass ? appWindow : mainWindow
+    readonly property alias selectionGlass: fallbackGlass
+    readonly property color messageBubbleRim: Qt.tint(Qt.tint(theme.background, theme.aroundZeroAccent),
+                                                     Qt.rgba(1, 1, 1, 0.01))
+    GlassPreferences { id: fallbackGlass }
 
     property string type: "incoming"
     property string status: "calling"
@@ -31,33 +35,61 @@ Rectangle {
     property string descriptionCall: qsTr("If this number matches yours and your conversation partner's, then your call is secure.")
     property bool descriptionCallVisible: true
     property string mainTitleText: qsTr("Incoming Call")
-    property string mainCallInfo: "0 0 0 0  0 0 0 0"
+    property string mainCallInfo: ""
     property string contactPubKey: ""
     property string contactServer: ""
-    property real voiceLevel: 0.0
     property string dh_pub: ""
     property string dh_id: ""
     property real callId: 0
-    readonly property bool speakerButtonVisible: mainWindow.status === "active" && AndroidSystemUi.available
-    readonly property bool compactLayout: width < 420 || height < 760
-    readonly property real horizontalPadding: compactLayout ? 16 : 24
-    readonly property real verticalPadding: compactLayout ? 16 : 24
-    // Safe-area insets for the edge-to-edge call surface (embedded full-window in
-    // the main window's contentItem, so it draws under the system bars on Android
-    // 15+). Keep the header off the status bar and the action buttons off the
-    // navigation bar. 0 on older Android, where the window is already inset.
-    readonly property real safeTopInset: (AndroidSystemUi.available && AndroidSystemUi.edgeToEdge) ? mainWindow.SafeArea.margins.top : 0
-    // Trim a little off the reserved nav-bar space (clamped at 0) so the action
-    // buttons sit closer to the bar without going under it — matches Main.qml.
-    readonly property real safeBottomInset: (AndroidSystemUi.available && AndroidSystemUi.edgeToEdge) ? Math.max(0, mainWindow.SafeArea.margins.bottom - 18) : 0
-    readonly property real contentWidth: Math.min(width - horizontalPadding * 2, compactLayout ? 320 : 360)
-    readonly property real heroSize: compactLayout ? 120 : 140
-    readonly property real heroSectionHeight: compactLayout ? 170 : 210
-    readonly property real buttonSize: compactLayout ? 88 : 100
-    readonly property real buttonSpacing: compactLayout ? 48 : 80
-    readonly property real headerHeight: 48
-    readonly property real bottomActionsHeight: buttonSize + 20
-    property var settingsManager: Settings
+    readonly property bool talking: status === "active"
+    readonly property bool incoming: type === "incoming" && status === "request"
+    readonly property bool landscape: height < 460 && width > height
+    readonly property bool edgeToEdge: AndroidSystemUi.available && AndroidSystemUi.edgeToEdge
+    readonly property real safeTopInset: edgeToEdge ? SafeArea.margins.top : 0
+    readonly property real safeBottomInset: edgeToEdge ? SafeArea.margins.bottom : 0
+    readonly property real sideInset: edgeToEdge ? Math.max(SafeArea.margins.left, SafeArea.margins.right) : 0
+    readonly property real buttonSize: landscape ? 46 : Math.min(60, Math.max(46, width * 0.14))
+    readonly property real heroSize: Math.min(156, width * 0.352, height * (landscape ? 0.23 : 0.19))
+    property bool minimized: false
+    property Window desktopWindow: null
+
+    function minimizeCall() {
+        showVerificationHint = false
+        if (desktopWindow) desktopWindow.showMinimized()
+        else minimized = true
+    }
+    property bool showVerificationHint: false
+    property double acceptedAt: 0
+    property int elapsedSeconds: 0
+    readonly property string duration: {
+        const hrs = Math.floor(elapsedSeconds / 3600)
+        const mins = Math.floor(elapsedSeconds / 60) % 60
+        return (hrs ? hrs + ":" : "") + String(mins).padStart(2, "0")
+                + ":" + String(elapsedSeconds % 60).padStart(2, "0")
+    }
+    readonly property int latency: talking ? callController.relayLatencyMs : -1
+    readonly property int bars: latency < 0 ? 0 : latency < 100 ? 4 : latency < 200 ? 3 : latency < 400 ? 2 : 1
+
+    onTalkingChanged: {
+        if (talking) acceptedAt = Date.now()
+        elapsedSeconds = 0
+    }
+
+    Timer {
+        interval: 1000
+        repeat: true
+        running: mainWindow.talking
+        onTriggered: mainWindow.elapsedSeconds = Math.max(0, Math.floor((Date.now() - mainWindow.acceptedAt) / 1000))
+    }
+
+    onMinimizedChanged: {
+        showVerificationHint = false
+        if (!minimized) {
+            Qt.inputMethod.hide()
+            forceActiveFocus()
+        }
+    }
+
     property var callController: callManager
     property var connectionBridge: connections
     property var accountManager: Account
@@ -94,7 +126,15 @@ Rectangle {
     }
 
     onPendingRingPathChanged: {
-        if (!AndroidSystemUi.available) return
+        if (!AndroidSystemUi.available) {
+            // A cached sound may already be ready before the controller
+            // sets the call type. play() also queues playback while loading.
+            if (pendingRingPath && Settings.getBoolSetting("callSoundsEnabled", true)) {
+                if (type === "outgoing") callingSound.play()
+                else requestSound.play()
+            }
+            return
+        }
         // For FCM-surfaced incoming calls the notification ringer already rings;
         // skip the in-app ringtone/vibration to avoid a double ring. Outgoing
         // calls are never external, so they always ring here.
@@ -181,6 +221,11 @@ Rectangle {
         mainWindow.mainCallInfo = mainWindow.connectionBridge.getCallKeysFingerprint()
     }
 
+    // Returning focus to the call must not leave the chat keyboard over its controls.
+    onVisibleChanged: {
+        if (visible && !minimized && parent) Qt.inputMethod.hide()
+    }
+
     // The view can be torn down directly from C++ (e.g. when the caller cancels
     // an incoming call). Make sure the ringtone and vibration always stop.
     Component.onDestruction: mainWindow.stopRingSounds()
@@ -204,24 +249,12 @@ Rectangle {
         id: callingSound
         source: "resources/sounds/outgoing_calling.wav"
         loops: SoundEffect.Infinite
-        onStatusChanged: {
-            if (AndroidSystemUi.available) return
-            if (status === SoundEffect.Ready && mainWindow.type === "outgoing" && mainWindow.status === "calling"
-                    && Settings.getBoolSetting("callSoundsEnabled", true))
-                play()
-        }
     }
 
     SoundEffect {
         id: requestSound
         source: "resources/sounds/incoming_call_Default.wav"
         loops: SoundEffect.Infinite
-        onStatusChanged: {
-            if (AndroidSystemUi.available) return
-            if (status === SoundEffect.Ready && mainWindow.type === "incoming" && mainWindow.status === "request"
-                    && Settings.getBoolSetting("callSoundsEnabled", true))
-                play()
-        }
     }
 
     SoundEffect {
@@ -290,79 +323,200 @@ Rectangle {
     Keys.onReleased: function(event) {
         if (event.key === Qt.Key_Back || event.key === Qt.Key_Escape) {
             event.accepted = true
-            mainWindow.closeCallView()
+            if (mainWindow.showVerificationHint) mainWindow.showVerificationHint = false
+            else if (mainWindow.talking) mainWindow.minimizeCall()
+            else mainWindow.closeCallView()
         }
     }
 
-    MouseArea {
-        anchors.fill: parent
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        color: mainWindow.theme.background
+    // Share the chat scroll button's round glass surface, rim and settings.
+    component CallAction: ChatDownButton {
+        id: action
+        required property string label
+        required property url glyph
+        property color ink: mainWindow.theme.accent
+        property bool crossed: false
+        property real angle: 0
+        host: mainWindow.glassHost
+        glass: host.selectionGlass
+        backdrop: callBackground
+        positionRoot: actions
+        width: actions.width / actions.count
+        height: actions.height
+        diameter: mainWindow.buttonSize
+        Accessible.name: label
+        focusPolicy: Qt.TabFocus
+        bottomInset: height - diameter
+        contentItem: Item {
+            opacity: action.enabled ? 1 : 0.55
+            Item {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: action.diameter
+                height: width
+                ColorImage {
+                    anchors.centerIn: parent
+                    width: Math.round(action.diameter * 0.50)
+                    height: width
+                    source: action.glyph
+                    accentColor: action.ink
+                    rotation: action.angle
+                }
+                Rectangle {
+                    visible: action.crossed
+                    anchors.centerIn: parent
+                    width: action.diameter * 0.6
+                    height: 2
+                    radius: 1
+                    rotation: 45
+                    color: action.ink
+                }
+            }
+            Text {
+                anchors.bottom: parent.bottom
+                width: parent.width - 4
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: action.label
+                font.family: geologicaFont.name
+                font.pixelSize: mainWindow.width < 345 ? 10 : 11
+                minimumPixelSize: 9
+                fontSizeMode: Text.HorizontalFit
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                color: mainWindow.theme.text
+            }
+        }
     }
 
     Item {
         anchors.fill: parent
-        anchors.leftMargin: mainWindow.horizontalPadding
-        anchors.rightMargin: mainWindow.horizontalPadding
-        anchors.topMargin: mainWindow.horizontalPadding + mainWindow.safeTopInset
-        anchors.bottomMargin: mainWindow.horizontalPadding + mainWindow.safeBottomInset
+        visible: !mainWindow.minimized
 
-        Row {
-            id: headerRow
+        Rectangle {
+            id: callBackground
+            anchors.fill: parent
+            color: mainWindow.theme.background
+        }
+        MouseArea {
+            anchors.fill: parent
+            onClicked: mainWindow.showVerificationHint = false
+        }
+
+        Item {
+            id: header
             anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            height: mainWindow.headerHeight
-            spacing: 0
+            anchors.topMargin: mainWindow.safeTopInset + (mainWindow.landscape ? 0 : 6)
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: parent.width - 2 * mainWindow.sideInset
+            height: 48
+            visible: mainWindow.talking
+            z: 2
 
-            // Text {
-            //     width: headerRow.width - closeButton.width
-            //     height: parent.height
-            //     verticalAlignment: Text.AlignVCenter
-            //     text: qsTr("Call")
-            //     color: mainWindow.theme.accent
-            //     font.pixelSize: 18
-            //     font.family: geologicaFont.name
-            //     font.weight: Font.Bold
-            // }
-
-            // PanelButton {
-            //     id: closeButton
-            //     width: 48
-            //     height: 48
-            //     anchors.verticalCenter: parent.verticalCenter
-            //     icon.source: "resources/close.svg"
-            //     icon.color: mainWindow.theme.accent
-            //     icon.width: 18
-            //     icon.height: 18
-            //     onClicked: mainWindow.closeCallView()
-            // }
+            AbstractButton {
+                id: codeButton
+                anchors.centerIn: parent
+                width: Math.min(228, parent.width - 108)
+                height: parent.height
+                padding: 0
+                Accessible.name: mainWindow.mainCallInfo
+                Accessible.description: mainWindow.descriptionCall
+                onClicked: mainWindow.showVerificationHint = !mainWindow.showVerificationHint
+                background: Item {}
+                contentItem: Text {
+                    text: mainWindow.mainCallInfo
+                    textFormat: Text.PlainText
+                    font.family: "JetBrains Mono"
+                    font.pixelSize: 18
+                    font.weight: Font.Medium
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: 10
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    color: mainWindow.theme.accent
+                }
+            }
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: codeButton.bottom
+                visible: mainWindow.showVerificationHint
+                width: Math.min(310, parent.width - 32)
+                height: hint.implicitHeight + 24
+                radius: 16
+                color: Qt.tint(mainWindow.theme.background, mainWindow.theme.minimumAccent)
+                Text {
+                    id: hint
+                    anchors.centerIn: parent
+                    width: parent.width - 28
+                    text: mainWindow.descriptionCall
+                    color: mainWindow.theme.text
+                    font.family: geologicaFont.name
+                    font.pixelSize: 13
+                    wrapMode: Text.WordWrap
+                    horizontalAlignment: Text.AlignHCenter
+                }
+            }
         }
 
         Column {
-            id: contentColumn
-            width: mainWindow.contentWidth
-            spacing: mainWindow.compactLayout ? 8 : 10
+            id: identity
+            width: parent.width - 32 - 2 * mainWindow.sideInset
             anchors.horizontalCenter: parent.horizontalCenter
-            anchors.top: headerRow.bottom
-            anchors.topMargin: mainWindow.compactLayout ? 20 : 28
-            anchors.bottom: actionsRow.top
-            anchors.bottomMargin: mainWindow.compactLayout ? 20 : 28
+            y: Math.min(actions.y - height - 12, Math.max(header.y + header.height + 8,
+                        mainWindow.landscape ? (actions.y - height + header.height) / 2
+                                             : mainWindow.height * 0.275 - mainWindow.heroSize / 2))
+            spacing: mainWindow.landscape ? 4 : 8
 
             Item {
-                id: heroSection
                 width: parent.width
-                height: mainWindow.heroSectionHeight
+                height: mainWindow.heroSize
+                Item {
+                    id: voiceHalo
+                    anchors.centerIn: parent
+                    // VoiceWave draws a 42-unit circle inside its 48-unit canvas.
+                    width: 48
+                    height: width
+                    scale: mainWindow.heroSize / 42
+                    readonly property var colors: avatarImg.status === Image.Ready && mainWindow.accountManager
+                        ? mainWindow.accountManager.avatarWaveColors(avatarImg.source.toString()) : []
+                    property real level: mainWindow.talking ? Math.sqrt(mainWindow.callController.remoteVoiceLevel) : 0
+                    Behavior on level {
+                        NumberAnimation { duration: 155; easing.type: Easing.OutQuad }
+                    }
+                    visible: level > 0
+                    opacity: Math.min(1, level * 4) * (colors.length ? 1 : 0.5)
 
-                AvatarBackground {
+                    VoiceWave {
+                        level: voiceHalo.level
+                        tint: voiceHalo.colors[0] ?? mainWindow.theme.accent
+                        deformation: 0.80
+                        travelDirection: 1
+                        opacity: 0.57
+                        peakScale: 1 + 0.28 * level
+                    }
+                    VoiceWave {
+                        level: voiceHalo.level
+                        tint: voiceHalo.colors[1] ?? mainWindow.theme.accent
+                        deformation: 0.43
+                        travelDirection: -1
+                        rotation: 38
+                        opacity: 0.64
+                        peakScale: 1 + 0.18 * level
+                    }
+                    VoiceWave {
+                        level: voiceHalo.level
+                        tint: voiceHalo.colors[2] ?? mainWindow.theme.accent
+                        deformation: 0.08
+                        travelDirection: 1
+                        rotation: -22
+                        opacity: 0.72
+                        peakScale: 1 + 0.085 * level
+                    }
+                }
+                Rectangle {
                     id: avatarContainer
                     width: mainWindow.heroSize
                     height: mainWindow.heroSize
-                    showGradient: avatarImg.status !== Image.Ready
-                    color: mainWindow.theme.minimumAccent
+                    radius: width / 2
+                    color: Qt.tint(mainWindow.theme.background, mainWindow.theme.minimumAccent)
                     anchors.centerIn: parent
                     z: 2
 
@@ -386,7 +540,7 @@ Rectangle {
                         source: mainWindow.resolvedAvatarSource()
                         cache: false
                         fillMode: Image.PreserveAspectCrop
-                        mipmap: true
+                        sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
                         smooth: true
                         antialiasing: true
                         layer.enabled: true
@@ -425,6 +579,8 @@ Rectangle {
                 }
             }
 
+            Item { width: 1; height: mainWindow.landscape ? 0 : Math.round(mainWindow.heroSize * 0.105) }
+
             StyledName {
                 width: parent.width
                 firstName: mainWindow.firstName
@@ -432,105 +588,144 @@ Rectangle {
                 styleCss: mainWindow.contactNameStyle
                 fontFamily: geologicaFont.name
                 fallbackColor: mainWindow.theme.accent
-                pixelSize: mainWindow.compactLayout ? 20 : 24
+                pixelSize: mainWindow.landscape ? 20 : Math.round(Math.max(22, Math.min(30, mainWindow.width * 0.07)))
                 fontWeight: Font.Medium
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
-                anchors.topMargin: 20
-                anchors.bottomMargin: 20
             }
 
-            Text {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                elide: Text.ElideRight
-                text: mainWindow.mainCallInfo
-                font.pixelSize: mainWindow.compactLayout ? 18 : 20
-                font.family: geologicaFont.name
-                font.weight: Font.Bold
-                font.letterSpacing: 1.5
-                color: mainWindow.theme.accent
-            }
-
-            Rectangle {
-                width: parent.width
-                height: visible ? incomingCallText2.implicitHeight + 20 : 0
-                visible: mainWindow.descriptionCallVisible
-                color: mainWindow.theme.minimumAccent
-                radius: 8
-
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 6
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: mainWindow.talking
+                    spacing: 1.5
+                    height: 12
+                    Repeater {
+                        model: 4
+                        Rectangle {
+                            required property int index
+                            anchors.bottom: parent.bottom
+                            width: 3
+                            height: 3 + index * 3
+                            radius: 0.8
+                            color: mainWindow.theme.halfAccent
+                            opacity: index < mainWindow.bars ? 1 : 0.25
+                        }
+                    }
+                }
                 Text {
-                    id: incomingCallText2
-                    anchors.centerIn: parent
-                    width: parent.width - 20
-                    text: mainWindow.descriptionCall
-                    font.pixelSize: 12
-                    font.family: geologicaFont.name
-                    font.weight: Font.Medium
-                    wrapMode: Text.WordWrap
+                    text: mainWindow.talking ? mainWindow.duration : mainWindow.mainCallInfo
                     horizontalAlignment: Text.AlignHCenter
+                    font.family: geologicaFont.name
+                    font.pixelSize: 15
+                    font.features: ({ "tnum": 1 })
                     color: mainWindow.theme.halfAccent
                 }
             }
 
             Text {
                 width: parent.width
-                text: mainWindow.mainTitleText
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                font.pixelSize: 12
+                visible: mainWindow.type === "error"
+                text: mainWindow.descriptionCall
+                textFormat: Text.PlainText
+                font.pixelSize: 13
                 font.family: geologicaFont.name
-                font.weight: Font.Medium
+                wrapMode: Text.Wrap
+                maximumLineCount: 3
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignHCenter
                 color: mainWindow.theme.halfAccent
             }
         }
 
         Row {
-            id: actionsRow
+            id: actions
+            readonly property int count: mainWindow.talking ? 4 : mainWindow.incoming ? 2 : 1
+            width: Math.min(parent.width - 2 * mainWindow.sideInset, count * 116)
+            height: mainWindow.buttonSize + (mainWindow.landscape ? 19 : 23)
             anchors.bottom: parent.bottom
             anchors.horizontalCenter: parent.horizontalCenter
-            height: mainWindow.bottomActionsHeight
-            spacing: mainWindow.speakerButtonVisible ? (mainWindow.compactLayout ? 24 : 32) : mainWindow.buttonSpacing
+            anchors.bottomMargin: Math.max(mainWindow.landscape ? 8 : 20, mainWindow.safeBottomInset + 6)
 
-            BottomButton {
-                id: discardButton
-                width: mainWindow.buttonSize
-                height: mainWindow.buttonSize
-                anchors.verticalCenter: parent.verticalCenter
-                rotation: 135
-                icon.source: "resources/call.svg"
-                icon.color: mainWindow.theme.redAccent
-                icon.width: 40
-                icon.height: 40
+            CallAction {
+                visible: mainWindow.talking
+                readonly property bool routed: AndroidSystemUi.available && AndroidSystemUi.speakerphoneOn
+                crossed: !AndroidSystemUi.available && mainWindow.callController.speakerMuted
+                glyph: AndroidSystemUi.available && !routed ? "resources/speaker-quiet.svg" : "resources/speaker.svg"
+                label: qsTr("Speaker")
+                Accessible.checked: routed || crossed
+                onClicked: {
+                    if (AndroidSystemUi.available) AndroidSystemUi.toggleSpeakerphone()
+                    else mainWindow.callController.speakerMuted = !crossed
+                }
+            }
+            CallAction {
+                visible: mainWindow.talking
+                enabled: false
+                glyph: "resources/video-camera.svg"
+                label: qsTr("Start video")
+                crossed: true
+            }
+            CallAction {
+                visible: mainWindow.talking
+                glyph: "resources/mic.svg"
+                label: crossed ? qsTr("Unmute") : qsTr("Mute")
+                crossed: mainWindow.callController.microphoneMuted
+                Accessible.checked: crossed
+                onClicked: mainWindow.callController.microphoneMuted = !crossed
+            }
+            CallAction {
+                glyph: mainWindow.type === "error" ? "resources/close.svg" : "resources/call.svg"
+                angle: mainWindow.type === "error" ? 0 : 135
+                ink: mainWindow.theme.redAccent
+                label: mainWindow.type === "error" ? qsTr("Close")
+                       : mainWindow.incoming ? qsTr("Decline")
+                       : mainWindow.talking ? qsTr("End call") : qsTr("Cancel")
                 onClicked: mainWindow.closeCallView()
             }
-
-            BottomButton {
-                id: speakerButton
-                width: mainWindow.buttonSize
-                height: mainWindow.buttonSize
-                anchors.verticalCenter: parent.verticalCenter
-                visible: mainWindow.speakerButtonVisible
-                icon.source: "resources/speaker.svg"
-                icon.color: mainWindow.theme.accent
-                icon.width: 40
-                icon.height: 40
-                opacity: AndroidSystemUi.speakerphoneOn ? 1.0 : 0.7
-                // background: Rectangle { color: "transparent" }
-                onClicked: AndroidSystemUi.toggleSpeakerphone()
-            }
-
-            BottomButton {
-                id: acceptButton
-                width: mainWindow.buttonSize
-                height: mainWindow.buttonSize
-                anchors.verticalCenter: parent.verticalCenter
-                visible: mainWindow.type === "incoming" && mainWindow.status !== "active"
-                icon.source: "resources/call.svg"
-                icon.color: mainWindow.theme.accent
-                icon.width: 40
-                icon.height: 40
+            CallAction {
+                visible: mainWindow.incoming
+                glyph: "resources/call.svg"
+                label: qsTr("Answer")
                 onClicked: mainWindow.acceptCallView()
+            }
+        }
+    }
+
+    AbstractButton {
+        visible: mainWindow.minimized
+        anchors.top: parent.top
+        anchors.topMargin: mainWindow.safeTopInset + 6
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: returnRow.implicitWidth + 32
+        height: 44
+        Accessible.name: qsTr("Return to call")
+        onClicked: mainWindow.minimized = false
+        background: Rectangle {
+            radius: height / 2
+            color: Qt.tint(mainWindow.theme.background, mainWindow.theme.minimumAccent)
+            PanelBorder { edgeColor: mainWindow.theme.lowAccent }
+        }
+        contentItem: Item {
+            Row {
+                id: returnRow
+                anchors.centerIn: parent
+                spacing: 8
+                ColorImage {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 16
+                    height: width
+                    source: "resources/call.svg"
+                    accentColor: mainWindow.theme.accent
+                }
+                Text {
+                    text: mainWindow.duration
+                    font.family: geologicaFont.name
+                    font.pixelSize: 14
+                    color: mainWindow.theme.text
+                }
             }
         }
     }

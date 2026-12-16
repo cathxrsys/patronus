@@ -65,6 +65,7 @@ class AccountManager : public QObject {
     return QStringLiteral("image://avatars/") +
            contactAvatarId(serverId, contactPubKey);
   }
+  Q_INVOKABLE QVariantList avatarWaveColors(const QString& url) const;
   Q_INVOKABLE QString prepareAvatarExport(const QString& url);
   Q_INVOKABLE void clearAvatarExport() { avatarExport_.reset(); }
   void setContactAvatar(const QString& serverId, const QString& contactPubKey,

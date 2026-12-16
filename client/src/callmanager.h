@@ -29,6 +29,10 @@ class CallManager : public QObject {
   Q_OBJECT
   Q_PROPERTY(QString callStatus READ callStatus NOTIFY callActivityChanged)
   Q_PROPERTY(QString callTime READ callTime NOTIFY callActivityChanged)
+  Q_PROPERTY(bool speakerMuted READ speakerMuted WRITE setSpeakerMuted NOTIFY speakerMutedChanged)
+  Q_PROPERTY(bool microphoneMuted READ microphoneMuted WRITE setMicrophoneMuted
+                 NOTIFY microphoneMutedChanged)
+  Q_PROPERTY(int relayLatencyMs READ relayLatencyMs NOTIFY relayLatencyChanged)
   Q_PROPERTY(int jitterBufferMs READ jitterBufferMs WRITE setJitterBufferMs
                  NOTIFY jitterBufferMsChanged)
   Q_PROPERTY(qreal remoteVoiceLevel READ remoteVoiceLevel NOTIFY
@@ -81,9 +85,13 @@ class CallManager : public QObject {
   QString callStatus() const;
   QString callTime() const { return hasCall() ? m_callTime : QString(); }
   bool hasCall() const { return m_currentCallId != 0 && m_callUi; }
-  void refreshAudioOutputRoute();
   void setPreferredDesktopScreen(QScreen* screen);
 
+  bool speakerMuted() const { return m_player->muted(); }
+  void setSpeakerMuted(bool muted);
+  bool microphoneMuted() const { return m_microphoneMuted; }
+  void setMicrophoneMuted(bool muted);
+  int relayLatencyMs() const { return m_relayLatencyMs; }
   int jitterBufferMs() const { return m_jitterBufferMs; }
   void onAudioFrameReceived(const QByteArray& encryptedFrame);
   void onCallAccepted();
@@ -91,6 +99,9 @@ class CallManager : public QObject {
 
  signals:
   void callActivityChanged();
+  void speakerMutedChanged();
+  void microphoneMutedChanged();
+  void relayLatencyChanged();
   void jitterBufferMsChanged();
   void audioError(const QString& error);
   void remoteVoiceLevelChanged(qreal level);
@@ -148,6 +159,8 @@ class CallManager : public QObject {
   AudioFrameCipher m_audioCipher;
 
   bool m_audioActive = false;
+  bool m_microphoneMuted = false;
+  int m_relayLatencyMs = -1;
   int m_jitterBufferMs = GITTER_DEFAULT_BUFFER_MS;
 
   qreal m_remoteVoiceLevel = 0.0;

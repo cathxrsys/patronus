@@ -51,6 +51,8 @@ void MediaTransport::requestTicket() {
 
 void MediaTransport::retry() {
   ++m_attempt;  // ignore callbacks queued by the previous socket
+  m_paired = false;
+  emit relayLatencyChanged(-1);
   m_watchdog.stop();
   m_waitingForTicket = false;
   QMetaObject::invokeMethod(m_worker, [this] {
@@ -97,6 +99,12 @@ void MediaTransport::open(const QUrl& server, const QByteArray& ticket,
     };
     connect(m_socket, &QWebSocket::disconnected, m_worker, lost);
     connect(m_socket, &QWebSocket::errorOccurred, m_worker, lost);
+    connect(m_socket, &QWebSocket::pong, m_worker, [this, attempt](quint64 ms) {
+      QMetaObject::invokeMethod(this, [this, attempt, ms] {
+        if (attempt == m_attempt && m_paired)
+          emit relayLatencyChanged(static_cast<int>(ms));
+      });
+    });
     connect(m_socket, &QWebSocket::binaryMessageReceived, m_worker,
             [this, attempt](const QByteArray& data) {
               if (data.size() == 1 && (data[0] == 0 || data[0] == 1)) {
@@ -104,8 +112,13 @@ void MediaTransport::open(const QUrl& server, const QByteArray& ticket,
                 QMetaObject::invokeMethod(this, [this, attempt, paired] {
                   if (attempt != m_attempt) return;
                   m_watchdog.start(kSocketTimeoutMs);
-                  if (paired) m_peerTimeout.start(kPeerTimeoutMs);
+                  m_paired = paired;
+                  if (paired)
+                    m_peerTimeout.start(kPeerTimeoutMs);
+                  else
+                    emit relayLatencyChanged(-1);
                 });
+                if (paired) m_socket->ping();
                 return;
               }
               if (data.size() < kMinFrame || !m_inbound.tryAcquire()) return;
@@ -126,9 +139,11 @@ void MediaTransport::sendAudioFrame(const QByteArray& encrypted) {
   // or replay frames captured while disconnected.
   if (!m_worker || m_waitingForTicket || !m_outbound.tryAcquire()) return;
   QMetaObject::invokeMethod(
-      m_worker, [this, encrypted, deadline = QDeadlineTimer(kMaxAgeMs)] {
+      m_worker, [this, encrypted, generation = m_sendGeneration.load(),
+                 deadline = QDeadlineTimer(kMaxAgeMs)] {
         m_outbound.release();
-        if (!m_socket || m_socket->state() != QAbstractSocket::ConnectedState ||
+        if (generation != m_sendGeneration || !m_socket ||
+            m_socket->state() != QAbstractSocket::ConnectedState ||
             deadline.hasExpired() || m_socket->bytesToWrite() > 0)
           return;
         m_socket->sendBinaryMessage(encrypted);

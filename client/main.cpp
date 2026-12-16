@@ -453,8 +453,6 @@ int main(int argc, char* argv[]) {
 #ifndef Q_OS_ANDROID
   callManager.setPreferredDesktopScreen(launchScreen);
 #endif
-  QObject::connect(&androidSystemUi, &AndroidSystemUi::speakerphoneOnChanged,
-                   &callManager, &CallManager::refreshAudioOutputRoute);
   // Re-evaluate all sources together so ending one of several overlapping
   // operations cannot start the idle countdown early.
   const auto updateAutoLock = [&]() {

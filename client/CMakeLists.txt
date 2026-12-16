@@ -529,6 +529,7 @@ qt_add_qml_module(patronus
         MobileTabBar.qml
         RecordingGesture.qml
         RecordingButtonIcon.qml
+        VoiceWave.qml
         VideoNoteOverlay.qml
         VideoNotePlayer.qml
         VideoNotePlayback.qml
@@ -640,6 +641,7 @@ qt_add_qml_module(patronus
         resources/arrow-up-right.svg
         resources/burger.svg
         resources/speaker.svg
+        resources/speaker-quiet.svg
         resources/update.svg
         resources/info.svg
         resources/undo.svg

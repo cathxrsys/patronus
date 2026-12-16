@@ -44,6 +44,7 @@ class OpusRecorder : public QObject {
 
   void startRecording();
   void stopRecording();
+  void setMuted(bool muted);
 
   bool isRecording() const { return m_recording; }
 
@@ -73,6 +74,8 @@ class OpusRecorder : public QObject {
   QByteArray m_pcmBuffer;
   quint64 m_session = 0;
   bool m_recording = false;
+  bool m_muted = false;
+  bool m_dropNextRead = false;
 
   static constexpr int SAMPLE_RATE = 48000;
   static constexpr int CHANNELS = 1;

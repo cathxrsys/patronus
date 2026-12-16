@@ -2427,6 +2427,46 @@ We cannot guarantee the confidentiality of correspondence if the device on which
         <source>Contact is busy</source>
         <translation>Контакт занят</translation>
     </message>
+    <message>
+        <source>Speaker</source>
+        <translation>Динамик</translation>
+    </message>
+    <message>
+        <source>Start video</source>
+        <translation>Вкл. видео</translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation>Выкл. звук</translation>
+    </message>
+    <message>
+        <source>Unmute</source>
+        <translation>Вкл. звук</translation>
+    </message>
+    <message>
+        <source>End call</source>
+        <translation>Завершить</translation>
+    </message>
+    <message>
+        <source>Decline</source>
+        <translation>Отклонить</translation>
+    </message>
+    <message>
+        <source>Answer</source>
+        <translation>Ответить</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрыть</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
+    <message>
+        <source>Return to call</source>
+        <translation>Вернуться к звонку</translation>
+    </message>
 </context>
 <context>
     <name>NameStyleField</name>

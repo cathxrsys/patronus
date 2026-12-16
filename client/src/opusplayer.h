@@ -98,6 +98,8 @@ class OpusPlayer : public QObject {
   void playFrame(const QByteArray &opusData);
 
   void setJitterBufferSize(int ms);
+  bool muted() const { return m_muted; }
+  void setMuted(bool muted);
   bool isPlaying() const { return m_playing; }
 
   qreal voiceLevel() const { return m_voiceLevel; }
@@ -113,8 +115,10 @@ class OpusPlayer : public QObject {
 
  private:
   void setupAudio();
-  qreal calculateVoiceLevel(const QByteArray &pcmData);  // New method
+  void updateVoiceLevel(const QByteArray &pcmData);
+  qreal calculateVoiceLevel(const QByteArray &pcmData);
 
+  bool m_muted = false;
   QAudioSink *m_audioSink = nullptr;
   AudioOutputBuffer *m_audioBuffer = nullptr;
   JitterBuffer *m_jitterBuffer = nullptr;
@@ -136,6 +140,4 @@ class OpusPlayer : public QObject {
   int m_outputBufferMs = 100;
 
   qreal m_voiceLevel = 0.0;
-
-  static constexpr qreal SMOOTHING_FACTOR = 0.3;  // unused
 };

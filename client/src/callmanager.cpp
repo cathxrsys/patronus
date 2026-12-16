@@ -90,7 +90,8 @@ void CallManager::destroyCallUi() {
   }
 
   if (auto* window = qobject_cast<QQuickWindow*>(m_callUi)) {
-    window->close();
+    // close() would dispatch the user hang-up action a second time.
+    window->hide();
   }
 
   if (auto* item = qobject_cast<QQuickItem*>(m_callUi)) {
@@ -166,6 +167,7 @@ QObject* CallManager::createCallUi(bool incoming) {
       return nullptr;
     }
 
+    window->setProperty("themeSource", QVariant::fromValue(mainApplicationWindow()));
     QScreen* targetScreen =
         m_preferredDesktopScreen ? m_preferredDesktopScreen.data() : nullptr;
     if (!targetScreen) {
@@ -271,6 +273,17 @@ void CallManager::startCall(const QString& contactFirstName,
                             const QString& contactAvatar,
                             const QString& contactPubKey,
                             const QString& contactServer) {
+  // A minimized call still owns the microphone and the session keys.
+  if (hasCall()) {
+    if (m_session.locked()) return;
+    if (auto* window = qobject_cast<QQuickWindow*>(m_callUi.data())) {
+      if (window->visibility() == QWindow::Minimized) window->showNormal();
+      window->requestActivate();
+    } else {
+      m_callUi->setProperty("minimized", false);
+    }
+    return;
+  }
   QObject* callUi = createCallUi();
 
   if (callUi) {
@@ -304,6 +317,7 @@ void CallManager::showCallError(const QString& contactFirstName,
                                 const QString& contactPubKey,
                                 const QString& contactServer,
                                 const QString& errorMessage) {
+  if (hasCall()) return;
   QObject* callUi = createCallUi();
 
   if (callUi) {
@@ -622,6 +636,12 @@ void CallManager::startAudioStream() {
   });
   connect(m_media.get(), &MediaTransport::audioFrameReceived, this,
           &CallManager::onAudioFrameReceived);
+  connect(m_media.get(), &MediaTransport::relayLatencyChanged, this,
+          [this](int ms) {
+            if (m_relayLatencyMs == ms) return;
+            m_relayLatencyMs = ms;
+            emit relayLatencyChanged();
+          });
   connect(m_media.get(), &MediaTransport::timedOut, this,
           [this, media = QPointer<MediaTransport>(m_media.get())] {
     if (!media || media != m_media.get()) return;
@@ -646,6 +666,20 @@ void CallManager::startAudioStream() {
   // QMediaDevices default-device enumeration race.
 }
 
+void CallManager::setSpeakerMuted(bool muted) {
+  if (m_player->muted() == muted) return;
+  m_player->setMuted(muted);
+  emit speakerMutedChanged();
+}
+
+void CallManager::setMicrophoneMuted(bool muted) {
+  if (!m_audioActive || m_microphoneMuted == muted) return;
+  m_microphoneMuted = muted;
+  if (muted && m_media) m_media->discardPendingAudio();
+  m_recorder->setMuted(muted);
+  emit microphoneMutedChanged();
+}
+
 void CallManager::stopAudioStream() {
   if (!m_audioActive) return;
 
@@ -653,7 +687,17 @@ void CallManager::stopAudioStream() {
   m_ticketRequest = 0;
   m_media.reset();
   m_recorder->stopRecording();
+  m_recorder->setMuted(false);
   m_player->stop();
+  setSpeakerMuted(false);
+  if (m_microphoneMuted) {
+    m_microphoneMuted = false;
+    emit microphoneMutedChanged();
+  }
+  if (m_relayLatencyMs != -1) {
+    m_relayLatencyMs = -1;
+    emit relayLatencyChanged();
+  }
   onRemoteVoiceLevelChanged(0);
   if (auto* androidSystemUi = AndroidSystemUi::instance()) {
     androidSystemUi->setCallAudioActive(false);
@@ -867,17 +911,8 @@ void CallManager::onOfflineSyncEnded(const QString& serverId) {
   }
 }
 
-void CallManager::refreshAudioOutputRoute() {
-  if (!m_audioActive || !m_player) {
-    return;
-  }
-
-  m_player->stop();
-  m_player->start();
-}
-
 void CallManager::onAudioFrameEncoded(const QByteArray& opusData) {
-  if (!m_audioActive) return;
+  if (!m_audioActive || m_microphoneMuted) return;
   const auto frame = m_audioCipher.encrypt(opusData, m_sessionKeys.send_key);
   if (!frame.isEmpty()) m_media->sendAudioFrame(frame);
 }
