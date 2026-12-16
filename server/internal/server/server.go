@@ -28,6 +28,7 @@ type Server struct {
 	repo             *storage.Repository
 	logger           *slog.Logger
 	sessions         *Registry
+	audio            audioRegistry
 	sessionLifetimes sync.RWMutex // Wait for WebSocket disconnect writes before closing the repository.
 	files            *filesvc.Service
 	notifier         *push.Service

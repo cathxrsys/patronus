@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	ProtocolVersion  = "4"
+	ProtocolVersion  = "5"
 	MaxWSMessageSize = 10 * 1024 * 1024
 	ChallengeSize    = 64
 	MaxPrekeysPerID  = 100
@@ -38,12 +38,12 @@ const (
 type RequestType byte
 
 const (
-	RequestSendMessage      RequestType = 0
-	RequestGetPrekey        RequestType = 1
-	RequestSendPrekey       RequestType = 2
-	RequestCountPrekeys     RequestType = 3
-	RequestOnlineStatus     RequestType = 4
-	RequestAudioFrame       RequestType = 5
+	RequestSendMessage  RequestType = 0
+	RequestGetPrekey    RequestType = 1
+	RequestSendPrekey   RequestType = 2
+	RequestCountPrekeys RequestType = 3
+	RequestOnlineStatus RequestType = 4
+	// 5 was inline audio in v4.
 	RequestReadedSignal     RequestType = 6
 	RequestReceivedSignal   RequestType = 7
 	RequestRegisterFCMToken RequestType = 8
@@ -61,6 +61,8 @@ const (
 	// membership propagates through the invite graph without editing the config.
 	// Body: [32-byte target identity].
 	RequestEnrollMember RequestType = 12
+	// [peer public key][big-endian call ID], only over authenticated chat.
+	RequestAudioTicket RequestType = 13
 )
 
 // RevocationContext is the domain-separation prefix that is signed together with
@@ -108,14 +110,14 @@ const (
 type ResponseType byte
 
 const (
-	ResponseReceived         ResponseType = 0
-	ResponseDelivered        ResponseType = 1
-	ResponseForward          ResponseType = 2
-	ResponsePrekey           ResponseType = 3
-	ResponsePrekeysCount     ResponseType = 4
-	ResponseAuthSuccess      ResponseType = 5
-	ResponseOnlineStatus     ResponseType = 6
-	ResponseAudioFrame       ResponseType = 7
+	ResponseReceived     ResponseType = 0
+	ResponseDelivered    ResponseType = 1
+	ResponseForward      ResponseType = 2
+	ResponsePrekey       ResponseType = 3
+	ResponsePrekeysCount ResponseType = 4
+	ResponseAuthSuccess  ResponseType = 5
+	ResponseOnlineStatus ResponseType = 6
+	// 7 was inline audio in v4.
 	ResponseSyncEnd          ResponseType = 8
 	ResponseSyncStart        ResponseType = 9
 	ResponseReadedSignal     ResponseType = 10
@@ -148,6 +150,8 @@ const (
 	ResponseChunkBegin ResponseType = 20
 	ResponseChunkData  ResponseType = 21
 	ResponseChunkEnd   ResponseType = 22
+	// [request ID][32 random bytes] for one /media/audio upgrade.
+	ResponseAudioTicket ResponseType = 23
 )
 
 var ErrFrameTooShort = errors.New("frame too short")
@@ -227,14 +231,6 @@ func ForwardLive(from, payload []byte, dbID int64) []byte {
 	copy(msg[1:], from)
 	PutUint64(msg[1+len(from):], uint64(dbID))
 	copy(msg[1+len(from)+DBMessageIDSize:], payload)
-	return msg
-}
-
-func AudioFrame(from, payload []byte) []byte {
-	msg := make([]byte, 1+len(from)+len(payload))
-	msg[0] = byte(ResponseAudioFrame)
-	copy(msg[1:], from)
-	copy(msg[1+len(from):], payload)
 	return msg
 }
 

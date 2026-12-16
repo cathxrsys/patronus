@@ -192,3 +192,45 @@ A backup of an encrypted profile needs both the database and its files
 directory. User originals, exports, previous backups and copies made by
 external viewers have their own storage lifecycle. Deleting a file cannot
 guarantee physical erasure on flash storage or snapshotting filesystems.
+
+## Voice calls over a separate TCP connection
+
+Protocol 5 requires a coordinated client and server update. If a reverse
+proxy terminates TLS, forward WebSocket upgrades for both the existing chat
+route and `/media/audio` to the same server process. Preserve the
+`Authorization` and `X-Protocol-Version` headers. The relay keeps tickets and
+active audio connections in memory. Keep credentials out of proxy logs.
+
+Chat carries invitations, acceptance, key exchange, hang-up and ticket
+requests. After acceptance, each side sends request 13 with its peer's
+32-byte identity and the 8-byte big-endian call ID. Response 23 carries the
+request ID and a 32-byte random ticket. The client presents the hex ticket
+as a bearer credential on the audio upgrade. It expires in 10 seconds and
+can be used once. A new request replaces any unused ticket on that chat
+session. Closing chat invalidates outstanding tickets. An established audio
+connection can continue, but reconnecting it requires a fresh ticket.
+
+The relay pairs two sockets only when the identities are reciprocal and the
+call IDs match. Each binary message carries one encrypted Opus packet with
+an 8-byte little-endian counter and 16-byte authentication tag. The relay
+also sends one-byte status updates every second (0 waiting, 1 paired).
+The client retries a stalled socket after 5 seconds and ends the call after
+15 seconds without a paired status. Reconnecting preserves the call keys
+and counters. The relay drops old frames beyond six packets or 120 ms of
+queueing. TCP retransmissions and OS buffers can still introduce delay.
+
+Run the transport integration test from the project root after configuring
+the desktop build. The Go harness supplies a local TLS server and simulated
+authenticated chat sessions. Two Qt endpoints send encrypted Opus tones.
+The test drops one audio connection, closes the other endpoint's chat and
+then checks peer timeout. It needs no microphone or database.
+
+```sh
+cmake --build client/build-debug --target tst_mediatransport
+(cd server && PATRONUS_MEDIA_TEST_CLIENT="$PWD/../client/build-debug/tst_mediatransport" go test -race -count=1 ./...)
+```
+
+For device testing, place a call in both directions, transfer a large
+message while speaking and check the audio on both ends. Interrupt the
+chat socket alone, then the audio socket alone. Check recovery, hang-up,
+full lock, and that no audio connection remains after the call ends.

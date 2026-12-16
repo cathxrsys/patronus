@@ -25,6 +25,7 @@ class ConnectionTransport : public QObject {
   struct ServerConnection {
     QString serverId;
     QString serverUrl;
+    QList<QSslError> acceptedSslErrors;
     QWebSocket* socket;
     ConnectionStatus status;
     QDateTime lastAliveAt;
@@ -63,6 +64,7 @@ class ConnectionTransport : public QObject {
   void setReconnectBlocked(const QString& serverId, bool blocked);
 
   bool isConnected(const QString& serverId) const;
+  QList<QSslError> acceptedSslErrors(const QString& serverId) const;
   QString httpsBaseUrl(const QString& serverId) const;
   ConnectionStatus status(const QString& serverId) const;
   QStringList connectedServers() const;

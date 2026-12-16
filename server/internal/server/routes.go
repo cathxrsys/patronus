@@ -9,6 +9,7 @@ func (s *Server) handler() http.Handler {
 }
 
 func (s *Server) registerRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /media/audio", s.withMiddlewares(http.HandlerFunc(s.handleAudio)))
 	mux.Handle("GET /fcm/client-config", s.withMiddlewares(s.requireSessionToken(http.HandlerFunc(s.handleFCMClientConfig))))
 	mux.Handle("POST /files", s.withMiddlewares(s.requireSessionToken(http.HandlerFunc(s.handleFileUpload))))
 	mux.Handle("GET /files/{fileID}", s.withMiddlewares(s.requireSessionToken(http.HandlerFunc(s.handleFileDownload))))

@@ -345,6 +345,12 @@ QString ConnectionTransport::httpsBaseUrl(const QString& serverId) const {
   return result;
 }
 
+QList<QSslError> ConnectionTransport::acceptedSslErrors(const QString& serverId) const {
+  QMutexLocker locker(&mutex_);
+  const auto conn = connections_.value(serverId);
+  return conn ? conn->acceptedSslErrors : QList<QSslError>{};
+}
+
 QString ConnectionTransport::httpsBaseUrlImpl(const QString& serverId) const {
   QMutexLocker locker(&mutex_);
   auto it = connections_.find(serverId);
@@ -710,6 +716,7 @@ void ConnectionTransport::onSslErrors(const QList<QSslError>& errors) {
     for (const QSslError& error : errors) {
       errorMessages << error.errorString();
     }
+    conn->acceptedSslErrors = errors;
     socket->ignoreSslErrors();
   }
 
@@ -830,6 +837,7 @@ void ConnectionTransport::connectToServer(ServerConnection* conn) {
   updateConnectionStatus(conn, ConnectionStatus::Connecting);
   startConnectionTimeout(conn);
 
+  conn->acceptedSslErrors.clear();
   QNetworkRequest request(QUrl(conn->serverUrl));
   request.setRawHeader(kProtocolVersionHeader, QByteArray(kProtocolVersion));
   conn->socket->open(request);

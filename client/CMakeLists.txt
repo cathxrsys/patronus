@@ -351,6 +351,8 @@ qt_add_executable(patronus
     src/contactsmodel.cpp
     src/messagemodel.cpp
     src/callmanager.cpp
+    src/mediatransport.cpp
+    src/audioframecipher.cpp
     src/voicemessagemanager.cpp
     src/voiceclipplayer.cpp
     src/videonotecapture.cpp
@@ -409,7 +411,7 @@ endif()
 
 target_compile_definitions(patronus PRIVATE
     PATRONUS_VERSION="${PROJECT_VERSION}"
-    PATRONUS_PROTOCOL_VERSION="4"
+    PATRONUS_PROTOCOL_VERSION="5"
 )
 
 # Windows-specific definitions
@@ -820,6 +822,13 @@ endif()
 
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
     target_compile_definitions(patronus PRIVATE QT_NO_DEBUG_OUTPUT)
+endif()
+
+if(NOT ANDROID AND NOT IOS)
+    add_executable(tst_mediatransport EXCLUDE_FROM_ALL tests/tst_mediatransport.cpp
+        src/connectiontransport.cpp src/mediatransport.cpp src/audioframecipher.cpp)
+    target_include_directories(tst_mediatransport PRIVATE src ${PATRONUS_THIRD_PARTY_INCLUDE_DIRS})
+    target_link_libraries(tst_mediatransport PRIVATE Qt6::WebSockets ${SODIUM_LIBRARIES} ${OPUS_LIBRARIES})
 endif()
 
 option(PATRONUS_PRIVACY_TESTS "Build profile security tests" OFF)

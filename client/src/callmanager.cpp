@@ -11,6 +11,7 @@
 #include "contactsmodel.h"
 #include "databasemanager.h"
 #include "messagemodel.h"
+#include "mediatransport.h"
 
 namespace {
 void secureClearCallKeys(CoreCrypto::SessionKeys& sessionKeys) {
@@ -211,8 +212,12 @@ CallManager::CallManager(const AppSessionManager& session,
           &CallManager::onRecorderError);
   connect(m_player, &OpusPlayer::errorOccurred, this,
           &CallManager::onPlayerError);
-  connect(m_connectionManager, &ConnectionManager::audioFrameReceived, this,
-          &CallManager::onAudioFrameReceived);
+  connect(m_connectionManager, &ConnectionManager::serverRemoved, this,
+          [this](const QString& server) {
+            if (server != activeCallServerId()) return;
+            stopAudioStream();
+            resetCallState(true);
+          });
   connect(&m_session, &AppSessionManager::unlocked, this,
           &CallManager::updateCallVisibility);
   // Incoming calls must also work when the chat page is destroyed on lock.
@@ -567,8 +572,7 @@ void CallManager::accept(const QString& contactServer,
                                         QStringLiteral("Accepted Call"),
                                         timestamp);
     }
-    m_audioSendCounter = 0;
-    m_audioRecvCounter = 0;
+    m_audioCipher = {};
 
     startAudioStream();
   }
@@ -589,8 +593,7 @@ void CallManager::onCallAccepted() {
   m_sessionKeys = m_connectionManager->callSessionKeys();
   m_activeCallStartEpoch = static_cast<quint64>(
       QDateTime::currentDateTimeUtc().toSecsSinceEpoch());
-  m_audioSendCounter = 0;
-  m_audioRecvCounter = 0;
+  m_audioCipher = {};
 
   m_callUi->setProperty("status", "active");
   m_callUi->setProperty("mainCallInfo", m_connectionManager->getCallKeysFingerprint());
@@ -603,6 +606,34 @@ void CallManager::startAudioStream() {
   if (!callsAllowed() || !m_callUi || m_audioActive) return;
 
   m_audioActive = true;
+  m_media = std::make_unique<MediaTransport>();
+  connect(m_media.get(), &MediaTransport::ticketNeeded, this, [this] {
+    m_ticketRequest = m_connectionManager->requestAudioTicket(
+        m_currentContactServer, m_currentContactPubKey, m_currentCallId);
+  });
+  connect(m_connectionManager, &ConnectionManager::audioTicketReceived,
+          m_media.get(), [this](const QString& server, uint32_t request,
+                                const QByteArray& ticket) {
+    if (!request || request != m_ticketRequest || server != m_currentContactServer)
+      return;
+    m_ticketRequest = 0;
+    m_media->open(QUrl(m_connectionManager->getHttpsBaseUrl(server)), ticket,
+                  m_connectionManager->acceptedSslErrors(server));
+  });
+  connect(m_media.get(), &MediaTransport::audioFrameReceived, this,
+          &CallManager::onAudioFrameReceived);
+  connect(m_media.get(), &MediaTransport::timedOut, this,
+          [this, media = QPointer<MediaTransport>(m_media.get())] {
+    if (!media || media != m_media.get()) return;
+    qWarning() << "[CallManager] Audio connection timed out";
+    stopAudioStream();
+    if (m_connectionManager->isAuthenticated(m_currentContactServer))
+      m_connectionManager->e2eCallDiscard(m_currentContactServer,
+                                          m_currentContactPubKey, m_currentCallId);
+    resetCallState(true);
+    emit audioError(tr("Audio connection timed out"));
+  }, Qt::QueuedConnection);
+  m_media->start();
   emit callActivityChanged();
   if (auto* androidSystemUi = AndroidSystemUi::instance()) {
     androidSystemUi->setCallAudioActive(true);
@@ -619,6 +650,8 @@ void CallManager::stopAudioStream() {
   if (!m_audioActive) return;
 
   m_audioActive = false;
+  m_ticketRequest = 0;
+  m_media.reset();
   m_recorder->stopRecording();
   m_player->stop();
   onRemoteVoiceLevelChanged(0);
@@ -702,8 +735,7 @@ void CallManager::resetCallState(bool closeUi) {
   m_currentContactServer.clear();
   m_currentContactPubKey.clear();
   m_currentCallId = 0;
-  m_audioSendCounter = 0;
-  m_audioRecvCounter = 0;
+  m_audioCipher = {};
 
   if (closeUi) {
     destroyCallUi();
@@ -712,9 +744,9 @@ void CallManager::resetCallState(bool closeUi) {
 
 void CallManager::onConnectionAvailabilityChanged(const QString& serverId,
                                                   bool available) {
-  if (available) {
-    return;
-  }
+  // An accepted call has its own liveness watchdog. A temporary chat
+  // disconnect only prevents issuing new tickets until chat reauthenticates.
+  if (available || m_audioActive) return;
 
   const QString callServerId = activeCallServerId();
   if (callServerId.isEmpty() || callServerId != serverId) {
@@ -846,93 +878,14 @@ void CallManager::refreshAudioOutputRoute() {
 
 void CallManager::onAudioFrameEncoded(const QByteArray& opusData) {
   if (!m_audioActive) return;
-  sendAudioFrame(opusData);
-}
-
-void CallManager::sendAudioFrame(const QByteArray& opusData) {
-  if (!m_audioActive || m_sessionKeys.send_key.empty()) return;
-
-  QByteArray encryptedFrame = encryptAudioFrame(opusData);
-  m_connectionManager->sendAudioFrame(m_currentContactServer,
-                                      m_currentContactPubKey, encryptedFrame);
+  const auto frame = m_audioCipher.encrypt(opusData, m_sessionKeys.send_key);
+  if (!frame.isEmpty()) m_media->sendAudioFrame(frame);
 }
 
 void CallManager::onAudioFrameReceived(const QByteArray& encryptedFrame) {
   if (!m_audioActive) return;
-
-  ++m_audioRecvCounter;
-
-  QByteArray decrypted = decryptAudioFrame(encryptedFrame);
-
-  if (decrypted.isEmpty()) {
-    return;
-  }
-
-  m_player->playFrame(decrypted);
-}
-
-QByteArray CallManager::encryptAudioFrame(const QByteArray& plainFrame) {
-  std::vector<uint8_t> nonce(CHACHAPOLY1305_NONCE_SIZE, 0);
-
-  for (int i = 0; i < AUDIO_FRAME_NONCE_SIZE; ++i) {
-    nonce[i] = static_cast<uint8_t>(
-        (m_audioSendCounter >> (i * AUDIO_FRAME_NONCE_SIZE)) & 0xFF);
-  }
-  m_audioSendCounter++;
-
-  std::vector<uint8_t> ciphertext(plainFrame.size() +
-                                  crypto_aead_chacha20poly1305_ietf_ABYTES);
-  unsigned long long ciphertext_len;
-
-  crypto_aead_chacha20poly1305_ietf_encrypt(
-      ciphertext.data(), &ciphertext_len,
-      reinterpret_cast<const unsigned char*>(plainFrame.constData()),
-      plainFrame.size(), nullptr, 0, nullptr, nonce.data(),
-      m_sessionKeys.send_key.data());
-
-  QByteArray result;
-  result.append(reinterpret_cast<const char*>(nonce.data()),
-                AUDIO_FRAME_NONCE_SIZE);
-  result.append(reinterpret_cast<const char*>(ciphertext.data()),
-                static_cast<int>(ciphertext_len));
-
-  return result;
-}
-
-QByteArray CallManager::decryptAudioFrame(const QByteArray& encryptedFrame) {
-  if (encryptedFrame.size() <
-      AUDIO_FRAME_NONCE_SIZE + crypto_aead_chacha20poly1305_ietf_ABYTES) {
-    // qWarning() << "[CallManager] Audio frame too short";
-    return {};
-  }
-
-  std::vector<uint8_t> nonce(CHACHAPOLY1305_NONCE_SIZE, 0);
-  memcpy(nonce.data(), encryptedFrame.constData(), AUDIO_FRAME_NONCE_SIZE);
-
-  const unsigned char* ciphertext = reinterpret_cast<const unsigned char*>(
-      encryptedFrame.constData() + AUDIO_FRAME_NONCE_SIZE);
-  size_t ciphertext_len = encryptedFrame.size() - AUDIO_FRAME_NONCE_SIZE;
-
-  std::vector<uint8_t> plaintext(ciphertext_len -
-                                 crypto_aead_chacha20poly1305_ietf_ABYTES);
-  unsigned long long plaintext_len;
-
-  try {
-    int result = crypto_aead_chacha20poly1305_ietf_decrypt(
-        plaintext.data(), &plaintext_len, nullptr, ciphertext, ciphertext_len,
-        nullptr, 0, nonce.data(), m_sessionKeys.receive_key.data());
-
-    if (result != 0) {
-      qWarning() << "[CallManager] Audio frame decryption failed";
-      return {};
-    }
-  } catch (...) {
-    qWarning() << "[CallManager] Exception during audio frame decryption";
-    return {};
-  }
-
-  return QByteArray(reinterpret_cast<const char*>(plaintext.data()),
-                    static_cast<int>(plaintext_len));
+  const auto opus = m_audioCipher.decrypt(encryptedFrame, m_sessionKeys.receive_key);
+  if (!opus.isEmpty()) m_player->playFrame(opus);
 }
 
 void CallManager::onRecorderError(const QString& error) {

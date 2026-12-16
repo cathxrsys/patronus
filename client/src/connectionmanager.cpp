@@ -14,6 +14,8 @@
 #include <QUuid>
 #include <QWindow>
 #include <QtConcurrent>
+#include <QtEndian>
+#include "wireprotocol.h"
 
 #include "connectionpayloadprocessor.h"
 #include "coreutils.h"
@@ -267,9 +269,10 @@ ConnectionManager::ConnectionManager(QObject* parent,
     }
     sendBinaryMessage(serverId, payload);
   };
-  protocolCallbacks.audioFrameReceived = [this](const QByteArray& frame) {
-    emit audioFrameReceived(frame);
-  };
+  protocolCallbacks.audioTicketReceived =
+      [this](const QString& serverId, uint32_t requestId, const QByteArray& ticket) {
+        emit audioTicketReceived(serverId, requestId, ticket);
+      };
   protocolCallbacks.authenticated = [this](const QString& serverId) {
     emit authenticated(serverId);
   };
@@ -1761,27 +1764,19 @@ QString ConnectionManager::currentCallContactPubKey() const {
   return m_currentContactPubKey;
 }
 
-void ConnectionManager::sendAudioFrame(const QString& serverId,
-                                       const QString& toPubKey,
-                                       const QByteArray& encryptedFrame) {
-  if (!this->isConnected(serverId)) {
-    qDebug() << "[ConnectionManager] [sendAudioFrame] Not connected to server"
-             << serverId;
-    return;
-  }
+uint32_t ConnectionManager::requestAudioTicket(const QString& serverId,
+                                                const QString& peer,
+                                                quint64 callId) {
+  if (!callId || !isAuthenticated(serverId)) return 0;
+  QByteArray body = QByteArray::fromHex(peer.toLatin1());
+  if (body.size() != wire::kPubKeySize) return 0;
+  const auto id = qToBigEndian(callId);
+  body.append(reinterpret_cast<const char*>(&id), sizeof(id));
+  return request(serverId, RequestType::AUDIO_TICKET, body);
+}
 
-  // Format: [format byte = AUDIO_FRAME][to_pubkey 32 bytes][encrypted frame]
-  std::vector<uint8_t> toPubKeyVec =
-      coreutils::hex_to_bytes(toPubKey.toStdString());
-
-  QByteArray data;
-  data.append(static_cast<uint8_t>(RequestType::AUDIO_FRAME));
-  data.append(reinterpret_cast<const char*>(toPubKeyVec.data()),
-              static_cast<int>(toPubKeyVec.size()));
-
-  data.append(encryptedFrame);
-
-  this->sendBinaryMessage(serverId, data);
+QList<QSslError> ConnectionManager::acceptedSslErrors(const QString& serverId) const {
+  return m_transport->acceptedSslErrors(serverId);
 }
 
 void ConnectionManager::onOnlineRequest(const QString& serverAddress,

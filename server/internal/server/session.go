@@ -50,6 +50,7 @@ type Session struct {
 	identity              []byte
 	identityHex           string
 	accessToken           string
+	audioTicket           string // protected by mu
 	// provisional is set for an authenticated identity that is not (yet) on the
 	// whitelist. Such a session may establish a session with a member so the
 	// member can enroll it, but it cannot enroll others, register for push, or
@@ -228,9 +229,6 @@ func (s *Session) readLoop(ctx context.Context) {
 		payload := frame[1:]
 
 		switch requestType {
-		case protocol.RequestAudioFrame:
-			s.handleAudioFrame(ctx, payload)
-			continue
 		case protocol.RequestReadedSignal:
 			s.handleReadedSignal(ctx, payload)
 			continue
@@ -403,6 +401,8 @@ func (s *Session) syncOfflineMessages(ctx context.Context) error {
 
 func (s *Session) handleRequest(ctx context.Context, requestType protocol.RequestType, requestID uint32, body []byte) {
 	switch requestType {
+	case protocol.RequestAudioTicket:
+		s.handleAudioTicket(ctx, requestID, body)
 	case protocol.RequestOnlineStatus:
 		s.handleOnlineStatus(ctx, requestID, body)
 	case protocol.RequestSendMessage:
@@ -642,14 +642,8 @@ func (s *Session) allowProvisionalTarget(ctx context.Context, targetHex string) 
 	return true
 }
 
-// allowProvisionalStream is the audio-frame equivalent of
-// allowProvisionalTarget. It deliberately does NOT charge the one-shot
-// deposit budget: a live call relays dozens of audio frames per second, and
-// charging per frame would exhaust a budget sized for "a couple of handshake
-// messages" a few seconds into any provisional-sender call, cutting the
-// audio out from under a legitimate in-progress call. It still confirms the
-// target is an actual member, so two non-members cannot hold a full call by
-// exchanging raw audio frames with no membership check at all.
+// Grant access only to a member when the caller is provisional. The check
+// happens once per ticket, outside the audio loop and message deposit budget.
 func (s *Session) allowProvisionalStream(ctx context.Context, targetHex string) bool {
 	if !s.provisional.Load() {
 		return true
@@ -661,7 +655,7 @@ func (s *Session) allowProvisionalStream(ctx context.Context, targetHex string) 
 		return false
 	}
 	if !targetWhitelisted {
-		s.logger.Warn("dropping provisional audio frame to non-member", slog.String("from", s.identityHex), slog.String("to", targetHex))
+		s.logger.Warn("denying provisional audio ticket to non-member", slog.String("from", s.identityHex), slog.String("to", targetHex))
 		return false
 	}
 	return true
@@ -809,24 +803,6 @@ func (s *Session) handleRegisterFCMToken(ctx context.Context, requestID uint32, 
 func fcmTokenFingerprint(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return base64.RawURLEncoding.EncodeToString(sum[:6])
-}
-
-func (s *Session) handleAudioFrame(ctx context.Context, body []byte) {
-	if len(body) < protocol.PubKeySize {
-		return
-	}
-
-	targetHex := protocol.HexIdentity(body[:protocol.PubKeySize])
-	if !s.allowProvisionalStream(ctx, targetHex) {
-		return
-	}
-	payload := body[protocol.PubKeySize:]
-
-	if recipient := s.server.sessions.Find(targetHex); recipient != nil {
-		if err := recipient.send(protocol.AudioFrame(s.identity, payload), true); err != nil {
-			s.logger.Warn("failed to forward audio frame", slog.Any("error", err), slog.String("to", targetHex))
-		}
-	}
 }
 
 func (s *Session) handleReadedSignal(ctx context.Context, body []byte) {
@@ -1196,6 +1172,7 @@ func (s *Session) shutdown(cause error) {
 	s.closeOnce.Do(func() {
 		s.mu.Lock()
 		disconnected := s.server.sessions.Remove(s.identityHex, s)
+		s.server.audio.removeTicket(s.audioTicket)
 		s.accessToken = ""
 		s.closed = true
 		pending := append(append([]outboundItem(nil), s.highQueue...), s.lowQueue...)

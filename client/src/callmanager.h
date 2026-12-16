@@ -1,5 +1,7 @@
 #pragma once
 
+#include <memory>
+
 #include <QList>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -7,6 +9,7 @@
 #include <QQuickWindow>
 #include <QSet>
 
+#include "audioframecipher.h"
 #include "connectionmanager.h"
 #include "corecrypto.h"
 #include "opusplayer.h"
@@ -15,12 +18,11 @@
 class AppSessionManager;
 class AudioDeviceManager;
 class DatabaseManager;
+class MediaTransport;
 class MessageModel;
 class ContactsModel;
 class QScreen;
 
-constexpr size_t CHACHAPOLY1305_NONCE_SIZE = 12;
-constexpr size_t AUDIO_FRAME_NONCE_SIZE = 8;
 constexpr int GITTER_DEFAULT_BUFFER_MS = 150;
 
 class CallManager : public QObject {
@@ -132,20 +134,18 @@ class CallManager : public QObject {
   MessageModel* m_messageModel = nullptr;
   ContactsModel* m_contactsModel = nullptr;
   void startAudioStream();
-  void sendAudioFrame(const QByteArray& opusData);
-  QByteArray encryptAudioFrame(const QByteArray& plainFrame);
-  QByteArray decryptAudioFrame(const QByteArray& encryptedFrame);
 
   ConnectionManager* m_connectionManager;
   QQmlApplicationEngine* m_engine;
   QPointer<QObject> m_callUi;
   CoreCrypto::SessionKeys m_sessionKeys;
 
+  std::unique_ptr<MediaTransport> m_media;
+  uint32_t m_ticketRequest = 0;
   OpusRecorder* m_recorder = nullptr;
   OpusPlayer* m_player = nullptr;
 
-  uint64_t m_audioSendCounter = 0;
-  uint64_t m_audioRecvCounter = 0;
+  AudioFrameCipher m_audioCipher;
 
   bool m_audioActive = false;
   int m_jitterBufferMs = GITTER_DEFAULT_BUFFER_MS;

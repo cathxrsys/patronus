@@ -5,7 +5,7 @@
 #endif
 
 #ifndef PATRONUS_PROTOCOL_VERSION
-#define PATRONUS_PROTOCOL_VERSION "4"
+#define PATRONUS_PROTOCOL_VERSION "5"
 #endif
 
 namespace appversion {

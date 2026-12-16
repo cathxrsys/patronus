@@ -383,13 +383,11 @@ void ConnectionProtocolHandler::processAuthedBinaryFrame(
       case ConnectionManager::ResponseType::FCM_NOT_USED:
         handleFcmNotUsedFrame(serverId, data);
         break;
-      case ConnectionManager::ResponseType::AUDIO_FRAME:
-        if (frameTooShort(data, wire::kPayloadAfterFromKey, "[AUDIO_FRAME]",
-                          serverId)) {
-          break;
-        }
-        if (m_callbacks.audioFrameReceived) {
-          m_callbacks.audioFrameReceived(data.mid(wire::kPayloadAfterFromKey));
+      case ConnectionManager::ResponseType::AUDIO_TICKET:
+        if (m_callbacks.audioTicketReceived &&
+            data.size() == wire::kBodyAfterRequestId + wire::kAudioTicketSize) {
+          m_callbacks.audioTicketReceived(serverId, parseRequestId(data),
+                                          data.mid(wire::kBodyAfterRequestId));
         }
         break;
       case ConnectionManager::ResponseType::READED_SIGNAL:

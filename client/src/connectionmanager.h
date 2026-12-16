@@ -44,7 +44,7 @@ class ConnectionManager : public QObject {
     PREKEYS_COUNT = 4,  // response with prekey count
     AUTH_SUCCESS = 5,   // successful authentication
     ONLINE_STATUS = 6,  // response with online status
-    AUDIO_FRAME = 7,    // response with an audio frame
+    // 7 was inline audio in v4.
     SYNC_END = 8,  // response indicating sync completion
     SYNC_START = 9,  // response indicating sync start
     READED_SIGNAL = 10,    // response to the read signal
@@ -59,7 +59,8 @@ class ConnectionManager : public QObject {
     AUTHENTICATED = 19,  // handshake ok; sync about to start (still not "ready")
     CHUNK_BEGIN = 20,  // start of a chunked large frame: [type][transferId][total]
     CHUNK_DATA = 21,   // a chunk body: [type][transferId][bytes]
-    CHUNK_END = 22     // end of a chunked frame -> reassemble + dispatch
+    CHUNK_END = 22,     // end of a chunked frame -> reassemble + dispatch
+    AUDIO_TICKET = 23
   };
 
   enum class RequestType : uint8_t {  // client request types
@@ -68,14 +69,15 @@ class ConnectionManager : public QObject {
     SEND_PREKEY = 2,                  // send a prekey
     COUNT_PREKEYS = 3,                // request the needed prekey count
     GET_ONLINE_STATUS = 4,  // request online status
-    AUDIO_FRAME = 5,        // send an audio frame
+    // 5 was inline audio in v4.
     READED_SIGNAL = 6,  // send a read signal
     RECEIVED_SIGNAL = 7,  // send a received signal
     REGISTER_FCM_TOKEN = 8,  // register an FCM token
     SESSION_REMOVE_SIGNAL = 9,  // send a remove-chat signal
     MESSAGE_ACK = 10,  // acknowledge receipt of a live-forwarded message
     REVOKE_IDENTITY = 11,  // publish a signed "my key is compromised" certificate
-    ENROLL_MEMBER = 12  // admit a contact's pubkey to this server's whitelist
+    ENROLL_MEMBER = 12,  // admit a contact's pubkey to this server's whitelist
+    AUDIO_TICKET = 13
   };
 
   // Non-sensitive routing hint sent as the first byte of a SEND_MESSAGE body so
@@ -224,8 +226,9 @@ class ConnectionManager : public QObject {
   QString currentCallServer() const;
   QString currentCallContactPubKey() const;
 
-  void sendAudioFrame(const QString& serverId, const QString& toPubKey,
-                      const QByteArray& encryptedFrame);
+  uint32_t requestAudioTicket(const QString& serverId, const QString& peer,
+                              quint64 callId);
+  QList<QSslError> acceptedSslErrors(const QString& serverId) const;
 
  signals:
   void messageReceived(const QString& serverId, const QString& message);
@@ -259,7 +262,8 @@ class ConnectionManager : public QObject {
                            const QString& contactPubKey, const QString& dh_pub,
                            const QString& id, uint64_t callId);
   void callAcceptReceived();
-  void audioFrameReceived(const QByteArray& frame);
+  void audioTicketReceived(const QString& serverId, uint32_t requestId,
+                           const QByteArray& ticket);
   void contactAvatarChanged(const QString& serverId,
                             const QString& contactPubKey);
   void prekeyGenerationStateChanged(const QString& serverId, bool active,
