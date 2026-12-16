@@ -5,6 +5,8 @@ Requires the client/build-debug CMake build (see BUILD.md), its Qt development
 kit, pkg-config, a C++ compiler, dbus-run-session, kwin_wayland, curl, ffmpeg, ffprobe and espeak-ng.
 The small Qt testability driver is built in
 a temporary directory and loaded only by the screenshot client.
+The demo simulates a connected server in the chat UI. Set
+CAPTURE_REQUIRE_CONNECTION=1 to wait for a real authenticated session instead.
 """
 
 from contextlib import contextmanager
@@ -73,7 +75,34 @@ DRIVER = r"""
 constexpr int statusBarHeight = 26;
 constexpr int gestureBarHeight = 20;
 
+// Only the temporary screenshot process sees this state. Update the visible
+// delegates just before each frame, since the list can recycle them on scroll.
+static void showDemoConnection(QQuickWindow *window) {
+    QQmlExpression current(qmlContext(window), window, "currentMainPage()");
+    auto page = current.evaluate().value<QObject *>();
+    if (!page) qFatal("Missing demo chat page");
+    QQmlExpression status(qmlContext(page), page, R"JS(
+        connectionStatusPanel.serverAuthed = true
+        serverStatus.text = qsTranslate("Main", "Connected")
+        homeServerPhase = 4
+        homeServerConnected = true
+        for (let i = 0; i < chats.count; ++i) {
+            const row = chats.itemAtIndex(i)
+            if (row) row.serverConnected = true
+        }
+        if (chats.currentIndex >= 0) {
+            onlineStatusIndicator.currentServerConnected = true
+            lastOnlineText.currentServerConnected = true
+            lastOnlineText.currentLastOnlineText = contactsModel.getLastOnlineDescription(chats.currentIndex)
+        }
+    )JS");
+    status.evaluate();
+    if (status.hasError()) qFatal("%s", qPrintable(status.error().toString()));
+}
+
 static void capture(QQuickWindow *window, const QString &name, bool mobile) {
+    if (!qEnvironmentVariableIsSet("CAPTURE_REQUIRE_CONNECTION") && name.contains("-chat"))
+        showDemoConnection(window);
     QImage image = window->grabWindow();
     if (image.isNull()) qFatal("Cannot capture window");
     if (mobile) {
@@ -215,8 +244,12 @@ extern "C" Q_DECL_EXPORT void qt_testability_init() {
         if (stage == 0) {
             // Saved Messages is first. Open the demo conversation directly below it.
             if (!eval("!!currentMainPage() && contactsModel.isSaved(0) && contactsModel.getFirstName(1).length > 0").toBool()) return;
-            if (qEnvironmentVariableIsSet("CAPTURE_REQUIRE_CONNECTION") &&
-                !eval("connections.isAuthenticated(contactsModel.getServer(1))").toBool()) return;
+            if (qEnvironmentVariableIsSet("CAPTURE_REQUIRE_CONNECTION")) {
+                if (!eval("connections.isAuthenticated(contactsModel.getServer(1))").toBool()) return;
+            } else {
+                eval("contactsModel.setContactOnline(contactsModel.getServer(1), "
+                     "contactsModel.getPubKeyFingerprint(1), true, 0, 0)");
+            }
             auto lock = main->findChild<QQuickItem *>("headerLock");
             if (!lock || !lock->isVisible()) qFatal("Missing chat list lock button");
             // Leave room for the full video note, archive and voice message.
