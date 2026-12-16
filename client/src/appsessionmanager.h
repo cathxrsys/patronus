@@ -15,6 +15,7 @@ class AppSessionManager : public QObject
 #endif
 {
   Q_OBJECT
+  Q_PROPERTY(bool videoRecording MEMBER m_videoRecording NOTIFY videoRecordingChanged)
   Q_PROPERTY(bool storageError READ storageError NOTIFY changed)
   Q_PROPERTY(bool locked READ locked NOTIFY changed)
   Q_PROPERTY(bool busy READ busy NOTIFY changed)
@@ -25,6 +26,7 @@ class AppSessionManager : public QObject
  public:
   explicit AppSessionManager(DatabaseManager* db);
   void start();
+  bool videoRecording() const { return m_videoRecording; }
   bool storageError() const { return m_storageError; }
   bool locked() const { return m_locked; }
   bool busy() const { return m_busy; }
@@ -45,6 +47,7 @@ class AppSessionManager : public QObject
   bool nativeEventFilter(const QByteArray&, void*, qintptr*) override;
 #endif
  signals:
+  void videoRecordingChanged();
   void changed();
   void locking(bool full);
   void unlocked();
@@ -66,6 +69,7 @@ class AppSessionManager : public QObject
   bool m_locked = true;
   bool m_busy = false;
   std::optional<bool> m_pendingInterfaceOnly;
+  bool m_videoRecording = false;
   bool m_autoLockPaused = false;
   bool m_interfaceOnly = false;
   bool m_interfaceLocked = false;

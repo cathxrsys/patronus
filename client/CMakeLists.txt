@@ -353,6 +353,8 @@ qt_add_executable(patronus
     src/callmanager.cpp
     src/voicemessagemanager.cpp
     src/voiceclipplayer.cpp
+    src/videonotecapture.cpp
+    src/videonotefile.cpp
     src/voicecliprecorder.cpp
     src/voicecliputils.cpp
     src/imageprovider.h
@@ -431,7 +433,7 @@ endif()
 
 qt_add_shaders(patronus avatar_shaders
     PREFIX "/"
-    FILES shaders/avatarGradient.frag shaders/wallpaperGlass.frag shaders/glassBlurHorizontal.frag
+    FILES shaders/videoCircle.frag shaders/avatarGradient.frag shaders/wallpaperGlass.frag shaders/glassBlurHorizontal.frag
 )
 
 file(GLOB EMOTE_IMAGES RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS "resources/emotes/*.webp")
@@ -523,6 +525,9 @@ qt_add_qml_module(patronus
         MessageReactions.qml
         AttachmentSheet.qml
         MobileTabBar.qml
+        VideoNoteOverlay.qml
+        VideoNotePlayer.qml
+        VideoNotePlayback.qml
         AttachmentCamera.qml
         AttachmentCaption.qml
         MediaBubble.qml
@@ -612,6 +617,8 @@ qt_add_qml_module(patronus
         resources/video-camera.svg
         resources/video-camera.LICENSE
         resources/flip-camera.svg
+        resources/video-note.svg
+        resources/torch.svg
         resources/mic.svg
         resources/play.svg
         resources/pause.svg
@@ -816,7 +823,7 @@ option(PATRONUS_PRIVACY_TESTS "Build profile security tests" OFF)
 if(PATRONUS_PRIVACY_TESTS)
     enable_testing()
     add_executable(tst_profile tests/tst_profile.cpp src/arcfile.cpp src/vaultmigration.cpp
-        src/apppaths.cpp src/voicecliputils.cpp)
+        src/apppaths.cpp src/voicecliputils.cpp src/videonotefile.cpp)
     target_include_directories(tst_profile PRIVATE src ../coreutils ${PATRONUS_THIRD_PARTY_INCLUDE_DIRS})
     target_link_libraries(tst_profile PRIVATE profile_sql ${SODIUM_LIBRARIES} ${OPUS_LIBRARIES})
     add_test(NAME profile COMMAND tst_profile)

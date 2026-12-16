@@ -66,6 +66,7 @@
 #include "src/secondtimer.h"
 #include "src/settingsmanager.h"
 #include "src/updatemanager.h"
+#include "src/videonotecapture.h"
 #include "src/voicemessagemanager.h"
 #include "src/wheelscroller.h"
 #include "syntax_highlight/highlighter.h"
@@ -299,6 +300,7 @@ int main(int argc, char* argv[]) {
 
   qmlRegisterType<DatabaseManager>("App.Database", 1, 0, "DatabaseManager");
 
+  qmlRegisterType<VideoNoteCapture>("App.Ui", 1, 0, "VideoNoteCapture");
   qmlRegisterType<EmoteEditor>("App.Ui", 1, 0, "EmoteEditor");
   qmlRegisterType<SyntaxHighlighter>("App.Ui", 1, 0, "SyntaxHighlighter");
   qmlRegisterType<EmoteText>("App.Ui", 1, 0, "EmoteText");
@@ -430,10 +432,18 @@ int main(int argc, char* argv[]) {
 #ifdef Q_OS_ANDROID
   const auto screenPrivacy = [&] {
     const QJniObject activity = QNativeInterface::QAndroidApplication::context();
+    // Keep the existing profile policy until the user explicitly opts in or out.
+    const auto choice = settingsManager.getTextSetting("allowScreenshots");
+    const bool allow = choice.isEmpty() ? !appSession.protectedProfile() : choice == "1";
     if (activity.isValid()) activity.callMethod<void>("setScreenPrivacy", "(Z)V",
-        jboolean(appSession.locked() || appSession.protectedProfile()));
+        jboolean(appSession.locked() || !allow));
   };
   screenPrivacy();
+  QObject::connect(&settingsManager, &SettingsManager::settingChanged, &app,
+                   [screenPrivacy](const QString& name, const QString&) {
+                     if (name == "allowScreenshots") screenPrivacy();
+                   });
+  QObject::connect(&db, &DatabaseManager::defaultsReseeded, &app, screenPrivacy);
   QObject::connect(&appSession, &AppSessionManager::changed, &app, screenPrivacy);
 #endif
   const bool public_key_found = db.isOpen() && !account.getPublicKeyRaw().isEmpty();
@@ -450,9 +460,12 @@ int main(int argc, char* argv[]) {
   const auto updateAutoLock = [&]() {
     appSession.setAutoLockPaused(callManager.hasCall() ||
                                  voiceMessageManager.isRecording() ||
+                                 appSession.videoRecording() ||
                                  fileTransferManager.hasActiveTransfers());
   };
   QObject::connect(&callManager, &CallManager::callActivityChanged,
+                   &callManager, updateAutoLock);
+  QObject::connect(&appSession, &AppSessionManager::videoRecordingChanged,
                    &callManager, updateAutoLock);
   QObject::connect(&voiceMessageManager, &VoiceMessageManager::recordingChanged,
                    &callManager, updateAutoLock);
@@ -501,6 +514,7 @@ int main(int argc, char* argv[]) {
                                            &fileTransferManager);
   engine.rootContext()->setContextProperty("audioDeviceManager",
                                            &audioDeviceManager);
+  engine.rootContext()->setContextProperty("testVideoCamera", VideoNoteCapture::virtualCamera());
   engine.rootContext()->setContextProperty("voiceMessageManager",
                                            &voiceMessageManager);
   engine.rootContext()->setContextProperty("Account", &account);

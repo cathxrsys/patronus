@@ -113,7 +113,8 @@ class MessageModel : public QAbstractListModel {
     PinnedRole,
     OwnReactionRole,
     PeerReactionRole,
-    TimestampRole
+    TimestampRole,
+    VideoNotePlayedRole
   };
 
   explicit MessageModel(QObject* parent = nullptr,
@@ -234,6 +235,7 @@ class MessageModel : public QAbstractListModel {
                                          const QString& contactPubKey,
                                          const quint64 id, const QString& text,
                                          bool isOwn);
+  Q_INVOKABLE void markVideoNotePlayed(quint64 id);
   Q_INVOKABLE void updateFileLocalPath(const QString& serverId,
                                        const QString& contactPubKey,
                                        const quint64 id,

@@ -218,6 +218,11 @@ Window {
         return extension ? size + " " + extension : size
     }
 
+    readonly property var noteLimits: [1, 2, 5, 10, 60]
+    function noteLimitIndex() {
+        return Math.max(0, noteLimits.indexOf(Number(Settings.getTextSetting("videoNoteMinutes", "1"))))
+    }
+
     function formatDuration(ms) {
         const totalSeconds = Math.max(0, Math.round(ms / 1000))
         const minutes = Math.floor(totalSeconds / 60)
@@ -546,6 +551,7 @@ Window {
     }
 
     function canNavigateBack() {
+        if (currentMainPage()?.noteOpen) return true
         if (openDocumentDialog.visible || avatarCrop.visible || mediaViewerPopup.opened || attachmentSheet.item?.visible)
             return true
 
@@ -571,6 +577,10 @@ Window {
     }
 
     function navigateBack() {
+        if (currentMainPage()?.noteOpen) {
+            currentMainPage().cancelNote()
+            return true
+        }
         if (AppSession.locked) return false
         if (activeSelection?.dismiss()) return true
         if (openDocumentDialog.visible) {
@@ -3310,13 +3320,25 @@ Window {
     // whole tile so cropped video frames and overlays share the same corners.
     component ChatMediaTile: Rectangle {
         id: tile
+        property bool circular: false
         clip: true
         layer.enabled: true
-        layer.effect: MultiEffect {
-            maskEnabled: true
-            maskSource: corners
-            maskThresholdMin: 0.5
-            maskSpreadAtMin: 1.0
+        layer.effect: circular ? circleEffect : cornerEffect
+        Component {
+            id: circleEffect
+            ShaderEffect {
+                property variant source
+                fragmentShader: "qrc:/shaders/videoCircle.frag.qsb"
+            }
+        }
+        Component {
+            id: cornerEffect
+            MultiEffect {
+                maskEnabled: true
+                maskSource: corners
+                maskThresholdMin: 0.5
+                maskSpreadAtMin: 1.0
+            }
         }
         Rectangle {
             id: corners
@@ -3324,7 +3346,7 @@ Window {
             radius: tile.radius
             antialiasing: true
             visible: false
-            layer.enabled: true
+            layer.enabled: !tile.circular
         }
     }
 
@@ -4688,6 +4710,83 @@ Window {
         Page {
             objectName: "mainPage"
             id: mainPagePage
+            readonly property bool noteOpen: noteLoader.active
+            VideoNotePlayback {
+                id: notePlayback
+                transfers: fileTransferManager
+                speed: voicePreferences.speed
+            }
+            function cancelNote() { noteLoader.item?.finish(false) }
+            MediaDevices { id: inputDevices }
+            Binding {
+                target: AppSession
+                property: "videoRecording"
+                value: !!noteLoader.item?.started && !noteLoader.item.warning && !noteLoader.item.atLimit
+            }
+            Connections {
+                target: callManager
+                function onCallActivityChanged() {
+                    if (callManager.callStatus) {
+                        notePlayback.stopPlayback()
+                        mainPagePage.cancelNote()
+                    }
+                }
+            }
+            Connections {
+                target: voiceMessageManager
+                function onPlayingStateChanged() {
+                    if (voiceMessageManager.playingMessageId) notePlayback.stopPlayback()
+                }
+                function onRecordingChanged() {
+                    if (voiceMessageManager.recording) notePlayback.stopPlayback()
+                }
+            }
+            Connections {
+                target: AppSession
+                function onLocking() {
+                    notePlayback.stopPlayback()
+                    mainPagePage.cancelNote()
+                }
+            }
+            Loader {
+                id: noteLoader
+                parent: mainWindow.contentItem
+                anchors.fill: parent
+                z: 5000
+                active: false
+                focus: active
+                property string server
+                property string peer
+
+                function begin() {
+                    if (active || chats.currentIndex < 0 || callManager.callStatus) return
+                    server = contactsModel.getServer(chats.currentIndex)
+                    peer = contactsModel.getPubKeyFingerprint(chats.currentIndex)
+                    notePlayback.stopPlayback()
+                    voiceMessageManager.stopPlayback()
+                    emojiPicker.close()
+                    Qt.inputMethod.hide()
+                    active = true
+                }
+                sourceComponent: VideoNoteOverlay {
+                    host: mainWindow
+                    backdrop: messagesContainer
+                    audioDevices: audioDeviceManager
+                    preferences: Settings
+                    limitMs: 60000 * mainWindow.noteLimits[mainWindow.noteLimitIndex()]
+                    onDone: noteLoader.active = false
+                    onCaptured: recorder => {
+                        if (AppSession.locked || mainChatContainer.currentContactRevoked
+                                || !messageModel.isCurrentChat(noteLoader.server, noteLoader.peer)) return
+                        if (fileTransferManager.sendVideoNote(noteLoader.server, noteLoader.peer,
+                                recorder, replyDraft.replyToId, replyDraft.preview,
+                                replyDraft.kind, replyDraft.isOwn))
+                            replyDraft.clear()
+                        else
+                            AppNotifier.showNotification(qsTr("Error"), qsTr("Could not save video"))
+                    }
+                }
+            }
             readonly property bool attachmentsVisible: !!attachmentSheet.item && attachmentSheet.item.visible
             readonly property bool keyboardInMotion: AndroidSystemUi.keyboardAnimating || legacyPan.running
             property int sideBarWidth: 300
@@ -6223,7 +6322,7 @@ Window {
                             anchors.left: parent.left
                             anchors.right: parent.right
                             clip: true
-                            readonly property bool opened: voiceMessageManager.playing || voiceMessageManager.playbackPaused
+                            readonly property bool opened: notePlayback.active || voiceMessageManager.playing || voiceMessageManager.playbackPaused
                             height: opened ? voiceHeader.height + (voiceHeader.floating ? 6 : 0) : 0
                             visible: height > 0
                             enabled: opened
@@ -6248,7 +6347,7 @@ Window {
                                     id: voiceControls
                                     anchors.fill: parent
                                     host: mainWindow
-                                    player: voiceMessageManager
+                                    player: notePlayback.active ? notePlayback : voiceMessageManager
                                     preferences: voicePreferences
                                     backdrop: messagesContainer
                                     family: geologicaFont.name
@@ -7243,7 +7342,7 @@ Window {
                                 delegate: Item {
                                     id: delegateItem
                                     width: messagesList.width
-                                    height: bubble.height + 10
+                                    height: bubble.height + (bubble.videoNote ? 5 : 10)
                                     property var messageId: model.mid
                                     z: activeFocus ? 2 : 0
                                     readonly property bool isInViewport: (y + height) >= (messagesList.contentY - 96)
@@ -7258,7 +7357,7 @@ Window {
                                         enabled: !swipeHandler.active
                                         NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
                                     }
-                                    function describeVoice() {
+                                    function describePlayback() {
                                         if (chats.currentIndex < 0)
                                             return
                                         voicePreferences.describe(model.isOwn,
@@ -7386,7 +7485,7 @@ Window {
                                     DragHandler {
                                         id: swipeHandler
                                         enabled: messagesList.enabled && mainPagePage.isMobileLayout && !isDate && !isInfo
-                                            && !(isAudio && messageContentLoader.item?.seeking)
+                                            && !((isAudio || bubble.videoNote) && messageContentLoader.item?.seeking)
                                             && !mainWindow.activeSelection?.draggingSelection
                                         target: null
                                         xAxis.enabled: true
@@ -7419,7 +7518,8 @@ Window {
                                         texture: messageWallpaper.bubbleTexture
                                         textureOrigin: Qt.vector2d(messagesList.x + delegateItem.x + bubble.x + delegateItem.swipeOffset,
                                                                   messagesList.y + delegateItem.y + bubble.y - messagesList.contentY - messageWallpaper.y)
-                                        bare: sticker || isDate || isInfo
+                                        readonly property bool videoNote: isVideo && fileMediaType === "video_note"
+                                        bare: sticker || isDate || isInfo || videoNote
                                         inViewport: delegateItem.isInViewport
                                         transform: Translate { x: delegateItem.swipeOffset }
                                         // Brief brightness pulse when jumped-to from a reply quote.
@@ -7460,7 +7560,7 @@ Window {
                                             ? Math.min(maxPossibleWidth - 18, stickerHeight * emoteLayout.single.width / emoteLayout.single.height) : 0
                                         accented: !bare && mainWindow.accentIncomingMessages && !isOwn
                                         mediaMessage: isFile && !isAudio && (isImage || isVideo)
-                                        readonly property int contentInset: 8
+                                        readonly property int contentInset: videoNote ? 2 : 8
                                         readonly property real previewRadius: Math.max(0, radius - contentInset)
                                         readonly property real maxPossibleWidth: messagesList.width * 0.75
                                         readonly property real leftMargin: 0
@@ -7468,7 +7568,8 @@ Window {
                                         readonly property real internalPadding: leftMargin + rightMargin
                                         readonly property real preferredFileWidth: Math.max(196, Math.min(maxPossibleWidth, 296))
                                         readonly property real preferredAudioWidth: Math.max(220, Math.min(maxPossibleWidth, 320))
-                                        readonly property real preferredMediaWidth: Math.max(240, Math.min(maxPossibleWidth, 360))
+                                        readonly property real preferredMediaWidth: videoNote ? Math.min(maxPossibleWidth, 272)
+                                            : Math.max(240, Math.min(maxPossibleWidth, 360))
                                         readonly property real preferredAlbumWidth: Math.max(260, Math.min(maxPossibleWidth, 380))
                                         // The bubble must be wide enough for the reply quote (if any).
                                         readonly property bool hasReply: !isInfo && model.replyTo > 0
@@ -7483,6 +7584,7 @@ Window {
                                             isAudio ? preferredAudioWidth : ((isImage || isVideo) ? preferredMediaWidth : (isFile ? preferredFileWidth : 0))
                                         )
                                         readonly property real footerWidth: (reactionLoader.active ? reactionLoader.implicitWidth + 8 : 0)
+                                            + (videoNote ? noteTime.width + 10 : 0)
                                             + (isCall ? 0 : statusRow.implicitWidth) + 18
                                         readonly property real callBubbleWidth: isCall
                                             ? (messageContentLoader.item?.implicitWidth ?? 0) + 34 : 0
@@ -7950,7 +8052,7 @@ Window {
                                                                             messageId
                                                                         )
                                                                     } else {
-                                                                        delegateItem.describeVoice()
+                                                                        delegateItem.describePlayback()
                                                                         voiceMessageManager.togglePlayback(messageId, fileLocalPath)
                                                                     }
                                                                 }
@@ -8033,7 +8135,7 @@ Window {
                                                                             value: waveformArea.ratio
                                                                         }
                                                                         onSeekRequested: position => {
-                                                                            delegateItem.describeVoice()
+                                                                            delegateItem.describePlayback()
                                                                             voiceMessageManager.seekPlayback(messageId, fileLocalPath, position)
                                                                         }
                                                                     }
@@ -8068,6 +8170,8 @@ Window {
 
                                                 Column {
                                                     id: mediaContent
+                                                    readonly property bool seeking: !!roundPlayer.item?.seeking
+                                                    readonly property int remaining: roundPlayer.item?.selected ? roundPlayer.item.remaining : audioDurationMs
                                                     width: contentColumn.width
                                                     spacing: 8
 
@@ -8082,11 +8186,13 @@ Window {
                                                             return isVideo ? (3 / 4) : (4 / 3)
                                                         }
                                                         height: {
-                                                            const ratio = Math.max(0.2, previewAspectRatio)
+                                                        if (bubble.videoNote) return width
+                                                        const ratio = Math.max(0.2, previewAspectRatio)
                                                             const fittedHeight = width / ratio
                                                             return Math.max(180, Math.min(360, fittedHeight))
                                                         }
-                                                            radius: bubble.previewRadius
+                                                        circular: bubble.videoNote
+                                                        radius: circular ? width / 2 : bubble.previewRadius
                                                         color: Qt.alpha(bubble.foreground, 0.08)
 
                                                         readonly property bool canPreviewImage: isImage && fileDownloaded && fileLocalPath.length > 0
@@ -8094,36 +8200,55 @@ Window {
                                                         readonly property string mediaUrl: mainWindow.toLocalFileUrl(fileLocalPath)
 
                                                         Loader {
+                                                            id: roundPlayer
+                                                            z: 1
+                                                            anchors.fill: parent
+                                                            active: bubble.videoNote && mediaPreview.canPreviewVideo && !fileTransferPending
+                                                                && delegateItem.isInViewport && mainPagePage.visible && !AppSession.locked
+                                                                && Qt.application.state === Qt.ApplicationActive
+                                                            sourceComponent: VideoNotePlayer {
+                                                                player: notePlayback
+                                                                inputUrl: mediaPreview.mediaUrl
+                                                                canPlay: !voiceMessageManager.recording && !callManager.callStatus
+                                                                accent: theme.accent
+                                                                holdInterval: mainPagePage.menuHoldMs
+                                                                onActivated: {
+                                                                    voiceMessageManager.stopPlayback()
+                                                                    delegateItem.describePlayback()
+                                                                }
+                                                                onPlaybackStarted: messageModel.markVideoNotePlayed(messageId)
+                                                                onHoldRequested: (area, mouse) => delegateItem.holdMedia(area, mouse)
+                                                            }
+                                                        }
+                                                        Loader {
                                                             id: videoPreviewLoader
                                                             anchors.fill: parent
                                                             active: mediaPreview.canPreviewVideo && delegateItem.isInViewport
+                                                                && (!bubble.videoNote || (roundPlayer.active && !roundPlayer.item?.selected))
                                                             visible: active
 
                                                             sourceComponent: Item {
                                                                 id: videoPreviewItem
                                                                 anchors.fill: parent
 
-                                                                property real sourceRectWidth: previewVideoOutput.sourceRect.width
-                                                                property real sourceRectHeight: previewVideoOutput.sourceRect.height
                                                                 property real cachedAspectRatio: 0
-
                                                                 AudioOutput {
                                                                     id: previewAudioOutput
-                                                                    volume: 0.0
                                                                     muted: true
                                                                 }
-
                                                                 ChatPreviewPlayer {
-                                                                    livePreview: mainWindow.liveMediaPreviewEnabled
+                                                                    livePreview: mainWindow.liveMediaPreviewEnabled && (!bubble.videoNote
+                                                                        || (!noteLoader.active && !notePlayback.active
+                                                                            && !voiceMessageManager.playingMessageId))
                                                                     keyboardInMotion: mainPagePage.keyboardInMotion
                                                                     inputUrl: mediaPreview.mediaUrl
                                                                     audioOutput: previewAudioOutput
                                                                     videoOutput: previewVideoOutput
                                                                 }
-
                                                                 VideoOutput {
                                                                     id: previewVideoOutput
                                                                     anchors.fill: parent
+                                                                    anchors.margins: bubble.videoNote ? -2 : 0
                                                                     visible: true
                                                                     fillMode: VideoOutput.PreserveAspectCrop
 
@@ -8202,7 +8327,7 @@ Window {
                                                             width: 54
                                                             height: 54
                                                             radius: 27
-                                                            visible: fileTransferPending || !fileDownloaded || isVideo
+                                                            visible: fileTransferPending || !fileDownloaded || (isVideo && !bubble.videoNote)
                                                             color: Qt.rgba(0, 0, 0, 0.42)
 
                                                             ColorImage {
@@ -8258,7 +8383,7 @@ Window {
                                                             pressAndHoldInterval: mainPagePage.menuHoldMs
                                                             onPressAndHold: mouse => delegateItem.holdMedia(mediaPreviewArea, mouse)
                                                             anchors.fill: parent
-                                                            enabled: !fileTransferPending && fileDownloaded
+                                                            enabled: !bubble.videoNote && !fileTransferPending && fileDownloaded
                                                             cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                                             onClicked: {
                                                                 mainWindow.openMediaViewer(
@@ -8345,11 +8470,33 @@ Window {
                                             }
                                             Item {
                                                 width: parent.width
-                                                height: Math.max(isCall ? 0 : statusRow.implicitHeight, reactionLoader.implicitHeight)
+                                                height: Math.max(isCall ? 0 : statusRow.implicitHeight, reactionLoader.implicitHeight, bubble.videoNote ? 16 : 0)
                                                 visible: !isCall || reactionLoader.active
+                                                Row {
+                                                    id: noteTime
+                                                    visible: bubble.videoNote
+                                                    anchors.left: parent.left
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    spacing: 5
+                                                    Text {
+                                                        text: bubble.videoNote ? mainWindow.formatDuration(messageContentLoader.item?.remaining ?? audioDurationMs) : ""
+                                                        color: bubble.secondaryForeground
+                                                        font.pixelSize: 12
+                                                        font.weight: Font.Medium
+                                                    }
+                                                    Rectangle {
+                                                        visible: bubble.videoNote && !videoNotePlayed
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        width: 6
+                                                        height: 6
+                                                        radius: 3
+                                                        color: theme.accent
+                                                    }
+                                                }
                                                 Loader {
                                                     id: reactionLoader
                                                     anchors.left: parent.left
+                                                    anchors.leftMargin: bubble.videoNote ? noteTime.width + 10 : 0
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     // Keep the last chip alive until its exit completes.
                                                     readonly property bool hasReaction: !!model.ownReaction || !!model.peerReaction
@@ -9431,10 +9578,46 @@ Window {
 
                                 BottomButton {
                                     id: voiceButton
+                                    readonly property bool canRecordVideo: Platform.isAndroid || testVideoCamera
+                                        || inputDevices.videoInputs.length > 0
+                                    property bool videoMode: false
+                                    onCanRecordVideoChanged: if (!canRecordVideo) videoMode = false
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        preventStealing: true
+                                        property real startX
+                                        property real startY
+                                        property bool switched
+                                        onPressed: mouse => {
+                                            startX = mouse.x
+                                            startY = mouse.y
+                                            switched = false
+                                        }
+                                        onPositionChanged: mouse => {
+                                            const up = startY - mouse.y
+                                            if (!switched && voiceButton.canRecordVideo && !voiceMessageManager.recording
+                                                    && up >= 26 && up > Math.abs(startX - mouse.x)) {
+                                                switched = true
+                                                voiceButton.videoMode = !voiceButton.videoMode
+                                                switchAnimation.restart()
+                                            }
+                                        }
+                                        onClicked: if (!switched) voiceButton.click()
+                                    }
+                                    NumberAnimation {
+                                        id: switchAnimation
+                                        target: voiceButton
+                                        property: "scale"
+                                        from: 0.75
+                                        to: 1
+                                        duration: 180
+                                        easing.type: Easing.OutBack
+                                    }
                                     anchors.centerIn: parent
                                     width: voiceMessageManager.recording ? 86 : parent.width
                                     height: voiceMessageManager.recording ? Math.max(parent.height, 86) : parent.height
-                                    icon.source: voiceMessageManager.recording ? "resources/send.svg" : "resources/mic.svg"
+                                    icon.source: voiceMessageManager.recording ? "resources/send.svg"
+                                        : videoMode ? "resources/video-note.svg" : "resources/mic.svg"
                                     icon.color: (chatInputBar.floating || voiceMessageManager.recording) ? theme.background : (enabled ? theme.accent : theme.lowAccent)
                                     icon.width: voiceMessageManager.recording ? 34 : 24
                                     icon.height: voiceMessageManager.recording ? 34 : 24
@@ -9565,6 +9748,8 @@ Window {
                                                 contactsModel.getPubKeyFingerprint(chats.currentIndex),
                                                 rTo, rPreview, rKind, rIsOwn
                                             )
+                                        } else if (videoMode && canRecordVideo) {
+                                            noteLoader.begin()
                                         } else {
                                             // Close the emoji panel before recording. The smile button
                                             // hides while recording, but the picker Popup is a separate
@@ -11357,6 +11542,25 @@ Window {
                                 }
                             }
                         }
+                        SettingsPanel {
+                            visible: Platform.isAndroid
+                            implicitWidth: 340
+                            heading: qsTr("Screenshots")
+                            StyledCheckBox {
+                                Layout.preferredHeight: 44
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                theme: mainWindow.theme
+                                text: qsTr("Allow screenshots")
+                                font.family: geologicaFont.name
+                                property string choice: Settings.getTextSetting("allowScreenshots")
+                                checked: choice === "" ? !AppSession.protectedProfile : choice === "1"
+                                onToggled: {
+                                    choice = checked ? "1" : "0"
+                                    Settings.setTextSetting("allowScreenshots", choice)
+                                }
+                            }
+                        }
                     }
                 }
                 Component {
@@ -11430,6 +11634,22 @@ Window {
                                     settingText: qsTr("Enable vibration")
                                     settingName: "callVibrationEnabled"
                                     defaultValue: true
+                                }
+                            }
+                            SettingsPanel {
+                                Layout.alignment: Qt.AlignTop
+                                heading: qsTr("Maximum video message length")
+                                SettingsComboBox {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: Platform.isMobile ? 46 : 36
+                                    font.family: geologicaFont.name
+                                    accentColor: theme.accent
+                                    baseColor: theme.background
+                                    surfaceColor: mainWindow.chatPanelSurface
+                                    borderColor: mainWindow.messageBubbleRim
+                                    model: [qsTr("1 minute"), qsTr("2 minutes"), qsTr("5 minutes"), qsTr("10 minutes"), qsTr("1 hour")]
+                                    currentIndex: mainWindow.noteLimitIndex()
+                                    onActivated: index => Settings.setTextSetting("videoNoteMinutes", String(mainWindow.noteLimits[index]))
                                 }
                             }
                             SettingsPanel {

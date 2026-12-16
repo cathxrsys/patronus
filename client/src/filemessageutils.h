@@ -25,6 +25,7 @@ struct FileMessageData {
   QString mimeType;
   quint64 durationMs = 0;
   QList<int> waveform;
+  bool videoNotePlayed = false;
 };
 
 // An album groups several files/media under one message with an optional
@@ -91,6 +92,7 @@ inline nlohmann::json toJson(const FileMessageData& data) {
   json["media_type"] = data.mediaType.toStdString();
   json["mime_type"] = data.mimeType.toStdString();
   json["duration_ms"] = static_cast<uint64_t>(data.durationMs);
+  if (data.videoNotePlayed) json["video_note_played"] = true;
   json["waveform"] = nlohmann::json::array();
   for (int value : data.waveform) {
     json["waveform"].push_back(value);
@@ -130,6 +132,7 @@ inline QByteArray serialize(const FileMessageData& data) {
 // parses messages supplied by peers and must never trust paths from them.
 inline void restoreLocal(const nlohmann::json& json, FileMessageData* out) {
   fromJson(json, out);
+  out->videoNotePlayed = json.value("video_note_played", false);
   const auto relative = QString::fromStdString(json.value("vault_path", std::string()));
   if (relative.isEmpty()) return;
   const auto path = QDir(apppaths::filesDirectory()).filePath(relative);

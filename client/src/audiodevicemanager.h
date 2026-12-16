@@ -27,7 +27,7 @@ class AudioDeviceManager : public QObject {
   int selectedInputIndex() const;
   QString selectedInputId() const;
   QString selectedInputDescription() const;
-  QAudioDevice selectedAudioInput() const;
+  Q_INVOKABLE QAudioDevice selectedAudioInput() const;
 
   Q_INVOKABLE void refreshInputDevices();
   Q_INVOKABLE void setSelectedInputIndex(int index);

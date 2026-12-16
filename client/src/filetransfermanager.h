@@ -148,6 +148,10 @@ class FileTransferManager : public QObject {
                                  const QString& displayName, bool video);
   Q_INVOKABLE QUrl suggestedSaveUrl(const QString& displayName) const;
   Q_INVOKABLE bool saveAs(const QString& localPath, const QUrl& destination);
+  Q_INVOKABLE bool sendVideoNote(const QString& server, const QString& peer,
+                                 QObject* capture,
+                                 quint64 replyTo, const QString& preview,
+                                 const QString& kind, bool own);
   Q_INVOKABLE void sendAudioMessage(const QString& serverId,
                                     const QString& contactPubKey,
                                     const QString& filePath, quint64 durationMs,
@@ -287,13 +291,13 @@ class FileTransferManager : public QObject {
   // retry so a fresh disconnect resumes from the last saved point.
   void persistAlbumUpload(AlbumUpload* album);
   void saveLocalMedia(AlbumMessageData media, MessageModel::MESSAGE_TYPE type,
-                      const ReplyInfo& reply);
+                      const ReplyInfo& reply, std::shared_ptr<QIODevice> recording = {});
   void sendBlobMessage(const QString& serverId, const QString& contactPubKey,
                        const QString& filePath,
                        MessageModel::MESSAGE_TYPE messageType,
                        const FileMessageData& initialFileData,
                        AlbumUpload* album = nullptr, int albumIndex = -1,
-                       const ReplyInfo& reply = {});
+                       const ReplyInfo& reply = {}, std::shared_ptr<QIODevice> recording = {});
   void startUploadRequest(PendingUpload* upload);
   void finalizeUpload(PendingUpload* upload, const QByteArray& responseBody);
   void failUpload(PendingUpload* upload, const QString& errorText);

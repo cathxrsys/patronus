@@ -512,6 +512,30 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Screenshots</source>
+        <translation>Скриншоты</translation>
+    </message>
+    <message>
+        <source>Allow screenshots</source>
+        <translation>Разрешить скриншоты</translation>
+    </message>
+    <message>
+        <source>10 minutes</source>
+        <translation>10 минут</translation>
+    </message>
+    <message>
+        <source>2 minutes</source>
+        <translation>2 минуты</translation>
+    </message>
+    <message>
+        <source>Maximum video message length</source>
+        <translation>Максимальная длительность кружочка</translation>
+    </message>
+    <message>
+        <source>Could not save video</source>
+        <translation>Не удалось сохранить видео</translation>
+    </message>
+    <message>
         <source>Call in progress</source>
         <translation>Идёт разговор</translation>
     </message>
@@ -3161,6 +3185,60 @@ We cannot guarantee the confidentiality of correspondence if the device on which
     <message>
         <source>More reactions</source>
         <translation>Все реакции</translation>
+    </message>
+</context>
+<context>
+    <name>VideoNoteOverlay</name>
+    <message>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Отправить</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Пауза</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Продолжить</translation>
+    </message>
+    <message>
+        <source>Flashlight</source>
+        <translation>Фонарик</translation>
+    </message>
+    <message>
+        <source>Switch camera</source>
+        <translation>Сменить камеру</translation>
+    </message>
+    <message>
+        <source>Allow camera and microphone access in system settings</source>
+        <translation>Разрешите доступ к камере и микрофону в настройках системы</translation>
+    </message>
+</context>
+<context>
+    <name>VideoNoteCapture</name>
+    <message>
+        <source>Camera unavailable</source>
+        <translation>Камера недоступна</translation>
+    </message>
+    <message>
+        <source>Microphone unavailable</source>
+        <translation>Микрофон недоступен</translation>
+    </message>
+    <message>
+        <source>Could not save video</source>
+        <translation>Не удалось сохранить видео</translation>
+    </message>
+    <message>
+        <source>Could not record video with sound</source>
+        <translation>Не удалось записать видео со звуком</translation>
+    </message>
+    <message>
+        <source>Video message is too short</source>
+        <translation>Видеосообщение слишком короткое</translation>
     </message>
 </context>
 </TS>

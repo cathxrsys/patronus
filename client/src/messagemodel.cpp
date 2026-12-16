@@ -232,6 +232,8 @@ QVariant MessageModel::data(const QModelIndex& index, int role) const {
       return message.isAudio;
     case IsImageRole:
       return filemessage::isImageMessage(message.fileData);
+    case VideoNotePlayedRole:
+      return message.fileData.videoNotePlayed;
     case IsVideoRole:
       return filemessage::isVideoMessage(message.fileData);
     case FileNameRole:
@@ -306,6 +308,7 @@ QHash<int, QByteArray> MessageModel::roleNames() const {
   roles[IsFileRole] = "isFile";
   roles[IsAudioRole] = "isAudio";
   roles[IsImageRole] = "isImage";
+  roles[VideoNotePlayedRole] = "videoNotePlayed";
   roles[IsVideoRole] = "isVideo";
   roles[FileNameRole] = "fileName";
   roles[FileSizeRole] = "fileSize";
@@ -740,6 +743,17 @@ void MessageModel::addCallStatusMessageIfCurrentChat(
 
   addMessage(id, text, QDateTime::currentDateTime().toString("HH:mm"), isOwn,
              true, false, true, true, true, true);
+}
+
+void MessageModel::markVideoNotePlayed(quint64 id) {
+  const int row = findMessageIndex(id, true);
+  if (row < 0 || !m_db) return;
+  auto& file = m_messages[row].fileData;
+  if (file.mediaType != "video_note" || file.videoNotePlayed) return;
+  file.videoNotePlayed = true;
+  m_db->updateMessageContent(m_currentContactServer, m_currentContactPubKey, id,
+                             filemessage::serialize(file));
+  emit dataChanged(index(row), index(row), {VideoNotePlayedRole});
 }
 
 void MessageModel::updateFileLocalPath(const QString& serverId,

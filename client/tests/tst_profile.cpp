@@ -12,10 +12,45 @@
 #include "cipherstore.h"
 #include "filemessageutils.h"
 #include "voicecliputils.h"
+#include "videonotefile.h"
 #define CHECK(x)                                             \
   do {                                                       \
     if (!(x)) qFatal("Failed at line %d: %s", __LINE__, #x); \
   } while (false)
+
+static void videoNote() {
+  QByteArray payload(arc::Block * 4 + 97, Qt::Uninitialized);
+  randombytes_buf(payload.data(), payload.size());
+  FileMessageData note;
+  note.mediaType = "video_note";
+  note.mimeType = "video/mp4";
+  note.fileName = "video_message.mp4";
+  note.localPath = arc::target();
+  note.fileSize = payload.size();
+  note.videoNotePlayed = true;
+  {
+    VideoNoteFile recording;
+    CHECK(recording.begin());
+    CHECK(recording.write(payload.left(75)) == 75);
+    CHECK(recording.write(payload.mid(75)) == payload.size() - 75);
+    // MP4 finalization seeks back to patch headers. Cross a page boundary.
+    const auto offset = arc::Block - 3;
+    CHECK(recording.seek(offset));
+    CHECK(recording.write("patched", 7) == 7);
+    payload.replace(offset, 7, "patched");
+    CHECK(recording.finalize());
+    CHECK(recording.seek(payload.size() - 12));
+    CHECK(recording.readAll() == payload.right(12));
+    CHECK(recording.seek(0));
+    CHECK(arc::seal(recording, note.localPath, note.fileKey));
+  }
+  FileMessageData restored;
+  CHECK(filemessage::deserialize(filemessage::serialize(note), &restored));
+  CHECK(restored.videoNotePlayed && filemessage::isVideoMessage(restored));
+  auto player = arc::reader(restored.localPath);
+  CHECK(player && player->readAll() == payload);
+  CHECK(player->seek(arc::Block - 3) && player->read(7) == "patched");
+}
 
 static void files(const QTemporaryDir& root) {
   QByteArray payload(arc::Block * 3 + 41, Qt::Uninitialized);
@@ -151,6 +186,7 @@ int main(int argc, char** argv) {
   QTemporaryDir root;
   CHECK(root.isValid() && sodium_init() >= 0);
   qputenv("APPIMAGE", root.filePath("Patronus").toUtf8());
+  videoNote();
   files(root);
   migration(root);
   const auto path = root.filePath("main.db");

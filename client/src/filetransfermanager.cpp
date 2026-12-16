@@ -4,6 +4,7 @@
 
 #include <utility>
 
+#include "videonotecapture.h"
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -382,11 +383,11 @@ namespace {
 
 BlobPreparationResult prepareEncryptedBlob(
     const QString& sourcePath, const QString& encryptedPath,
-    const BlobProgressCallback& progressCallback = {}) {
+    std::shared_ptr<QIODevice> source, const BlobProgressCallback& progressCallback) {
   BlobPreparationResult result;
   result.encryptedPath = encryptedPath;
 
-  auto source = arc::reader(sourcePath);
+  if (!source) source = arc::reader(sourcePath);
   if (!source || !arc::seal(*source, encryptedPath, result.fileData.fileKey, progressCallback)) {
     result.errorText = QObject::tr("Failed to encrypt the selected file");
     return result;
@@ -584,6 +585,24 @@ void FileTransferManager::selectAndSendMedia(const QString& serverId,
         sendBlobMessage(serverId, contactPubKey, filePath,
                         MessageModel::MESSAGE_TYPE::FILE, fileData);
       });
+}
+
+bool FileTransferManager::sendVideoNote(const QString& server, const QString& peer,
+                                        QObject* capture,
+                                        quint64 replyTo, const QString& preview,
+                                        const QString& kind, bool own) {
+  auto* note = qobject_cast<VideoNoteCapture*>(capture);
+  if (!note || server.isEmpty() || peer.isEmpty()) return false;
+  auto source = note->takeRecording();
+  if (!source) return false;
+  FileMessageData file;
+  file.fileName = QStringLiteral("video_message.mp4");
+  file.mediaType = QStringLiteral("video_note");
+  file.mimeType = QStringLiteral("video/mp4");
+  file.durationMs = note->duration();
+  sendBlobMessage(server, peer, {}, MessageModel::FILE, file, nullptr, -1,
+                  ReplyInfo{replyTo, preview, kind, own}, std::move(source));
+  return true;
 }
 
 void FileTransferManager::sendAudioMessage(const QString& serverId,
@@ -866,7 +885,8 @@ void FileTransferManager::sendFile(const QString& serverId,
 // upload, access token request, or network retry entry for Saved Messages.
 void FileTransferManager::saveLocalMedia(AlbumMessageData media,
                                         MessageModel::MESSAGE_TYPE type,
-                                        const ReplyInfo& reply) {
+                                        const ReplyInfo& reply,
+                                        std::shared_ptr<QIODevice> recording) {
   const auto id = m_messageModel->uniqId();
   const QString root = filesDirectory();
   if (root.isEmpty()) {
@@ -917,13 +937,14 @@ void FileTransferManager::saveLocalMedia(AlbumMessageData media,
   };
   m_localCopies.insert(watcher, commitCopy);
   connect(watcher, &QFutureWatcherBase::finished, this, commitCopy);
-  watcher->setFuture(QtConcurrent::run([media, directory, type]() mutable {
+  watcher->setFuture(QtConcurrent::run([media, directory, type, recording]() mutable {
     QDir dir(directory);
     if (dir.exists() || !dir.mkpath(".")) return AlbumMessageData{};
     for (int i = 0; i < media.items.size(); ++i) {
       auto& item = media.items[i];
       const auto path = arc::target(directory);
-      auto in = arc::reader(item.localPath);
+      std::shared_ptr<QIODevice> in = std::move(recording);
+      if (!in) in = arc::reader(item.localPath);
       if (!in || !arc::seal(*in, path, item.fileKey)) {
         dir.removeRecursively();
         return AlbumMessageData{};
@@ -948,9 +969,9 @@ void FileTransferManager::sendBlobMessage(
     const QString& serverId, const QString& contactPubKey,
     const QString& filePath, MessageModel::MESSAGE_TYPE messageType,
     const FileMessageData& initialFileData, AlbumUpload* album, int albumIndex,
-    const ReplyInfo& reply) {
+    const ReplyInfo& reply, std::shared_ptr<QIODevice> recording) {
   QFileInfo sourceInfo(filePath);
-  if (!sourceInfo.exists() || !sourceInfo.isFile()) {
+  if (!recording && (!sourceInfo.exists() || !sourceInfo.isFile())) {
     if (album != nullptr) {
       failAlbum(album, tr("Selected file does not exist"));
     } else {
@@ -963,9 +984,9 @@ void FileTransferManager::sendBlobMessage(
   if (savedchat::matches(serverId, contactPubKey)) {
     FileMessageData item = initialFileData;
     if (item.fileName.isEmpty()) item.fileName = sourceInfo.fileName();
-    item.fileSize = sourceInfo.size();
+    item.fileSize = recording ? recording->size() : sourceInfo.size();
     item.localPath = filePath;
-    saveLocalMedia({{}, {item}}, messageType, reply);
+    saveLocalMedia({{}, {item}}, messageType, reply, std::move(recording));
     return;
   }
 
@@ -988,7 +1009,7 @@ void FileTransferManager::sendBlobMessage(
   if (upload->fileData.fileName.isEmpty()) {
     upload->fileData.fileName = sourceInfo.fileName();
   }
-  upload->fileData.fileSize = static_cast<quint64>(sourceInfo.size());
+  upload->fileData.fileSize = recording ? recording->size() : sourceInfo.size();
   upload->fileData.localPath = filePath;
   upload->fileData.encryption = arc::format;
   upload->previewText = filemessage::previewText(upload->fileData);
@@ -1071,6 +1092,11 @@ void FileTransferManager::sendBlobMessage(
               return;
             }
 
+            // The player must never attach to a staging file whose key will
+            // disappear during upload. Publish only the final ARC path.
+            if (mediaType == "video_note" && !upload->album)
+              m_messageModel->updateFileLocalPath(upload->serverId, upload->contactPubKey,
+                                                  upload->messageId, upload->encryptedPath);
             const QString accessToken =
                 m_connectionManager->getAccessToken(upload->serverId);
             if (accessToken.isEmpty()) {
@@ -1116,17 +1142,21 @@ void FileTransferManager::sendBlobMessage(
           });
 
   watcher->setFuture(QtConcurrent::run(
-      [this, upload, filePath, encryptedPath = upload->encryptedPath,
-       serverId = upload->serverId, contactPubKey = upload->contactPubKey]() {
+      [this, recording, filePath, encryptedPath = upload->encryptedPath,
+       serverId = upload->serverId, contactPubKey = upload->contactPubKey,
+       messageId = upload->messageId]() {
         return prepareEncryptedBlob(
-            filePath, encryptedPath,
-            [this, serverId, contactPubKey, messageId = upload->messageId](
-                quint64 processedBytes, quint64 totalBytes) {
+            filePath, encryptedPath, recording,
+            [this, serverId, contactPubKey, messageId, lastPercent = -1](
+                quint64 processedBytes, quint64 totalBytes) mutable {
               const qreal progress = totalBytes == 0
                                          ? 0.0
                                          : static_cast<qreal>(processedBytes) /
                                                static_cast<qreal>(totalBytes);
 
+              const int percent = int(progress * 100);
+              if (lastPercent == percent) return;
+              lastPercent = percent;
               QMetaObject::invokeMethod(
                   this,
                   [this, serverId, contactPubKey, messageId, progress]() {
