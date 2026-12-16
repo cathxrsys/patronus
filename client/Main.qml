@@ -4372,6 +4372,7 @@ Window {
         id: entry
         property string heading
         property string detail
+        property alias detailAlignment: detailText.horizontalAlignment
         property bool backAvailable: true
         property alias fields: form.data
         property Component illustration
@@ -4474,6 +4475,7 @@ Window {
                         wrapMode: Text.Wrap
                     }
                     Text {
+                        id: detailText
                         Layout.fillWidth: true
                         visible: text.length > 0
                         Layout.bottomMargin: 8
@@ -4542,6 +4544,8 @@ Window {
             stack.clear(StackView.Immediate)
         }
         function onUnlocked() {
+            if (Platform.isAndroid)
+                Qt.inputMethod.hide()
             mainWindow.currentThemeKey = Settings.getTextSetting("themeKey", themeCatalog.defaultTheme)
             themeLoader.source = themeCatalog.sourceFor(mainWindow.currentThemeKey)
             mainWindow.liveMediaPreviewEnabled = Settings.getBoolSetting("liveMediaPreview", true)
@@ -4580,6 +4584,8 @@ Window {
             id: unlockPage
             objectName: "passwordPage"
             backAvailable: false
+            centeredIntro: true
+            detailAlignment: Text.AlignHCenter
             heading: AppSession.storageError ? qsTr("Cannot open local data") : qsTr("Enter your password")
             detail: AppSession.storageError ? qsTr("Check folder permissions and free space, then restart Patronus. The database may be damaged.")
                 : db.isOpen ? qsTr("Patronus is locked. Notifications are still active.")
@@ -4590,7 +4596,7 @@ Window {
                     objectName: "lockCallBubble"
                     readonly property string status: callManager.callStatus
                     visible: db.isOpen && status.length > 0
-                    Layout.alignment: Qt.AlignLeft
+                    Layout.alignment: Qt.AlignHCenter
                     implicitWidth: lockedContent.implicitWidth + 34
                     implicitHeight: lockedContent.implicitHeight + 16
                     accented: mainWindow.accentIncomingMessages && !lockedContent.outgoing
@@ -4619,35 +4625,47 @@ Window {
                     id: pass
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
+                    horizontalAlignment: TextInput.AlignHCenter
+                    leftPadding: rightPadding
                     accentColor: theme.accent
                     baseColor: theme.background
                     placeholderTextColor: theme.lowAccent
                     password: true
-                    enabled: !AppSession.busy
+                    // Disabling the Android editor closes its input connection.
+                    enabled: Platform.isAndroid || !AppSession.busy
                     objectName: "unlockPassword"
                     visible: !AppSession.storageError
                     Accessible.name: qsTr("Password")
                     onActiveFocusChanged: if (activeFocus) unlockPage.focusedField = pass
                     onAccepted: if (unlock.enabled) unlock.clicked()
-                    onTextEdited: unlockError.visible = false
+                    SequentialAnimation on edgeColor {
+                        id: flashPassword
+                        running: false
+                        ColorAnimation { to: theme.redAccent; duration: 100; easing.type: Easing.OutQuad }
+                        PauseAnimation { duration: 180 }
+                        ColorAnimation { to: Qt.alpha(pass.accentColor, 0.10); duration: 460; easing.type: Easing.InOutQuad }
+                    }
                     // Wait for StackView.clear() to finish handing off focus.
                     function focusOnLock() {
-                        if (visible && Platform.isDesktop) forceActiveFocus()
+                        if (visible && (Platform.isDesktop || (Platform.isAndroid && mainWindow.active)))
+                            focusForInput()
                     }
                     Component.onCompleted: Qt.callLater(focusOnLock)
-                },
-                PrivacyNote {
-                    id: unlockError
-                    visible: false
-                    color: theme.redAccent
-                    text: AppSession.delayed ? qsTr("Please wait before trying again.")
-                        : qsTr("Could not unlock. Check the password and database.")
+                    Connections {
+                        target: mainWindow
+                        enabled: Platform.isAndroid
+                        function onActiveChanged() {
+                            if (mainWindow.active) Qt.callLater(pass.focusOnLock)
+                        }
+                    }
                 },
                 EntryButton {
                     id: unlock
                     objectName: "unlockButton"
+                    focusPolicy: Platform.isAndroid ? Qt.NoFocus : Qt.StrongFocus
                     visible: !AppSession.storageError
-                    text: AppSession.busy ? qsTr("Unlocking…") : qsTr("Unlock")
+                    text: AppSession.busy ? qsTr("Unlocking…")
+                        : AppSession.delayed ? qsTr("Please wait before trying again.") : qsTr("Unlock")
                     enabled: pass.length > 0 && !AppSession.busy && !AppSession.delayed
                     onClicked: {
                         AppSession.unlock(pass.text)
@@ -4657,8 +4675,9 @@ Window {
                 Connections {
                     target: AppSession
                     function onFailed() {
-                        unlockError.visible = true
-                        pass.forceActiveFocus()
+                        pass.focusForInput()
+                        flashPassword.restart()
+                        pass.Accessible.announce(qsTr("Could not unlock. Check the password and database."), Accessible.Assertive)
                     }
                 }
             ]

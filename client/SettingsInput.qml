@@ -11,6 +11,13 @@ Basic.TextField {
     property color edgeColor: Qt.alpha(accentColor, 0.10)
     property bool password: false
 
+    function focusForInput() {
+        if (!activeFocus)
+            forceActiveFocus()
+        else if (Platform.isAndroid)
+            Qt.callLater(selection.showKeyboard)
+    }
+
     echoMode: password && !reveal.pressed ? TextInput.Password : TextInput.Normal
     passwordMaskDelay: 0
     font.letterSpacing: echoMode === TextInput.Password ? 3 : 0
