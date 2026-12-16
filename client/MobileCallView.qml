@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls.Material
 import QtQuick.Effects
 import QtMultimedia
+import QtCore as Core
 
 Item {
     id: mainWindow
@@ -22,8 +23,8 @@ Item {
     readonly property var theme: appWindow?.theme ?? themeLoader.item
     readonly property var glassHost: appWindow?.selectionGlass ? appWindow : mainWindow
     readonly property alias selectionGlass: fallbackGlass
-    readonly property color messageBubbleRim: Qt.tint(Qt.tint(theme.background, theme.aroundZeroAccent),
-                                                     Qt.rgba(1, 1, 1, 0.01))
+    readonly property color messageBubbleFill: Qt.tint(theme.background, theme.aroundZeroAccent)
+    readonly property color messageBubbleRim: Qt.tint(messageBubbleFill, Qt.rgba(1, 1, 1, 0.01))
     GlassPreferences { id: fallbackGlass }
 
     property string type: "incoming"
@@ -45,7 +46,8 @@ Item {
     readonly property bool incoming: type === "incoming" && status === "request"
     readonly property bool landscape: height < 460 && width > height
     readonly property bool edgeToEdge: AndroidSystemUi.available && AndroidSystemUi.edgeToEdge
-    readonly property real safeTopInset: edgeToEdge ? SafeArea.margins.top : 0
+    property real desktopHeaderHeight: 0
+    readonly property real safeTopInset: desktopHeaderHeight + (edgeToEdge ? SafeArea.margins.top : 0)
     readonly property real safeBottomInset: edgeToEdge ? SafeArea.margins.bottom : 0
     readonly property real sideInset: edgeToEdge ? Math.max(SafeArea.margins.left, SafeArea.margins.right) : 0
     readonly property real buttonSize: landscape ? 46 : Math.min(60, Math.max(46, width * 0.14))
@@ -91,6 +93,61 @@ Item {
     }
 
     property var callController: callManager
+    readonly property var video: talking ? callController.video ?? null : null
+    readonly property bool showingVideo: videoSurface.active
+    readonly property bool showControls: !showingVideo || controlsVisible || showVerificationHint
+    property real controlsOpacity: showControls ? 1 : 0
+    Behavior on controlsOpacity {
+        enabled: mainWindow.showingVideo
+        NumberAnimation { duration: 320; easing.type: Easing.InOutQuad }
+    }
+    property bool controlsVisible: true
+    property bool pendingCamera: false
+    property string videoWarning: ""
+
+    function wakeControls() {
+        controlsVisible = true
+        if (showingVideo) hideControls.restart()
+    }
+    function warnVideo(reason) {
+        videoWarning = reason
+        clearWarning.restart()
+        wakeControls()
+    }
+    function requestCamera() {
+        if (!video?.available || AppSession.locked || !visible || minimized) return
+        if (cameraAccess.status === Qt.PermissionStatus.Granted) {
+            pendingCamera = false
+            video.startCamera()
+        } else if (cameraAccess.status === Qt.PermissionStatus.Denied) {
+            pendingCamera = false
+            warnVideo(qsTr("Allow camera access in system settings"))
+        } else {
+            pendingCamera = true
+            cameraAccess.request()
+        }
+    }
+    Core.CameraPermission {
+        id: cameraAccess
+        onStatusChanged: if (mainWindow.pendingCamera) Qt.callLater(mainWindow.requestCamera)
+    }
+    Connections {
+        target: mainWindow.video
+        function onFailed(message) { mainWindow.warnVideo(message) }
+    }
+    onVideoChanged: { pendingCamera = false; videoWarning = "" }
+    onShowingVideoChanged: wakeControls()
+    onShowVerificationHintChanged: if (!showVerificationHint) wakeControls()
+    Timer {
+        id: hideControls
+        interval: 10000
+        onTriggered: if (!mainWindow.showVerificationHint) mainWindow.controlsVisible = false
+    }
+    Timer {
+        id: clearWarning
+        interval: 3500
+        onTriggered: mainWindow.videoWarning = ""
+    }
     property var connectionBridge: connections
     property var accountManager: Account
     // Set by CallManager when the call was surfaced from an FCM push: the system
@@ -223,6 +280,7 @@ Item {
 
     // Returning focus to the call must not leave the chat keyboard over its controls.
     onVisibleChanged: {
+        if (!visible) pendingCamera = false
         if (visible && !minimized && parent) Qt.inputMethod.hide()
     }
 
@@ -339,6 +397,8 @@ Item {
         property real angle: 0
         host: mainWindow.glassHost
         glass: host.selectionGlass
+        // The gradient already darkens the picture under the controls.
+        glassTint: mainWindow.showingVideo ? Math.min(0.65, glass.tint / 100) : glass.tint / 100
         backdrop: callBackground
         positionRoot: actions
         width: actions.width / actions.count
@@ -346,6 +406,7 @@ Item {
         diameter: mainWindow.buttonSize
         Accessible.name: label
         focusPolicy: Qt.TabFocus
+        onPressed: mainWindow.wakeControls()
         bottomInset: height - diameter
         contentItem: Item {
             opacity: action.enabled ? 1 : 0.55
@@ -372,6 +433,7 @@ Item {
                 }
             }
             Text {
+                visible: !mainWindow.incoming
                 anchors.bottom: parent.bottom
                 width: parent.width - 4
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -382,7 +444,7 @@ Item {
                 fontSizeMode: Text.HorizontalFit
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
-                color: mainWindow.theme.text
+                color: mainWindow.showingVideo ? "white" : mainWindow.theme.text
             }
         }
     }
@@ -395,10 +457,33 @@ Item {
             id: callBackground
             anchors.fill: parent
             color: mainWindow.theme.background
-        }
-        MouseArea {
-            anchors.fill: parent
-            onClicked: mainWindow.showVerificationHint = false
+            // Sample the live picture and its shading, keeping the controls
+            // outside this subtree so the glass never captures itself.
+            CallVideoSurface {
+                id: videoSurface
+                anchors.fill: parent
+                streams: mainWindow.video
+                sideInset: mainWindow.sideInset
+                topInset: header.y + header.height + 10
+                bottomInset: height - actions.y + 10
+                onWindowDragRequested: if (mainWindow.desktopWindow) mainWindow.desktopWindow.startSystemMove()
+                onTapped: {
+                    if (mainWindow.showVerificationHint) mainWindow.showVerificationHint = false
+                    else if (mainWindow.showControls) mainWindow.controlsVisible = false
+                    else mainWindow.wakeControls()
+                }
+            }
+            Rectangle {
+                anchors.fill: parent
+                opacity: mainWindow.controlsOpacity
+                visible: mainWindow.showingVideo && opacity > 0
+                gradient: Gradient {
+                    GradientStop { position: 0; color: "#b0000000" }
+                    GradientStop { position: 0.34; color: "transparent" }
+                    GradientStop { position: 0.64; color: "transparent" }
+                    GradientStop { position: 1; color: "#b0000000" }
+                }
+            }
         }
 
         Item {
@@ -408,7 +493,8 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             width: parent.width - 2 * mainWindow.sideInset
             height: 48
-            visible: mainWindow.talking
+            opacity: mainWindow.controlsOpacity
+            visible: mainWindow.talking && opacity > 0
             z: 2
 
             AbstractButton {
@@ -431,23 +517,25 @@ Item {
                     minimumPixelSize: 10
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
-                    color: mainWindow.theme.accent
+                    color: mainWindow.showingVideo ? "white" : mainWindow.theme.accent
                 }
             }
-            Rectangle {
+            MediaBubble {
+                host: mainWindow.glassHost
+                glass: host.selectionGlass
+                backdrop: callBackground
+                positionRoot: header
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.top: codeButton.bottom
                 visible: mainWindow.showVerificationHint
                 width: Math.min(310, parent.width - 32)
                 height: hint.implicitHeight + 24
-                radius: 16
-                color: Qt.tint(mainWindow.theme.background, mainWindow.theme.minimumAccent)
                 Text {
                     id: hint
                     anchors.centerIn: parent
                     width: parent.width - 28
                     text: mainWindow.descriptionCall
-                    color: mainWindow.theme.text
+                    color: mainWindow.theme.accent
                     font.family: geologicaFont.name
                     font.pixelSize: 13
                     wrapMode: Text.WordWrap
@@ -458,15 +546,18 @@ Item {
 
         Column {
             id: identity
+            opacity: mainWindow.controlsOpacity
+            visible: opacity > 0 && !(mainWindow.showingVideo && mainWindow.showVerificationHint)
             width: parent.width - 32 - 2 * mainWindow.sideInset
             anchors.horizontalCenter: parent.horizontalCenter
-            y: Math.min(actions.y - height - 12, Math.max(header.y + header.height + 8,
+            y: mainWindow.showingVideo ? header.y + header.height : Math.min(actions.y - height - 12, Math.max(header.y + header.height + 8,
                         mainWindow.landscape ? (actions.y - height + header.height) / 2
                                              : mainWindow.height * 0.275 - mainWindow.heroSize / 2))
             spacing: mainWindow.landscape ? 4 : 8
 
             Item {
                 width: parent.width
+                visible: !mainWindow.showingVideo
                 height: mainWindow.heroSize
                 Item {
                     id: voiceHalo
@@ -579,16 +670,16 @@ Item {
                 }
             }
 
-            Item { width: 1; height: mainWindow.landscape ? 0 : Math.round(mainWindow.heroSize * 0.105) }
+            Item { visible: !mainWindow.showingVideo; width: 1; height: mainWindow.landscape ? 0 : Math.round(mainWindow.heroSize * 0.105) }
 
             StyledName {
                 width: parent.width
                 firstName: mainWindow.firstName
                 lastName: mainWindow.lastName
-                styleCss: mainWindow.contactNameStyle
+                styleCss: mainWindow.showingVideo ? "" : mainWindow.contactNameStyle
                 fontFamily: geologicaFont.name
-                fallbackColor: mainWindow.theme.accent
-                pixelSize: mainWindow.landscape ? 20 : Math.round(Math.max(22, Math.min(30, mainWindow.width * 0.07)))
+                fallbackColor: mainWindow.showingVideo ? "white" : mainWindow.theme.accent
+                pixelSize: mainWindow.showingVideo ? 18 : mainWindow.landscape ? 20 : Math.round(Math.max(22, Math.min(30, mainWindow.width * 0.07)))
                 fontWeight: Font.Medium
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
@@ -610,7 +701,7 @@ Item {
                             width: 3
                             height: 3 + index * 3
                             radius: 0.8
-                            color: mainWindow.theme.halfAccent
+                            color: mainWindow.showingVideo ? "white" : mainWindow.theme.halfAccent
                             opacity: index < mainWindow.bars ? 1 : 0.25
                         }
                     }
@@ -621,7 +712,7 @@ Item {
                     font.family: geologicaFont.name
                     font.pixelSize: 15
                     font.features: ({ "tnum": 1 })
-                    color: mainWindow.theme.halfAccent
+                    color: mainWindow.showingVideo ? "white" : mainWindow.theme.halfAccent
                 }
             }
 
@@ -636,14 +727,32 @@ Item {
                 maximumLineCount: 3
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
-                color: mainWindow.theme.halfAccent
+                color: mainWindow.showingVideo ? "white" : mainWindow.theme.halfAccent
             }
+        }
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: actions.top
+            anchors.bottomMargin: 10
+            width: parent.width - 32
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            text: mainWindow.videoWarning
+            visible: text.length > 0
+            color: mainWindow.showingVideo ? "white" : mainWindow.theme.text
+            style: mainWindow.showingVideo ? Text.Outline : Text.Normal
+            styleColor: "#88000000"
+            font.family: geologicaFont.name
+            font.pixelSize: 14
         }
 
         Row {
             id: actions
+            opacity: mainWindow.controlsOpacity
+            visible: opacity > 0
             readonly property int count: mainWindow.talking ? 4 : mainWindow.incoming ? 2 : 1
-            width: Math.min(parent.width - 2 * mainWindow.sideInset, count * 116)
+            width: Math.min(parent.width - 2 * mainWindow.sideInset, count * 116) * (mainWindow.talking ? 0.94 : 1)
             height: mainWindow.buttonSize + (mainWindow.landscape ? 19 : 23)
             anchors.bottom: parent.bottom
             anchors.horizontalCenter: parent.horizontalCenter
@@ -651,22 +760,31 @@ Item {
 
             CallAction {
                 visible: mainWindow.talking
+                readonly property bool switchCamera: !!mainWindow.video?.cameraActive
                 readonly property bool routed: AndroidSystemUi.available && AndroidSystemUi.speakerphoneOn
-                crossed: !AndroidSystemUi.available && mainWindow.callController.speakerMuted
-                glyph: AndroidSystemUi.available && !routed ? "resources/speaker-quiet.svg" : "resources/speaker.svg"
-                label: qsTr("Speaker")
-                Accessible.checked: routed || crossed
+                enabled: !switchCamera || (!!mainWindow.video?.canFlip && mainWindow.video.localVisible)
+                crossed: !switchCamera && !AndroidSystemUi.available && mainWindow.callController.speakerMuted
+                glyph: switchCamera ? "resources/flip-camera.svg"
+                       : AndroidSystemUi.available && !routed ? "resources/speaker-quiet.svg" : "resources/speaker.svg"
+                label: switchCamera ? qsTr("Switch camera") : qsTr("Speaker")
+                Accessible.checked: !switchCamera && (routed || crossed)
                 onClicked: {
-                    if (AndroidSystemUi.available) AndroidSystemUi.toggleSpeakerphone()
+                    if (switchCamera) mainWindow.video.flip()
+                    else if (AndroidSystemUi.available) AndroidSystemUi.toggleSpeakerphone()
                     else mainWindow.callController.speakerMuted = !crossed
                 }
             }
             CallAction {
                 visible: mainWindow.talking
-                enabled: false
+                enabled: !!mainWindow.video?.available
                 glyph: "resources/video-camera.svg"
-                label: qsTr("Start video")
-                crossed: true
+                label: crossed ? qsTr("Start video") : qsTr("Stop video")
+                crossed: !mainWindow.video?.enabled
+                Accessible.checked: !crossed
+                onClicked: {
+                    if (crossed) mainWindow.requestCamera()
+                    else mainWindow.video.stopCamera()
+                }
             }
             CallAction {
                 visible: mainWindow.talking
@@ -679,7 +797,9 @@ Item {
             CallAction {
                 glyph: mainWindow.type === "error" ? "resources/close.svg" : "resources/call.svg"
                 angle: mainWindow.type === "error" ? 0 : 135
-                ink: mainWindow.theme.redAccent
+                surfaceTint: mainWindow.talking ? mainWindow.theme.redAccent : mainWindow.theme.background
+                glassTint: glass.tint / 100
+                ink: mainWindow.talking ? "white" : mainWindow.theme.redAccent
                 label: mainWindow.type === "error" ? qsTr("Close")
                        : mainWindow.incoming ? qsTr("Decline")
                        : mainWindow.talking ? qsTr("End call") : qsTr("Cancel")

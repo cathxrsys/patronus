@@ -23,6 +23,8 @@ final class CallAudioRoute {
     private boolean requested;
     private boolean pending;
     private boolean speaker;
+    private boolean cameraActive;
+    private boolean speakerBeforeCamera;
 
     CallAudioRoute(AudioManager audio, Consumer<Boolean> onSpeakerChanged) {
         this.audio = audio;
@@ -49,12 +51,26 @@ final class CallAudioRoute {
     void toggle() {
         handler.post(() -> {
             // Toggle the latest intent, even if Android hasn't acknowledged it yet.
-            requested = !requested;
-            pending = true;
-            handler.removeCallbacks(verify);
-            handler.removeCallbacks(apply);
-            handler.post(apply);
+            if (!cameraActive) requestSpeaker(!requested);
         });
+    }
+
+    void setCameraActive(boolean active) {
+        handler.post(() -> {
+            if (cameraActive == active) return;
+            if (active) speakerBeforeCamera = requested;
+            cameraActive = active;
+            requestSpeaker(active || speakerBeforeCamera);
+        });
+    }
+
+    private void requestSpeaker(boolean enabled) {
+        if (requested == enabled) return;
+        requested = enabled;
+        pending = true;
+        handler.removeCallbacks(verify);
+        handler.removeCallbacks(apply);
+        handler.post(apply);
     }
 
     private synchronized void applyRequestedRoute() {

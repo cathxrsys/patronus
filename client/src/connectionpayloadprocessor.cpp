@@ -561,6 +561,7 @@ void ConnectionPayloadProcessor::handleCallAcceptMessage(
   try {
     dhPub = coreutils::hex_to_bytes(msg["dh_pub"].get<std::string>());
     id = coreutils::hex_to_bytes(msg["id"].get<std::string>());
+    if (dhPub.size() != CoreCrypto::DH_PUBKEY_SIZE || id.size() != 32) return;
   } catch (const std::exception& e) {
     qWarning() << "[ConnectionManager] [json_message_handler] call_accept "
                   "malformed hex fields from"
@@ -593,10 +594,16 @@ void ConnectionPayloadProcessor::handleCallAcceptMessage(
   }
 
   const pqdh::KeyPairs prekey = m_storage->loadPrekey(idStr);
-  if (m_callbacks.setCallSessionState) {
+  if (!m_callbacks.setCallSessionState ||
+      prekey.dh_pub.size() != CoreCrypto::DH_PUBKEY_SIZE ||
+      prekey.dh_priv.size() != CoreCrypto::DH_PRIVKEY_SIZE) return;
+  try {
     m_callbacks.setCallSessionState(
         CoreCrypto::derive_dh_keys(false, prekey.dh_pub, prekey.dh_priv, dhPub),
         contact.server, contact.pubkeyFingerprint);
+  } catch (const std::runtime_error&) {
+    qWarning() << "Rejected invalid call key";
+    return;
   }
 
   const quint64 timestamp = parseMessageTimestamp(msg);
@@ -630,6 +637,7 @@ void ConnectionPayloadProcessor::handleCallRequestMessage(
   try {
     dhPub = coreutils::hex_to_bytes(msg["dh_pub"].get<std::string>());
     id = coreutils::hex_to_bytes(msg["id"].get<std::string>());
+    if (dhPub.size() != CoreCrypto::DH_PUBKEY_SIZE || id.size() != 32) return;
   } catch (const std::exception& e) {
     qWarning() << "[ConnectionManager] [json_message_handler] call_request "
                   "malformed hex fields from"

@@ -6,7 +6,7 @@
 2. Install system dependencies:
 
 ```bash
-sudo apt install cmake pkg-config libopus-dev libsodium-dev libspdlog-dev libssl-dev nlohmann-json3-dev ffmpeg
+sudo apt install cmake pkg-config libopus-dev libopenh264-dev libsodium-dev libspdlog-dev libssl-dev nlohmann-json3-dev ffmpeg
 ```
 
 3. Install `liboqs`.
@@ -80,7 +80,7 @@ ninja install
 4. Install dependencies via `vcpkg`:
 
 ```bat
-.\vcpkg install libsodium:x64-windows-static opus:x64-windows-static spdlog:x64-windows-static fmt:x64-windows-static openssl:x64-windows-static nlohmann-json:x64-windows-static
+.\vcpkg install libsodium:x64-windows-static openh264:x64-windows-static opus:x64-windows-static spdlog:x64-windows-static fmt:x64-windows-static openssl:x64-windows-static nlohmann-json:x64-windows-static
 ```
 
 5. Install `liboqs`:
@@ -106,7 +106,7 @@ cmake --install .
 2. Установите системные зависимости:
 
 ```bash
-sudo apt install cmake pkg-config libopus-dev libsodium-dev libspdlog-dev libssl-dev nlohmann-json3-dev ffmpeg
+sudo apt install cmake pkg-config libopus-dev libopenh264-dev libsodium-dev libspdlog-dev libssl-dev nlohmann-json3-dev ffmpeg
 ```
 
 3. Установите `liboqs`.
@@ -180,7 +180,7 @@ ninja install
 4. Установите зависимости через `vcpkg`:
 
 ```bat
-.\vcpkg install libsodium:x64-windows-static opus:x64-windows-static spdlog:x64-windows-static fmt:x64-windows-static openssl:x64-windows-static nlohmann-json:x64-windows-static
+.\vcpkg install libsodium:x64-windows-static openh264:x64-windows-static opus:x64-windows-static spdlog:x64-windows-static fmt:x64-windows-static openssl:x64-windows-static nlohmann-json:x64-windows-static
 ```
 
 5. Установите `liboqs`:

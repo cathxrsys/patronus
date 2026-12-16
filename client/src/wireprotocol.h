@@ -22,7 +22,7 @@ inline constexpr int kMessageIdSize = 8;     // MessageIDSize / DBMessageIDSize
 inline constexpr int kOnlineFlagSize = 1;    // online/offline flag byte
 inline constexpr int kMsgFormatSize = 1;     // EncryptedMessageFormat byte
 inline constexpr int kPrekeysCountSize = 1;  // prekey count byte
-inline constexpr int kAudioTicketSize = 32;
+inline constexpr int kMediaTicketSize = 32;
 inline constexpr int kChallengeSize = 64;    // ChallengeSize (auth challenge)
 
 // --- Derived offsets and minimum frame lengths ---

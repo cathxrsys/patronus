@@ -166,7 +166,7 @@ copy_selected_runtime_deps() {
 
     ldd "$target" 2>/dev/null | awk '/=> \/.* \(/ { print $3 }' | while read -r lib; do
         case "$(basename "$lib")" in
-            libfmt.so*|libspdlog.so*|libsodium.so*|libopus.so*|libssl.so*|libcrypto.so*|liboqs.so*|libstdc++.so*|libgcc_s.so*)
+            libfmt.so*|libspdlog.so*|libsodium.so*|libopus.so*|libopenh264.so*|libssl.so*|libcrypto.so*|liboqs.so*|libstdc++.so*|libgcc_s.so*)
                 copy_shared_lib "$lib"
                 ;;
         esac

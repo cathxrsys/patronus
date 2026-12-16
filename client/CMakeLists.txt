@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.19)
 
-project(client VERSION 1.4.0 LANGUAGES C CXX)
+project(client VERSION 1.5.0 LANGUAGES C CXX)
 
 if(WIN32)
     set(PATRONUS_WINDOWS_LIB_CONFIG "Release" CACHE STRING "Windows configuration used for internal prebuilt libraries")
@@ -352,7 +352,10 @@ qt_add_executable(patronus
     src/messagemodel.cpp
     src/callmanager.cpp
     src/mediatransport.cpp
-    src/audioframecipher.cpp
+    src/framecipher.cpp
+    src/videoframecipher.cpp
+    src/callcodec.cpp
+    src/callvideo.cpp
     src/voicemessagemanager.cpp
     src/voiceclipplayer.cpp
     src/videonotecapture.cpp
@@ -471,6 +474,7 @@ qt_add_qml_module(patronus
         AvatarBackground.qml
         CallWindow.qml
         MobileCallView.qml
+        CallVideoSurface.qml
 
         ThemeCatalog.qml
         ThemeDark.qml
@@ -729,7 +733,7 @@ if(ANDROID)
         # to ICameraService.setVersionName() when opening the camera, and a null
         # version makes openCamera throw NPE (see android/build.gradle + QrScanner).
         QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
-        QT_ANDROID_VERSION_CODE 16
+        QT_ANDROID_VERSION_CODE 17
     )
 endif()
 
@@ -751,7 +755,23 @@ target_link_libraries(patronus PRIVATE
 )
 
 if(NOT ANDROID)
-    target_link_libraries(patronus PRIVATE Qt6::Widgets)
+    find_path(OPENH264_INCLUDE_DIR wels/codec_api.h REQUIRED)
+    find_library(OPENH264_LIBRARY NAMES openh264 REQUIRED)
+    target_sources(patronus PRIVATE src/callhardware.cpp)
+    # The AppImage bundles Qt's own FFmpeg ABI. Never mix it with the
+    # build host's FFmpeg headers when producing a portable binary.
+    if(NOT BUILD_APPIMAGE AND NOT BUILD_WINDOWS_PORTABLE)
+        find_package(PkgConfig QUIET)
+        if(PkgConfig_FOUND)
+            pkg_check_modules(CALL_AV QUIET IMPORTED_TARGET libavcodec libavutil)
+        endif()
+        if(TARGET PkgConfig::CALL_AV)
+            set_source_files_properties(src/callhardware.cpp PROPERTIES COMPILE_DEFINITIONS PATRONUS_CALL_FFMPEG)
+            target_link_libraries(patronus PRIVATE PkgConfig::CALL_AV)
+        endif()
+    endif()
+    target_include_directories(patronus PRIVATE ${OPENH264_INCLUDE_DIR})
+    target_link_libraries(patronus PRIVATE Qt6::Widgets ${OPENH264_LIBRARY})
 endif()
 
 if(TARGET Qt6::QSQLiteDriverPlugin)
@@ -827,8 +847,16 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
 endif()
 
 if(NOT ANDROID AND NOT IOS)
+    add_executable(tst_callvideo EXCLUDE_FROM_ALL tests/tst_callvideo.cpp
+        src/connectiontransport.cpp src/mediatransport.cpp src/framecipher.cpp
+        src/videoframecipher.cpp src/callcodec.cpp src/callhardware.cpp src/callvideo.cpp)
+    if(TARGET PkgConfig::CALL_AV)
+        target_link_libraries(tst_callvideo PRIVATE PkgConfig::CALL_AV)
+    endif()
+    target_include_directories(tst_callvideo PRIVATE src ${PATRONUS_THIRD_PARTY_INCLUDE_DIRS} ${OPENH264_INCLUDE_DIR})
+    target_link_libraries(tst_callvideo PRIVATE Qt6::WebSockets Qt6::Multimedia ${SODIUM_LIBRARIES} ${OPENH264_LIBRARY})
     add_executable(tst_mediatransport EXCLUDE_FROM_ALL tests/tst_mediatransport.cpp
-        src/connectiontransport.cpp src/mediatransport.cpp src/audioframecipher.cpp)
+        src/connectiontransport.cpp src/mediatransport.cpp src/framecipher.cpp)
     target_include_directories(tst_mediatransport PRIVATE src ${PATRONUS_THIRD_PARTY_INCLUDE_DIRS})
     target_link_libraries(tst_mediatransport PRIVATE Qt6::WebSockets ${SODIUM_LIBRARIES} ${OPUS_LIBRARIES})
 endif()

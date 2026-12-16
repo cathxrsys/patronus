@@ -33,6 +33,10 @@ func newRateLimiter(perMinute int) *rateLimiter {
 // allow consumes one token, refilling based on elapsed time. Returns false when
 // the bucket is empty (caller is over the limit).
 func (rl *rateLimiter) allow() bool {
+	return rl.consume(1)
+}
+
+func (rl *rateLimiter) consume(cost float64) bool {
 	if rl == nil {
 		return true
 	}
@@ -43,8 +47,8 @@ func (rl *rateLimiter) allow() bool {
 	rl.tokens = math.Min(rl.maxTokens, rl.tokens+now.Sub(rl.last).Seconds()*rl.refillPerSec)
 	rl.last = now
 
-	if rl.tokens >= 1 {
-		rl.tokens--
+	if rl.tokens >= cost {
+		rl.tokens -= cost
 		return true
 	}
 	return false

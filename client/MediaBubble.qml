@@ -10,17 +10,20 @@ Rectangle {
     // The popup or control whose position moves this surface over the chat.
     property Item positionRoot: parent
     property bool roundButton: false
+    property color surfaceTint: host.theme.background
+    property real glassTint: glass.tint / 100
     property bool glassEnabled: roundButton ? glass.active : glass.glassBubbles
 
     radius: roundButton ? height / 2 : 14
-    color: glassEnabled ? "transparent" : roundButton ? host.theme.background : host.messageBubbleFill
+    color: glassEnabled ? "transparent" : roundButton ? surfaceTint : host.messageBubbleFill
     WallpaperGlass {
         anchors.fill: parent
         visible: bubble.glassEnabled && bubble.visible
         preferences: bubble.glass
         backdropItem: bubble.backdrop
         cornerRadius: bubble.radius
-        backdrop: bubble.host.theme.background
+        backdrop: bubble.surfaceTint
+        tint: bubble.glassTint
         sampleOrigin: {
             // mapToItem alone doesn't track movement of intermediate items.
             // Read their offsets up to the popup, ignoring its temporary

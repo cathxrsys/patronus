@@ -12,6 +12,7 @@
 #include "databasemanager.h"
 #include "messagemodel.h"
 #include "mediatransport.h"
+#include "callvideo.h"
 
 namespace {
 void secureClearCallKeys(CoreCrypto::SessionKeys& sessionKeys) {
@@ -65,6 +66,7 @@ QString CallManager::callStatus() const {
 
 void CallManager::lockSession(bool full) {
   if (auto* ui = AndroidSystemUi::instance()) ui->consumePendingCallAction();
+  if (m_video) m_video->stopCamera();
   if (!full) {
     updateCallVisibility();
     return;
@@ -546,10 +548,19 @@ void CallManager::accept(const QString& contactServer,
     std::vector<uint8_t> dh_pub_vec = coreutils::hex_to_bytes(dh_pub_str);
     std::vector<uint8_t> dh_id_vec = coreutils::hex_to_bytes(id.toStdString());
 
+    if (dh_pub_vec.size() != CoreCrypto::DH_PUBKEY_SIZE) return;
     CoreCrypto::DHKeyPair ephemeralKeys = CoreCrypto::generate_dh_keypair();
 
-    CoreCrypto::SessionKeys sessionKeys = CoreCrypto::derive_dh_keys(
-        true, ephemeralKeys.pubkey, ephemeralKeys.privkey, dh_pub_vec);
+    CoreCrypto::SessionKeys sessionKeys;
+    try {
+      sessionKeys = CoreCrypto::derive_dh_keys(
+          true, ephemeralKeys.pubkey, ephemeralKeys.privkey, dh_pub_vec);
+    } catch (const std::runtime_error&) {
+      CoreCrypto::secure_memory_zero(ephemeralKeys.privkey);
+      resetCallState(true);
+      return;
+    }
+    CoreCrypto::secure_memory_zero(ephemeralKeys.privkey);
 
     m_connectionManager->setCallSessionState(sessionKeys, contactServer,
                                              contactPubKey);
@@ -616,25 +627,53 @@ void CallManager::onCallAccepted() {
   startAudioStream();
 }
 
+QObject* CallManager::video() const { return m_video.get(); }
+
+void CallManager::bindTransport(MediaTransport* transport, bool video) {
+  auto pending = std::make_shared<uint32_t>(0);
+  connect(transport, &MediaTransport::ticketNeeded, this, [this, pending, video] {
+    *pending = m_connectionManager->requestMediaTicket(
+        m_currentContactServer, m_currentContactPubKey, m_currentCallId, video);
+  });
+  connect(m_connectionManager, &ConnectionManager::mediaTicketReceived, transport,
+          [this, pending, transport, video](bool forVideo, const QString& server,
+                                            uint32_t request, const QByteArray& ticket) {
+    if (video != forVideo || !request || request != *pending || server != m_currentContactServer)
+      return;
+    *pending = 0;
+    transport->open(QUrl(m_connectionManager->getHttpsBaseUrl(server)), ticket,
+                    m_connectionManager->acceptedSslErrors(server));
+  });
+}
+
 void CallManager::startAudioStream() {
   if (!callsAllowed() || !m_callUi || m_audioActive) return;
 
   m_audioActive = true;
   m_media = std::make_unique<MediaTransport>();
-  connect(m_media.get(), &MediaTransport::ticketNeeded, this, [this] {
-    m_ticketRequest = m_connectionManager->requestAudioTicket(
-        m_currentContactServer, m_currentContactPubKey, m_currentCallId);
+  bindTransport(m_media.get(), false);
+  m_video = std::make_unique<CallVideo>(m_sessionKeys.send_key, m_sessionKeys.receive_key);
+#ifdef Q_OS_ANDROID
+  if (auto* ui = AndroidSystemUi::instance())
+    connect(m_video.get(), &CallVideo::cameraActiveChanged, ui,
+            &AndroidSystemUi::setCallCameraActive);
+#else
+  // On desktop the speaker button controls playback mute, not device routing.
+  connect(m_video.get(), &CallVideo::cameraActiveChanged, this,
+          [this, wasMuted = false](bool active) mutable {
+            if (active) wasMuted = speakerMuted();
+            setSpeakerMuted(!active && wasMuted);
+          });
+#endif
+  connect(m_video.get(), &CallVideo::transportCreated, this,
+          [this](MediaTransport* transport) { bindTransport(transport, true); });
+  connect(m_video.get(), &CallVideo::control, m_media.get(), &MediaTransport::sendFrame);
+  connect(m_media.get(), &MediaTransport::peerStatus, m_video.get(), &CallVideo::peerStatus);
+  connect(m_player, &OpusPlayer::playoutState, m_video.get(), [this](int buffered, bool underrun) {
+    m_video->audioState(m_relayLatencyMs, buffered, underrun);
   });
-  connect(m_connectionManager, &ConnectionManager::audioTicketReceived,
-          m_media.get(), [this](const QString& server, uint32_t request,
-                                const QByteArray& ticket) {
-    if (!request || request != m_ticketRequest || server != m_currentContactServer)
-      return;
-    m_ticketRequest = 0;
-    m_media->open(QUrl(m_connectionManager->getHttpsBaseUrl(server)), ticket,
-                  m_connectionManager->acceptedSslErrors(server));
-  });
-  connect(m_media.get(), &MediaTransport::audioFrameReceived, this,
+  emit videoChanged();
+  connect(m_media.get(), &MediaTransport::frameReceived, this,
           &CallManager::onAudioFrameReceived);
   connect(m_media.get(), &MediaTransport::relayLatencyChanged, this,
           [this](int ms) {
@@ -675,7 +714,7 @@ void CallManager::setSpeakerMuted(bool muted) {
 void CallManager::setMicrophoneMuted(bool muted) {
   if (!m_audioActive || m_microphoneMuted == muted) return;
   m_microphoneMuted = muted;
-  if (muted && m_media) m_media->discardPendingAudio();
+  if (muted && m_media) m_media->discardPending();
   m_recorder->setMuted(muted);
   emit microphoneMutedChanged();
 }
@@ -684,7 +723,8 @@ void CallManager::stopAudioStream() {
   if (!m_audioActive) return;
 
   m_audioActive = false;
-  m_ticketRequest = 0;
+  m_video.reset();
+  emit videoChanged();
   m_media.reset();
   m_recorder->stopRecording();
   m_recorder->setMuted(false);
@@ -914,11 +954,12 @@ void CallManager::onOfflineSyncEnded(const QString& serverId) {
 void CallManager::onAudioFrameEncoded(const QByteArray& opusData) {
   if (!m_audioActive || m_microphoneMuted) return;
   const auto frame = m_audioCipher.encrypt(opusData, m_sessionKeys.send_key);
-  if (!frame.isEmpty()) m_media->sendAudioFrame(frame);
+  if (!frame.isEmpty()) m_media->sendFrame(frame);
 }
 
 void CallManager::onAudioFrameReceived(const QByteArray& encryptedFrame) {
   if (!m_audioActive) return;
+  if (m_video && m_video->receiveControl(encryptedFrame)) return;
   const auto opus = m_audioCipher.decrypt(encryptedFrame, m_sessionKeys.receive_key);
   if (!opus.isEmpty()) m_player->playFrame(opus);
 }

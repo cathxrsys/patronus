@@ -311,6 +311,21 @@ void AndroidSystemUi::setCallProximityActive(bool active) {
 #endif
 }
 
+void AndroidSystemUi::setCallCameraActive(bool active) {
+#ifdef Q_OS_ANDROID
+  if (!m_callAudioActive) return;
+  const QJniObject activity = QNativeInterface::QAndroidApplication::context();
+  if (activity.isValid()) {
+    activity.callMethod<void>("setCallCameraActive", "(Z)V",
+                              static_cast<jboolean>(active));
+    QJniEnvironment env;
+    env.checkAndClearExceptions();
+  }
+#else
+  Q_UNUSED(active);
+#endif
+}
+
 void AndroidSystemUi::toggleSpeakerphone() {
 #ifdef Q_OS_ANDROID
   if (!m_callAudioActive) return;

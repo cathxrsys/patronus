@@ -10,6 +10,8 @@ AbstractButton {
     required property Item backdrop
     property Item positionRoot: control
     property bool glassEnabled: glass.active
+    property color surfaceTint: host.theme.background
+    property real glassTint: glass.tint / 100
     property real diameter: Math.min(width, height)
     padding: 0
     hoverEnabled: false
@@ -24,6 +26,8 @@ AbstractButton {
             backdrop: control.backdrop
             positionRoot: control.positionRoot
             glassEnabled: control.glassEnabled
+            surfaceTint: control.surfaceTint
+            glassTint: control.glassTint
             roundButton: true
         }
     }

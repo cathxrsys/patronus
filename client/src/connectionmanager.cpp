@@ -269,9 +269,9 @@ ConnectionManager::ConnectionManager(QObject* parent,
     }
     sendBinaryMessage(serverId, payload);
   };
-  protocolCallbacks.audioTicketReceived =
-      [this](const QString& serverId, uint32_t requestId, const QByteArray& ticket) {
-        emit audioTicketReceived(serverId, requestId, ticket);
+  protocolCallbacks.mediaTicketReceived =
+      [this](bool video, const QString& serverId, uint32_t requestId, const QByteArray& ticket) {
+        emit mediaTicketReceived(video, serverId, requestId, ticket);
       };
   protocolCallbacks.authenticated = [this](const QString& serverId) {
     emit authenticated(serverId);
@@ -1764,15 +1764,15 @@ QString ConnectionManager::currentCallContactPubKey() const {
   return m_currentContactPubKey;
 }
 
-uint32_t ConnectionManager::requestAudioTicket(const QString& serverId,
+uint32_t ConnectionManager::requestMediaTicket(const QString& serverId,
                                                 const QString& peer,
-                                                quint64 callId) {
+                                                quint64 callId, bool video) {
   if (!callId || !isAuthenticated(serverId)) return 0;
   QByteArray body = QByteArray::fromHex(peer.toLatin1());
   if (body.size() != wire::kPubKeySize) return 0;
   const auto id = qToBigEndian(callId);
   body.append(reinterpret_cast<const char*>(&id), sizeof(id));
-  return request(serverId, RequestType::AUDIO_TICKET, body);
+  return request(serverId, video ? RequestType::VIDEO_TICKET : RequestType::AUDIO_TICKET, body);
 }
 
 QList<QSslError> ConnectionManager::acceptedSslErrors(const QString& serverId) const {

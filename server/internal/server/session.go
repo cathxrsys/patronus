@@ -42,15 +42,15 @@ type fcmTokenPayload struct {
 }
 
 type Session struct {
-	server                *Server
-	conn                  *websocket.Conn
-	remoteAddr            string
-	clientProtocolVersion string
-	logger                *slog.Logger
-	identity              []byte
-	identityHex           string
-	accessToken           string
-	audioTicket           string // protected by mu
+	server                   *Server
+	conn                     *websocket.Conn
+	remoteAddr               string
+	clientProtocolVersion    string
+	logger                   *slog.Logger
+	identity                 []byte
+	identityHex              string
+	accessToken              string
+	audioTicket, videoTicket string // protected by mu
 	// provisional is set for an authenticated identity that is not (yet) on the
 	// whitelist. Such a session may establish a session with a member so the
 	// member can enroll it, but it cannot enroll others, register for push, or
@@ -401,8 +401,8 @@ func (s *Session) syncOfflineMessages(ctx context.Context) error {
 
 func (s *Session) handleRequest(ctx context.Context, requestType protocol.RequestType, requestID uint32, body []byte) {
 	switch requestType {
-	case protocol.RequestAudioTicket:
-		s.handleAudioTicket(ctx, requestID, body)
+	case protocol.RequestAudioTicket, protocol.RequestVideoTicket:
+		s.handleMediaTicket(ctx, requestID, body, requestType == protocol.RequestVideoTicket)
 	case protocol.RequestOnlineStatus:
 		s.handleOnlineStatus(ctx, requestID, body)
 	case protocol.RequestSendMessage:
@@ -1173,6 +1173,7 @@ func (s *Session) shutdown(cause error) {
 		s.mu.Lock()
 		disconnected := s.server.sessions.Remove(s.identityHex, s)
 		s.server.audio.removeTicket(s.audioTicket)
+		s.server.video.removeTicket(s.videoTicket)
 		s.accessToken = ""
 		s.closed = true
 		pending := append(append([]outboundItem(nil), s.highQueue...), s.lowQueue...)

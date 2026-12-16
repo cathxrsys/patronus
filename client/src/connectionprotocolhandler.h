@@ -63,8 +63,8 @@ class ConnectionProtocolHandler {
         prekeyGenerationStateChanged;
     std::function<void(const QString&, const QByteArray&)> handleForwardFrame;
     std::function<void(const QString&, quint64)> sendMessageAck;
-    std::function<void(const QString&, uint32_t, const QByteArray&)>
-        audioTicketReceived;
+    std::function<void(bool, const QString&, uint32_t, const QByteArray&)>
+        mediaTicketReceived;
     std::function<void(const QString&)> authenticated;
     std::function<void(const QString&)> syncStarted;
     std::function<void(const QString&)> syncEnded;

@@ -1,35 +1,38 @@
 #pragma once
 
-#include <atomic>
-
 #include <QObject>
 #include <QSemaphore>
 #include <QSslError>
 #include <QThread>
 #include <QTimer>
 #include <QUrl>
+#include <atomic>
 
 class QWebSocket;
 
-// One instance per accepted call. Only the encrypted Opus payload crosses the
+// One instance per medium. Only encrypted payloads cross the
 // thread boundary. The chat transport participates solely in ticket issuance.
 class MediaTransport final : public QObject {
   Q_OBJECT
 
  public:
-  explicit MediaTransport(QObject* parent = nullptr);
+  enum class Kind { Audio, Video };
+  static constexpr int maxVideoBytes = 256 * 1024;
+  explicit MediaTransport(Kind kind = Kind::Audio);
   ~MediaTransport() override;
 
   void start();
   void open(const QUrl& server, const QByteArray& ticket,
             const QList<QSslError>& acceptedErrors);
-  void sendAudioFrame(const QByteArray& encrypted);
-  void discardPendingAudio() { ++m_sendGeneration; }
+  void sendFrame(const QByteArray& encrypted);
+  void discardPending() { ++m_sendGeneration; }
 
  signals:
   void ticketNeeded();
-  void audioFrameReceived(const QByteArray& encrypted);
-  // Round trip to the audio relay. Negative while waiting for the peer.
+  void frameReceived(const QByteArray& encrypted);
+  void peerStatus(bool paired, bool videoCapable);
+  void congested();
+  // Round trip to the relay. Negative while waiting for the peer.
   void relayLatencyChanged(int milliseconds);
   void timedOut();
 
@@ -37,6 +40,7 @@ class MediaTransport final : public QObject {
   void retry();
   void requestTicket();
 
+  const bool m_video;
   QThread m_thread;
   QObject* m_worker = nullptr;
   QWebSocket* m_socket = nullptr;  // worker thread only

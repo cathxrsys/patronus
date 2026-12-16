@@ -108,6 +108,7 @@ class OpusPlayer : public QObject {
   void errorOccurred(const QString &error);
   void decodeRequested(const QByteArray &opusData, quint64 session);
   void voiceLevelChanged(qreal level);
+  void playoutState(int bufferedMs, bool underrun);
 
  private slots:
   void onFrameDecoded(const QByteArray &pcmData, quint64 session);

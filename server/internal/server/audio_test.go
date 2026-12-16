@@ -20,9 +20,9 @@ import (
 )
 
 func TestAudioRouting(t *testing.T) {
-	var r audioRegistry
-	a := &audioSession{audioBinding: audioBinding{"alice", "bob", 12}}
-	b := &audioSession{audioBinding: audioBinding{"bob", "carol", 12}}
+	var r mediaRegistry
+	a := &mediaSession{mediaBinding: mediaBinding{"alice", "bob", 12}}
+	b := &mediaSession{mediaBinding: mediaBinding{"bob", "carol", 12}}
 	r.add(a)
 	r.add(b)
 	if r.peer(a) != nil {
@@ -41,14 +41,14 @@ func TestAudioRouting(t *testing.T) {
 		t.Fatal("disconnected session still paired")
 	}
 
-	r.tickets = map[string]audioGrant{"expired": {a.audioBinding, time.Now().Add(-time.Second)}}
+	r.tickets = map[string]mediaGrant{"expired": {a.mediaBinding, time.Now().Add(-time.Second)}}
 	if _, ok := r.consume("expired"); ok {
 		t.Fatal("accepted expired ticket")
 	}
 }
 
 func TestAudioQueueDropsOldest(t *testing.T) {
-	a := &audioSession{queue: make(chan audioFrame, audioQueueSize)}
+	a := &mediaSession{queue: make(chan mediaFrame, audioQueueSize)}
 	for i := 0; i < 100; i++ {
 		a.enqueue([]byte{byte(i)})
 	}
@@ -124,20 +124,26 @@ func TestAudioOverSeparateWebSockets(t *testing.T) {
 		}
 		return data
 	}
-	ticket := func(chat *websocket.Conn, peer []byte) string {
+	grant := func(chat *websocket.Conn, peer []byte, video bool) string {
 		t.Helper()
 		req := []byte{byte(protocol.RequestAudioTicket), 0, 0, 0, 42}
+		expected := byte(protocol.ResponseAudioTicket)
+		if video {
+			req[0] = byte(protocol.RequestVideoTicket)
+			expected = byte(protocol.ResponseVideoTicket)
+		}
 		req = append(req, peer...)
 		req = append(req, 0, 0, 0, 0, 0, 0, 0, 99)
 		if err := chat.WriteMessage(websocket.BinaryMessage, req); err != nil {
 			t.Fatal(err)
 		}
 		reply := read(chat)
-		if len(reply) != 5+audioTicketSize || reply[0] != byte(protocol.ResponseAudioTicket) || !bytes.Equal(reply[1:5], req[1:5]) {
+		if len(reply) != 5+mediaTicketSize || reply[0] != expected || !bytes.Equal(reply[1:5], req[1:5]) {
 			t.Fatal("malformed ticket response")
 		}
 		return hex.EncodeToString(reply[5:])
 	}
+	ticket := func(chat *websocket.Conn, peer []byte) string { return grant(chat, peer, false) }
 	alice, bob := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32)
 	chatA := dial("/test-chat/"+hex.EncodeToString(alice), "", true)
 	chatB := dial("/test-chat/"+hex.EncodeToString(bob), "", true)
@@ -145,6 +151,12 @@ func TestAudioOverSeparateWebSockets(t *testing.T) {
 	old := ticket(chatA, bob)
 	token := ticket(chatA, bob)
 	dial(path, old, false)
+	videoToken := grant(chatA, bob, true)
+	dial("/media/video", token, false)
+	dial(path, videoToken, false)
+	va := dial("/media/video", videoToken, true)
+	dial("/media/video", videoToken, false)
+	vb := dial("/media/video", grant(chatB, alice, true), true)
 	a := dial(path, token, true)
 	dial(path, token, false)
 	b := dial(path, ticket(chatB, alice), true)
@@ -172,6 +184,17 @@ func TestAudioOverSeparateWebSockets(t *testing.T) {
 		}
 	}
 	checkPair(a)
+	checkPair(va)
+	relay(va, vb, 6)
+	relay(vb, va, 7)
+	if err := va.WriteMessage(websocket.BinaryMessage, make([]byte, videoMaxSize+1)); err != nil {
+		t.Fatal(err)
+	}
+	va.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, _, err := va.ReadMessage(); err == nil {
+		t.Fatal("accepted oversized video packet")
+	}
+	// The rejected video packet must leave both audio connections intact.
 	// Keep the chat reader inside ReadMessage on an incomplete large message.
 	// Neither audio direction should depend on completion of that read.
 	partial, err := chatA.NextWriter(websocket.BinaryMessage)
@@ -225,6 +248,42 @@ func TestQtAudioTransport(t *testing.T) {
 				s.audio.mu.Unlock()
 				if a != nil && s.audio.peer(a) != nil {
 					time.Sleep(1500 * time.Millisecond)
+					a.conn.Close()
+					return
+				}
+			}
+		}
+	}()
+	out, err := cmd.CombinedOutput()
+	t.Logf("%s", out)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestQtCallVideo(t *testing.T) {
+	client := os.Getenv("PATRONUS_VIDEO_TEST_CLIENT")
+	if client == "" {
+		t.Skip("Qt video test client not configured")
+	}
+	s, ts := newAudioTestServer(t)
+	ctx, cancel := context.WithTimeout(s.baseCtx, 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, client, ts.Listener.Addr().String())
+	cmd.Env = append(os.Environ(), "PATRONUS_TEST_CAMERA=1", "QT_QPA_PLATFORM=offscreen")
+	go func() {
+		tick := time.NewTicker(50 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				s.video.mu.Lock()
+				a := s.video.active[strings.Repeat("01", 32)]
+				s.video.mu.Unlock()
+				if a != nil && s.video.peer(a) != nil {
+					time.Sleep(3 * time.Second)
 					a.conn.Close()
 					return
 				}

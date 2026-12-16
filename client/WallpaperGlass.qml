@@ -8,7 +8,7 @@ ShaderEffect {
     required property color backdrop
     readonly property real refraction: preferences.refraction
     readonly property real highlightStrength: preferences.highlightBrightness / 100
-    readonly property real tint: preferences.tint / 100
+    property real tint: preferences.tint / 100
     readonly property real sampleMargin: Math.ceil(refraction + preferences.blur * 3 + 2)
     property point sampleOrigin: parent.mapToItem(backdropItem, x, y)
     // Keep fine text in the captured patch even at the largest blur setting.

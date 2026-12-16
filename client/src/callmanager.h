@@ -9,7 +9,7 @@
 #include <QQuickWindow>
 #include <QSet>
 
-#include "audioframecipher.h"
+#include "framecipher.h"
 #include "connectionmanager.h"
 #include "corecrypto.h"
 #include "opusplayer.h"
@@ -19,6 +19,7 @@ class AppSessionManager;
 class AudioDeviceManager;
 class DatabaseManager;
 class MediaTransport;
+class CallVideo;
 class MessageModel;
 class ContactsModel;
 class QScreen;
@@ -27,6 +28,7 @@ constexpr int GITTER_DEFAULT_BUFFER_MS = 150;
 
 class CallManager : public QObject {
   Q_OBJECT
+  Q_PROPERTY(QObject* video READ video NOTIFY videoChanged)
   Q_PROPERTY(QString callStatus READ callStatus NOTIFY callActivityChanged)
   Q_PROPERTY(QString callTime READ callTime NOTIFY callActivityChanged)
   Q_PROPERTY(bool speakerMuted READ speakerMuted WRITE setSpeakerMuted NOTIFY speakerMutedChanged)
@@ -87,6 +89,7 @@ class CallManager : public QObject {
   bool hasCall() const { return m_currentCallId != 0 && m_callUi; }
   void setPreferredDesktopScreen(QScreen* screen);
 
+  QObject* video() const;
   bool speakerMuted() const { return m_player->muted(); }
   void setSpeakerMuted(bool muted);
   bool microphoneMuted() const { return m_microphoneMuted; }
@@ -98,6 +101,7 @@ class CallManager : public QObject {
   qreal remoteVoiceLevel() const { return m_remoteVoiceLevel; }
 
  signals:
+  void videoChanged();
   void callActivityChanged();
   void speakerMutedChanged();
   void microphoneMutedChanged();
@@ -152,11 +156,12 @@ class CallManager : public QObject {
   CoreCrypto::SessionKeys m_sessionKeys;
 
   std::unique_ptr<MediaTransport> m_media;
-  uint32_t m_ticketRequest = 0;
+  std::unique_ptr<CallVideo> m_video;
+  void bindTransport(MediaTransport* transport, bool video);
   OpusRecorder* m_recorder = nullptr;
   OpusPlayer* m_player = nullptr;
 
-  AudioFrameCipher m_audioCipher;
+  FrameCipher m_audioCipher;
 
   bool m_audioActive = false;
   bool m_microphoneMuted = false;

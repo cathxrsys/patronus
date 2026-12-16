@@ -434,7 +434,9 @@ void OpusPlayer::onPlaybackTimer() {
              << "audioBufBytes:" << m_audioBuffer->bufferedSize();
   }
 
+  const bool ready = m_jitterBuffer->isReady();
   QByteArray pcmData = m_jitterBuffer->pop();
+  emit playoutState(m_jitterBuffer->bufferedMs(), ready && !m_jitterBuffer->isReady());
   // Meter only incoming audio at playout. A muted peer can stop sending
   // frames entirely, so an empty buffer must also clear the indicator.
   updateVoiceLevel(pcmData);

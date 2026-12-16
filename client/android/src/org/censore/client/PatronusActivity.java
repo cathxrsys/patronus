@@ -766,6 +766,11 @@ public class PatronusActivity extends QtActivity {
         if (route != null) route.toggle();
     }
 
+    public void setCallCameraActive(boolean active) {
+        CallAudioRoute route = callRoute;
+        if (route != null) route.setCameraActive(active);
+    }
+
     private synchronized void applyCallAudioModeImmediate(boolean active) {
         if (audioManager == null || callAudioActive == active) {
             return;

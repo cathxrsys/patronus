@@ -45,17 +45,19 @@ Window {
 
     MobileCallView {
         id: callView
-        anchors.topMargin: topPanel.height
+        anchors.topMargin: showingVideo ? 0 : topPanel.height
+        desktopHeaderHeight: showingVideo ? topPanel.height : 0
         desktopWindow: mainWindow
         appWindow: mainWindow.themeSource
     }
 
     Rectangle { // top panel
         id: topPanel
+        z: callView.z + 1
         width: parent.width
         height: Platform.useMacWindowFrame ? 5 + Math.max(25, SafeArea.margins.top) : 25
 
-        color: theme.background
+        color: callView.showingVideo ? "#44000000" : theme.background
 
         MouseArea {
             anchors.fill: parent
@@ -74,11 +76,11 @@ Window {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 11
                 height: 12
-                accentColor: mainWindow.theme.accent
+                accentColor: callView.showingVideo ? "white" : mainWindow.theme.accent
             }
             Text {
                 text: "patronus"
-                color: mainWindow.theme.accent
+                color: callView.showingVideo ? "white" : mainWindow.theme.accent
                 font.pixelSize: 11
                 font.family: "Inter"
                 font.weight: Font.Bold
@@ -95,16 +97,41 @@ Window {
                 icon.source: "resources/minimize.svg"
                 icon.width: 4
                 icon.height: 1
-                icon.color: mainWindow.theme.accent
+                icon.color: callView.showingVideo ? "white" : mainWindow.theme.accent
                 onClicked: mainWindow.showMinimized()
             }
 
             PanelButton {
                 icon.source: "resources/close.svg"
-                icon.color: hovered ? mainWindow.theme.background : mainWindow.theme.accent
+                icon.color: hovered ? mainWindow.theme.background : callView.showingVideo ? "white" : mainWindow.theme.accent
                 panelBackground: hovered ? mainWindow.theme.redAccent : "transparent"
                 onClicked: callView.closeCallView()
             }
+        }
+    }
+
+    // Keep the native resize grips above both the picture and the title bar.
+    Repeater {
+        model: Platform.showResizeHandles ? [
+            Qt.LeftEdge, Qt.RightEdge, Qt.TopEdge, Qt.BottomEdge,
+            Qt.LeftEdge | Qt.TopEdge, Qt.RightEdge | Qt.TopEdge,
+            Qt.LeftEdge | Qt.BottomEdge, Qt.RightEdge | Qt.BottomEdge
+        ] : []
+        delegate: MouseArea {
+            required property int modelData
+            readonly property bool horizontal: (modelData & (Qt.LeftEdge | Qt.RightEdge)) !== 0
+            readonly property bool vertical: (modelData & (Qt.TopEdge | Qt.BottomEdge)) !== 0
+            readonly property bool corner: horizontal && vertical
+            readonly property int grip: corner ? 12 : 6
+            z: topPanel.z + (corner ? 2 : 1)
+            width: horizontal ? grip : parent.width
+            height: vertical ? grip : parent.height
+            x: (modelData & Qt.RightEdge) ? parent.width - width : 0
+            y: (modelData & Qt.BottomEdge) ? parent.height - height : 0
+            cursorShape: !corner ? (horizontal ? Qt.SizeHorCursor : Qt.SizeVerCursor)
+                         : modelData === (Qt.LeftEdge | Qt.TopEdge) || modelData === (Qt.RightEdge | Qt.BottomEdge)
+                           ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor
+            onPressed: mainWindow.startSystemResize(modelData)
         }
     }
 }

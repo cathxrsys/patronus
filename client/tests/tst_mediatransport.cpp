@@ -9,7 +9,7 @@
 #include <cmath>
 #include <memory>
 
-#include "audioframecipher.h"
+#include "framecipher.h"
 #include "connectiontransport.h"
 #include "mediatransport.h"
 
@@ -53,7 +53,7 @@ class Endpoint : public QObject {
                          chat.acceptedSslErrors(id));
             });
     connect(
-        &media, &MediaTransport::audioFrameReceived, this,
+        &media, &MediaTransport::frameReceived, this,
         [this, receiveKey](const QByteArray& frame) {
           auto tampered = frame;
           tampered.back() ^= 1;
@@ -76,7 +76,7 @@ class Endpoint : public QObject {
       int size = opus_encode(encoder, samples, 960, data, sizeof(data));
       if (size <= 0) qFatal("Opus encoding failed");
       const QByteArray opus(reinterpret_cast<const char*>(data), size);
-      media.sendAudioFrame(cipher.encrypt(opus, sendKey));
+      media.sendFrame(cipher.encrypt(opus, sendKey));
       ++sent;
     });
     if (own == 2) {
@@ -91,7 +91,7 @@ class Endpoint : public QObject {
     opus_decoder_destroy(decoder);
   }
 
-  AudioFrameCipher cipher;
+  FrameCipher cipher;
   OpusEncoder* encoder = nullptr;
   OpusDecoder* decoder = nullptr;
   qint16 samples[960];

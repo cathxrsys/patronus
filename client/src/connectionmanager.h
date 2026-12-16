@@ -60,7 +60,7 @@ class ConnectionManager : public QObject {
     CHUNK_BEGIN = 20,  // start of a chunked large frame: [type][transferId][total]
     CHUNK_DATA = 21,   // a chunk body: [type][transferId][bytes]
     CHUNK_END = 22,     // end of a chunked frame -> reassemble + dispatch
-    AUDIO_TICKET = 23
+    AUDIO_TICKET = 23, VIDEO_TICKET = 24
   };
 
   enum class RequestType : uint8_t {  // client request types
@@ -77,7 +77,7 @@ class ConnectionManager : public QObject {
     MESSAGE_ACK = 10,  // acknowledge receipt of a live-forwarded message
     REVOKE_IDENTITY = 11,  // publish a signed "my key is compromised" certificate
     ENROLL_MEMBER = 12,  // admit a contact's pubkey to this server's whitelist
-    AUDIO_TICKET = 13
+    AUDIO_TICKET = 13, VIDEO_TICKET = 14
   };
 
   // Non-sensitive routing hint sent as the first byte of a SEND_MESSAGE body so
@@ -226,8 +226,8 @@ class ConnectionManager : public QObject {
   QString currentCallServer() const;
   QString currentCallContactPubKey() const;
 
-  uint32_t requestAudioTicket(const QString& serverId, const QString& peer,
-                              quint64 callId);
+  uint32_t requestMediaTicket(const QString& serverId, const QString& peer,
+                              quint64 callId, bool video);
   QList<QSslError> acceptedSslErrors(const QString& serverId) const;
 
  signals:
@@ -262,7 +262,7 @@ class ConnectionManager : public QObject {
                            const QString& contactPubKey, const QString& dh_pub,
                            const QString& id, uint64_t callId);
   void callAcceptReceived();
-  void audioTicketReceived(const QString& serverId, uint32_t requestId,
+  void mediaTicketReceived(bool video, const QString& serverId, uint32_t requestId,
                            const QByteArray& ticket);
   void contactAvatarChanged(const QString& serverId,
                             const QString& contactPubKey);

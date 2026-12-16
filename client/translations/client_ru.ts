@@ -2411,7 +2411,16 @@ We cannot guarantee the confidentiality of correspondence if the device on which
     </message>
 </context>
 <context>
+    <name>CallVideo</name>
+    <message><source>Camera unavailable</source><translation>Камера недоступна</translation></message>
+    <message><source>Video encoding failed</source><translation>Не удалось закодировать видео</translation></message>
+    <message><source>Allow camera access in system settings</source><translation>Разрешите доступ к камере в настройках системы</translation></message>
+</context>
+<context>
     <name>MobileCallView</name>
+    <message><source>Allow camera access in system settings</source><translation>Разрешите доступ к камере в настройках системы</translation></message>
+    <message><source>Stop video</source><translation>Выкл. видео</translation></message>
+    <message><source>Switch camera</source><translation>Сменить камеру</translation></message>
     <message>
         <location filename="../MobileCallView.qml" line="+31"/>
         <source>If this number matches yours and your conversation partner&apos;s, then your call is secure.</source>
