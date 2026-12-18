@@ -538,7 +538,7 @@ def demo_chats(folder):
     ]
 
 
-def seed(profile, *, oled=False, chat_bg=None, lg_border=None, lg_tint=None, lg_highlight=None):
+def seed(profile, *, oled=False, chat_bg=None, lg_border=None, lg_tint=None, lg_highlight=0):
     chats = demo_chats(profile)
     # The simulated phone clock always shows 09:41, even on early morning runs.
     today = dt.date.today()
@@ -619,8 +619,9 @@ def parse_args(argv=None):
         allow_abbrev=False,
         description="Сделать скриншоты чатов, входящего звонка и разговора в Patronus.",
         epilog="--chat-bg-N задаёт непрозрачность обоев чата, --lg-border-N — обводку панелей, "
-               "--lg-tint-N — тонировку стекла (0–100), --lg-highlight-N — яркость бликов (0–200). "
-               "Например, --oled --chat-bg-10 --lg-border-40 --lg-tint-60 --lg-highlight-200.")
+               "--lg-tint-N — тонировку стекла (0–100), --lg-highlight-N — яркость блика "
+               "(0–200, по умолчанию 0). "
+               "Например, --oled --chat-bg-10 --lg-border-40 --lg-tint-60 --lg-highlight-0.")
     parser.add_argument("--oled", action="store_true", help="Тема OLED. По умолчанию обои скрыты.")
     args, extra = parser.parse_known_args(argv)
     values = {}
@@ -637,7 +638,7 @@ def parse_args(argv=None):
     args.chat_bg = values.get("chat-bg", 0 if args.oled else None)
     args.lg_border = values.get("lg-border")
     args.lg_tint = values.get("lg-tint")
-    args.lg_highlight = values.get("lg-highlight")
+    args.lg_highlight = values.get("lg-highlight", 0)
     return args
 
 
