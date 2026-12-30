@@ -706,7 +706,10 @@ qt_add_qml_module(patronus
 if(APPLE AND NOT IOS)
     set_source_files_properties(../icons/main.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     target_sources(patronus PRIVATE ../icons/main.icns)
-    set_target_properties(patronus PROPERTIES MACOSX_BUNDLE_ICON_FILE main.icns)
+    set_target_properties(patronus PROPERTIES
+        MACOSX_BUNDLE_ICON_FILE main.icns
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/macos/Info.plist.in"
+    )
 endif()
 
 set_target_properties(patronus PROPERTIES
