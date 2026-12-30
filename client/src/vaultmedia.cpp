@@ -1,6 +1,7 @@
 #include "vaultmedia.h"
 
 #include <QImageReader>
+#include "filemessageutils.h"
 #include <QPointer>
 
 #include "arcfile.h"
@@ -15,6 +16,13 @@ QString localPath(const QString& id) {
 
 QImage VaultMedia::requestImage(const QString& id, QSize* size,
                                 const QSize& requested) {
+  if (id.startsWith("mosaic/")) {
+    const auto rgb = QByteArray::fromBase64(id.mid(7).toLatin1(), QByteArray::Base64UrlEncoding);
+    if (rgb.size() != 8 * 8 * 3) return {};
+    if (size) *size = QSize(8, 8);
+    return QImage(reinterpret_cast<const uchar*>(rgb.constData()), 8, 8,
+                  QImage::Format_RGB888).copy();
+  }
   const auto path = localPath(id);
   if (path.isEmpty()) return {};
   auto input = arc::reader(path);
@@ -54,5 +62,13 @@ void VaultMedia::load(QObject* object, const QUrl& url) {
   if (!input) return;
   input->setParent(player);
   input->setObjectName("vaultInput");
+#ifdef Q_OS_MACOS
+  // Qt's AVFoundation backend infers the device stream type from the URL suffix.
+  // Provide only an extension, never a path to a plaintext file.
+  auto suffix = QFileInfo(arc::displayName(path)).suffix().toLower();
+  if (!filemessage::suffixIsVideo(suffix)) suffix = "mp4";
+  player->setSourceDevice(input.release(), QUrl("vault-media." + suffix));
+#else
   player->setSourceDevice(input.release());
+#endif
 }

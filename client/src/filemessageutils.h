@@ -28,12 +28,24 @@ struct FileMessageData {
   bool videoNotePlayed = false;
 };
 
+// A secret is always one independently consumable photo or video. Only the
+// timer and mosaic are copied to the encrypted wire payload.
+struct SecretMedia {
+  int seconds = -1;
+  QString preview;  // Base64url of an 8x8 RGB colour mosaic, never the source.
+  QString original;  // Local send queue only. Never parsed from a peer.
+  QByteArray digest;
+  bool active() const { return seconds >= 0; }
+  static bool valid(int n) { return n == 0 || n == 3 || n == 10; }
+};
+
 // An album groups several files/media under one message with an optional
 // caption. It is persisted in the message `content` BLOB as
 // {"caption": "...", "items": [ <file-json>, ... ]}.
 struct AlbumMessageData {
   QString caption;
   QList<FileMessageData> items;
+  SecretMedia secret;
 };
 
 namespace filemessage {
@@ -139,6 +151,7 @@ inline void restoreLocal(const nlohmann::json& json, FileMessageData* out) {
   if (!arc::managed(path) || QDir::cleanPath(path) != path) return;
   out->localPath = path;
   out->localKey = QString::fromStdString(json.value("local_key", std::string()));
+  if (arc::isSecret(path)) return;  // Only an active private viewer may register it.
   arc::remember(path, out->localKey.isEmpty() ? out->fileKey : out->localKey,
                 out->fileSize, out->fileName);
 }
@@ -157,8 +170,29 @@ inline bool deserialize(const QByteArray& raw, FileMessageData* out) {
   return true;
 }
 
+inline nlohmann::json localSecret(const SecretMedia& secret) {
+  return {{"seconds", secret.seconds}, {"preview", secret.preview.toStdString()},
+          {"original", secret.original.toStdString()},
+          {"digest", secret.digest.toHex().toStdString()}};
+}
+
+inline bool restoreSecret(const nlohmann::json& json, SecretMedia& secret) {
+  secret = {};
+  if (!json.contains("secret")) return true;
+  const auto& s = json.at("secret");
+  if (!s.is_object() || !s.contains("seconds") || !s["seconds"].is_number_integer())
+    return false;
+  secret.seconds = s["seconds"].get<int>();
+  if (!SecretMedia::valid(secret.seconds)) return false;
+  secret.preview = QString::fromStdString(s.value("preview", std::string()));
+  secret.original = QString::fromStdString(s.value("original", std::string()));
+  secret.digest = QByteArray::fromHex(QByteArray::fromStdString(s.value("digest", std::string())));
+  return true;
+}
+
 inline QByteArray serializeAlbum(const AlbumMessageData& album) {
   nlohmann::json json;
+  if (album.secret.active()) json["secret"] = localSecret(album.secret);
   json["caption"] = album.caption.toStdString();
   json["items"] = nlohmann::json::array();
   for (const FileMessageData& item : album.items) {
@@ -177,6 +211,7 @@ inline bool deserializeAlbum(const QByteArray& raw, AlbumMessageData* out) {
     return false;
   }
 
+  if (!restoreSecret(json, out->secret)) return false;
   out->caption = QString::fromStdString(json.value("caption", std::string()));
   out->items.clear();
   if (json.contains("items") && json.at("items").is_array()) {

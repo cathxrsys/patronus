@@ -10,7 +10,10 @@ Popup {
     required property var host
     required property var bridge
     required property var glass
-    signal sendRequested(var paths, bool asFiles, string caption)
+    property bool allowSecret: false
+    property int pendingSeconds: -1
+    property var pendingOriginals: []
+    signal sendRequested(var paths, bool asFiles, string caption, int seconds, var uris)
     parent: host.contentItem
     width: parent.width
     height: parent.height
@@ -280,7 +283,7 @@ Popup {
         recent.positionViewAtBeginning()
     }
 
-    function attach(text, singleItem = null) {
+    function attach(text, singleItem = null, seconds = -1) {
         if (busy) return
         // A send from the viewer always refers to its current page. Leave the
         // grid selection and its separate caption intact if preparation fails.
@@ -291,6 +294,8 @@ Popup {
         sendingPreview = !!singleItem
         pendingCount = items.length
         pendingCaption = text
+        pendingSeconds = seconds
+        pendingOriginals = items.map(item => item.uri)
         copying = true
         if (imported) finishSend(items.map(item => localPaths[item.uri]))
         else bridge.prepare(items, generation)
@@ -302,7 +307,7 @@ Popup {
             return
         }
         if (sendingPreview) host.closeAttachmentViewer(sheet)
-        sendRequested(paths, documents, pendingCaption)
+        sendRequested(paths, documents, pendingCaption, pendingSeconds, pendingOriginals)
     }
 
     function browse() {
@@ -1068,7 +1073,8 @@ Popup {
             backdrop: sheetSurface
             count: sheet.selected.length
             visible: sheet.choosing && !sheet.foldersOpen
-            onSend: text => sheet.attach(text)
+            allowSecret: sheet.allowSecret && !sheet.documents && !sheet.avatarMode
+            onSend: (text, seconds) => sheet.attach(text, null, seconds)
         }
     }
 

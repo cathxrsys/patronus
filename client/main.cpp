@@ -33,6 +33,10 @@
 #include "src/appnotifier.h"
 #include "src/apppaths.h"
 #include "src/vaultmedia.h"
+#include "src/secretvault.h"
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 #include "src/appsessionmanager.h"
 #include "src/appversion.h"
 #include "src/audiodevicemanager.h"
@@ -84,19 +88,41 @@ QScreen* desktopLaunchScreen() {
   return QGuiApplication::primaryScreen();
 }
 
-void moveWindowToScreen(QWindow* window, QScreen* screen) {
+void moveWindowToScreen(QWindow* window, QScreen* screen,
+                        [[maybe_unused]] bool mobilePreview) {
   if (!window || !screen) {
     return;
   }
 
   window->setScreen(screen);
 
+  const QRect availableGeometry = screen->availableGeometry();
+#ifdef PATRONUS_ENABLE_MOBILE_PREVIEW
+  if (QCoreApplication::arguments().contains(QStringLiteral("--side-by-side"))) {
+    const QSize phone = window->property("mobilePreviewSize").toSize();
+    constexpr int gap = 12;
+    const int desktopWidth = availableGeometry.width() - phone.width() - 3 * gap;
+    if (phone.isValid() && (mobilePreview || desktopWidth >= window->minimumWidth())) {
+      if (!mobilePreview) {
+        window->resize(desktopWidth, qMin(phone.height(), availableGeometry.height()));
+      }
+      const int x = mobilePreview ? availableGeometry.right() + 1 - gap - phone.width()
+                                  : availableGeometry.left() + gap;
+      const int y = availableGeometry.top() +
+                    qMax(0, (availableGeometry.height() - window->height()) / 2);
+      window->setFramePosition(QPoint(x, y));
+      QTimer::singleShot(0, window, [window] {
+        qInfo() << "Debug window" << window->frameGeometry();
+      });
+      return;
+    }
+  }
+#endif
   if (window->visibility() == QWindow::Maximized ||
       window->visibility() == QWindow::FullScreen) {
     return;
   }
 
-  const QRect availableGeometry = screen->availableGeometry();
   window->setX(availableGeometry.center().x() - window->width() / 2);
   window->setY(availableGeometry.center().y() - window->height() / 2);
 }
@@ -251,7 +277,8 @@ int main(int argc, char* argv[]) {
 #endif
 
 #ifdef PATRONUS_ENABLE_MOBILE_PREVIEW
-  const bool mobilePreview = app.arguments().contains(QStringLiteral("--mobile_preview"));
+  const bool mobilePreview = app.arguments().contains(QStringLiteral("--mobile_preview")) ||
+                             app.arguments().contains(QStringLiteral("--mobile-preview"));
 #else
   constexpr bool mobilePreview = false;
 #endif
@@ -364,6 +391,7 @@ int main(int argc, char* argv[]) {
   ConnectionManager connectionManager(nullptr, &connectionStorage, &account,
                                       &contactsModel, &settingsManager,
                                       &messageModel);
+  SecretVault secretVault(&db, &appSession, &connectionManager);
   MobilePushManager mobilePushManager(&connectionManager, &settingsManager,
                                       &androidSystemUi);
   UpdateManager updateManager(&settingsManager, &androidSystemUi);
@@ -436,9 +464,10 @@ int main(int argc, char* argv[]) {
     const auto choice = settingsManager.getTextSetting("allowScreenshots");
     const bool allow = choice.isEmpty() ? !appSession.protectedProfile() : choice == "1";
     if (activity.isValid()) activity.callMethod<void>("setScreenPrivacy", "(Z)V",
-        jboolean(appSession.locked() || !allow));
+        jboolean(secretVault.sensitive() || appSession.locked() || !allow));
   };
   screenPrivacy();
+  QObject::connect(&secretVault, &SecretVault::changed, &app, screenPrivacy);
   QObject::connect(&settingsManager, &SettingsManager::settingChanged, &app,
                    [screenPrivacy](const QString& name, const QString&) {
                      if (name == "allowScreenshots") screenPrivacy();
@@ -503,6 +532,7 @@ int main(int argc, char* argv[]) {
   engine.rootContext()->setContextProperty("contactsModel", &contactsModel);
   engine.rootContext()->setContextProperty("messageModel", &messageModel);
   engine.rootContext()->setContextProperty("db", &db);
+  engine.rootContext()->setContextProperty("SecretVault", &secretVault);
   engine.rootContext()->setContextProperty("AppSession", &appSession);
   engine.rootContext()->setContextProperty("public_key_found",
                                            public_key_found);
@@ -558,9 +588,14 @@ int main(int argc, char* argv[]) {
     if (!app.windowIcon().isNull()) {
       window->setIcon(app.windowIcon());
     }
-    moveWindowToScreen(window, launchScreen);
+    moveWindowToScreen(window, launchScreen, mobilePreview);
 #ifdef Q_OS_WIN
     appSession.watchWindow(window->winId());
+    QObject::connect(&secretVault, &SecretVault::changed, window, [window, &secretVault] {
+      const auto hwnd = reinterpret_cast<HWND>(window->winId());
+      if (!SetWindowDisplayAffinity(hwnd, secretVault.sensitive() ? 0x11 : WDA_NONE)
+          && secretVault.sensitive()) SetWindowDisplayAffinity(hwnd, WDA_MONITOR);
+    });
 #endif
   }
 
@@ -581,6 +616,7 @@ int main(int argc, char* argv[]) {
 #endif
 
   const int result = app.exec();
+  secretVault.lock();
   const auto roots = engine.rootObjects();
   qDeleteAll(roots);
   _thread->quit();

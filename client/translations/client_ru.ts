@@ -508,6 +508,18 @@
         <source>%1 %2%</source>
         <translation>%1 %2%</translation>
     </message>
+    <message>
+        <source>Secret media</source>
+        <translation>Секретные медиа</translation>
+    </message>
+    <message>
+        <source>Sent, but the original file could not be deleted.</source>
+        <translation>Отправлено, но удалить оригинал не удалось.</translation>
+    </message>
+    <message>
+        <source>Could not clear the sent media.</source>
+        <translation>Не удалось удалить отправленный файл.</translation>
+    </message>
 </context>
 <context>
     <name>Main</name>
@@ -2377,6 +2389,102 @@ We cannot guarantee the confidentiality of correspondence if the device on which
         <source>Check folder permissions and free space, then restart Patronus. The database may be damaged.</source>
         <translation>Проверьте права доступа к папке и свободное место, затем перезапустите Patronus. Возможно, база повреждена.</translation>
     </message>
+    <message>
+        <source>Send secretly</source>
+        <translation>Отправить секретно</translation>
+    </message>
+    <message>
+        <source>Viewing timer</source>
+        <translation>Таймер просмотра</translation>
+    </message>
+    <message>
+        <source>3 seconds</source>
+        <translation>3 секунды</translation>
+    </message>
+    <message>
+        <source>After viewing, each item moves to the recipient’s Secret vault.</source>
+        <translation>После просмотра каждый файл перейдёт в секретное хранилище получателя.</translation>
+    </message>
+    <message>
+        <source>Each item disappears when time runs out or the viewer closes. It won’t go to the vault.</source>
+        <translation>Файл исчезнет по таймеру или при закрытии просмотра. В хранилище он не попадёт.</translation>
+    </message>
+    <message>
+        <source>After sending, Android may ask to delete the originals. Files imported from other apps may remain there.</source>
+        <translation>После отправки Android может запросить удаление оригиналов. Файлы из других приложений могут в них остаться.</translation>
+    </message>
+    <message>
+        <source>After sending, the selected originals will be deleted from this device. Only blurred previews will remain in chat.</source>
+        <translation>После отправки выбранные оригиналы удалятся с устройства. В чате останутся только размытые миниатюры.</translation>
+    </message>
+    <message>
+        <source>Both clients must support secret media. Screen capture cannot always be blocked.</source>
+        <translation>Оба клиента должны поддерживать секретные медиа. Запретить съёмку экрана удаётся не всегда.</translation>
+    </message>
+    <message>
+        <source>Secret media</source>
+        <translation>Секретные медиа</translation>
+    </message>
+    <message>
+        <source>Secret vault</source>
+        <translation>Секретное хранилище</translation>
+    </message>
+    <message>
+        <source>Could not open this media.</source>
+        <translation>Не удалось открыть файл.</translation>
+    </message>
+    <message>
+        <source>Could not delete this item.</source>
+        <translation>Не удалось удалить файл.</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 с</translation>
+    </message>
+    <message>
+        <source>Downloading…</source>
+        <translation>Загрузка…</translation>
+    </message>
+    <message>
+        <source>Cannot send this media secretly.</source>
+        <translation>Не удалось отправить файл секретно.</translation>
+    </message>
+    <message>
+        <source>Private photos and videos</source>
+        <translation>Секретные фото и видео</translation>
+    </message>
+    <message>
+        <source>Could not open the vault. Check the password and try again.</source>
+        <translation>Не удалось открыть хранилище. Проверьте пароль и попробуйте снова.</translation>
+    </message>
+    <message>
+        <source>Vault password</source>
+        <translation>Пароль хранилища</translation>
+    </message>
+    <message>
+        <source>Anyone with access to this profile will be able to open the vault.</source>
+        <translation>Любой, у кого есть доступ к этому профилю, сможет открыть хранилище.</translation>
+    </message>
+    <message>
+        <source>Initially the vault uses your local password. You can change it independently.</source>
+        <translation>Изначально пароль хранилища совпадает с локальным. Его можно изменить отдельно.</translation>
+    </message>
+    <message>
+        <source>Open vault</source>
+        <translation>Открыть хранилище</translation>
+    </message>
+    <message>
+        <source>Secret photos and videos without a timer appear here after viewing.</source>
+        <translation>Здесь появятся секретные фото и видео без таймера после просмотра.</translation>
+    </message>
+    <message>
+        <source>This also sets the initial password for your Secret vault.</source>
+        <translation>Этот пароль также станет первым паролем секретного хранилища.</translation>
+    </message>
+    <message>
+        <source>Your vault password will stay in place.</source>
+        <translation>Пароль секретного хранилища сохранится.</translation>
+    </message>
 </context>
 <context>
     <name>MessageModel</name>
@@ -2638,6 +2746,10 @@ We cannot guarantee the confidentiality of correspondence if the device on which
         <location line="+10"/>
         <source>Voice message data is incomplete</source>
         <translation>Данные голосового сообщения неполные</translation>
+    </message>
+    <message>
+        <source>Secret media</source>
+        <translation>Секретные медиа</translation>
     </message>
 </context>
 <context>
@@ -3145,6 +3257,10 @@ We cannot guarantee the confidentiality of correspondence if the device on which
     <message>
         <source>Add a caption…</source>
         <translation>Добавить подпись…</translation>
+    </message>
+    <message>
+        <source>Send secretly</source>
+        <translation>Отправить секретно</translation>
     </message>
 </context>
 <context>

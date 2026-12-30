@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <sodium.h>
 #include "cipherstore.h"
+#include "secretstore.h"
 
 #include "accountmanager.h"
 #include "databaseschemaservice.h"
@@ -92,7 +93,7 @@ bool DatabaseWorker::wipeAllData() {
       "messages",     "contacts",     "prekeys",
       "blobvalues",   "textsettings", "boolsettings",
       "intsettings",  "blobsettings", "pending_file_uploads",
-      "pending_album_uploads"};
+      "pending_album_uploads", "secret_media", "secret_views"};
 
   if (!m_database.transaction()) return false;
   QSqlQuery q(m_database);
@@ -383,7 +384,7 @@ bool DatabaseWorker::ensureSchema() {
 
 bool DatabaseWorker::initialize(const QByteArray& pass, bool create) {
   if (!cipherstore::open(m_database, m_dbPath, pass, create)) return false;
-  if (ensureSchema()) {
+  if (ensureSchema() && secretstore::initialize(m_database, pass)) {
     cleanupPending = !arc::cleanupLegacy(m_database);
     return true;
   }
@@ -398,13 +399,35 @@ bool DatabaseWorker::changePassword(const QByteArray& current, const QByteArray&
   if (!current.isEmpty()) return cipherstore::replace(m_database, current, next);
   QStringList created;
   const bool ok = cipherstore::replace(m_database, current, next,
-      [&created](QSqlDatabase& db) { return arc::migrate(db, created); });
+      [&](QSqlDatabase& db) {
+        return arc::migrate(db, created) && secretstore::initialize(db, next, true);
+      });
   // If reopening failed after installation, retain the new files.
   if (!ok && m_database.isOpen()) {
     for (const auto& path : created) QFile::remove(path);
   }
   if (ok) cleanupPending = !arc::cleanupLegacy(m_database);
   return ok;
+}
+
+void DatabaseManager::accessVault(QByteArray current, QByteArray next, bool change,
+                                  std::function<void(bool, QVariantList)> done) {
+  QMetaObject::invokeMethod(m_worker, [this, current = std::move(current),
+      next = std::move(next), change, done = std::move(done)]() mutable {
+    QVariantList items;
+    const bool ok = m_worker->isOpen() && secretstore::authenticate(
+        m_worker->m_database, current, items, change ? &next : nullptr);
+    sodium_memzero(current.data(), current.size());
+    sodium_memzero(next.data(), next.size());
+    QMetaObject::invokeMethod(this, [done, ok, items] { done(ok, items); }, Qt::QueuedConnection);
+  }, Qt::QueuedConnection);
+}
+
+bool DatabaseManager::consumeSecret(const QString& server, const QString& peer,
+                                    quint64 id, const QString& path) {
+  return runWorkerBlocking(m_worker, [&] {
+    return secretstore::consume(m_worker->m_database, server, peer, id, path);
+  });
 }
 
 bool DatabaseManager::openUnprotected() {

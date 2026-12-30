@@ -61,6 +61,7 @@ class ConnectionStorage {
   QList<PendingTextMessage> loadPendingTextMessages(
       const QString& serverId) const;
 
+  bool hasSecret(const QString& server, const QString& peer, quint64 mid) const;
   void addTypedMessage(const quint64 messageId, const QString& serverId,
                        const QString& contactPubKey, const QString& text,
                        int messageType, quint64 timestamp, bool isOwn,

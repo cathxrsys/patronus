@@ -520,9 +520,26 @@ void ConnectionPayloadProcessor::handleAlbumMessageJson(
     return;
   }
 
+  if (msg.at("type") == "secret_media") {
+    if (album.items.size() != 1 || msg.at("items").size() != 1 ||
+        !msg.contains("view_seconds") || !msg["view_seconds"].is_number_unsigned() ||
+        msg["view_seconds"] > 10 || !SecretMedia::valid(msg["view_seconds"].get<int>()) ||
+        (!filemessage::isImageMessage(album.items.first()) &&
+         !filemessage::isVideoMessage(album.items.first()))) return;
+    if (m_storage->hasSecret(serverId, fromPubKey, messageId)) return;
+    album.secret.seconds = msg["view_seconds"].get<int>();
+    if (msg.contains("mosaic") && msg["mosaic"].is_string() &&
+        msg["mosaic"].get_ref<const std::string&>().size() == 256) {
+      auto mosaic = QString::fromStdString(msg["mosaic"].get<std::string>());
+      if (QByteArray::fromBase64(mosaic.toLatin1(), QByteArray::Base64UrlEncoding |
+                                QByteArray::AbortOnBase64DecodingErrors).size() == 192)
+        album.secret.preview = mosaic;
+    }
+  }
   const ReplyInfo reply = parseIncomingReply(msg);
   const QByteArray content = filemessage::serializeAlbum(album);
   const QString previewText =
+      album.secret.active() ? QObject::tr("Secret media") :
       album.caption.isEmpty() ? QStringLiteral("Album") : album.caption;
 
   m_storage->addTypedMessage(
@@ -530,7 +547,7 @@ void ConnectionPayloadProcessor::handleAlbumMessageJson(
       static_cast<int>(MessageModel::MESSAGE_TYPE::ALBUM), timestamp, false,
       false, false, false, content, reply);
   m_messageModel->receiveAlbumMessage(messageId, serverId, fromPubKey,
-                                      album.caption, content, timestamp, reply);
+                                      album.secret.active() ? previewText : album.caption, content, timestamp, reply);
 
   if (m_callbacks.textMessageReceived) {
     m_callbacks.textMessageReceived(serverId, fromPubKey, previewText,
@@ -689,7 +706,7 @@ void ConnectionPayloadProcessor::handleJsonMessage(const QString& serverId,
     } else if (type == QStringLiteral("file") ||
                type == QStringLiteral("audio")) {
       handleMediaMessageJson(serverId, fromPubKey, msg, type);
-    } else if (type == QStringLiteral("album")) {
+    } else if (type == QStringLiteral("album") || type == QStringLiteral("secret_media")) {
       handleAlbumMessageJson(serverId, fromPubKey, msg);
     } else if (type == QStringLiteral("call_discard")) {
       if (!msg.contains("callId") || !msg["callId"].is_number_unsigned()) {

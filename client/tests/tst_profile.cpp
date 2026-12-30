@@ -2,6 +2,7 @@
 
 #include <QBuffer>
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDebug>
 #include <QFile>
 #include <QSqlError>
@@ -10,6 +11,7 @@
 
 #include "arcfile.h"
 #include "cipherstore.h"
+#include "secretstore.h"
 #include "filemessageutils.h"
 #include "voicecliputils.h"
 #include "videonotefile.h"
@@ -181,14 +183,96 @@ static void migration(const QTemporaryDir& root) {
   cipherstore::close(db);
 }
 
+static void secretVault(const QTemporaryDir& root) {
+  QSqlDatabase db;
+  const auto path = root.filePath("vault.db");
+  CHECK(cipherstore::open(db, path, {}, true));
+  CHECK(secretstore::initialize(db, {}));
+  {
+    QSqlQuery q(db);
+    CHECK(q.exec("CREATE TABLE messages(serverAddress TEXT,fromPubKey TEXT,id INTEGER,"
+                 "isOwn INTEGER,content BLOB)"));
+  }
+  QVariantList items;
+  CHECK(secretstore::authenticate(db, {}, items));
+  CHECK(cipherstore::replace(db, {}, "first", [](QSqlDatabase& replacement) {
+    return secretstore::initialize(replacement, "first", true);
+  }));
+  CHECK(!secretstore::authenticate(db, {}, items));
+  const QByteArray second("vault only");
+  CHECK(secretstore::authenticate(db, "first", items, &second));
+  CHECK(!secretstore::authenticate(db, "first", items));
+  CHECK(cipherstore::replace(db, "first", "client only"));
+  CHECK(cipherstore::replace(db, "client only", {}));
+  CHECK(secretstore::initialize(db, {}));
+  CHECK(!secretstore::authenticate(db, "client only", items));
+  const auto originalPath = root.filePath("outgoing.png");
+  QFile original(originalPath);
+  CHECK(original.open(QIODevice::WriteOnly));
+  CHECK(original.write("selected") == 8);
+  original.close();
+  CHECK(!secretstore::removeOriginal(originalPath, QByteArray(32, 'x')));
+  CHECK(original.exists());
+  const auto digest = QCryptographicHash::hash("selected", QCryptographicHash::Sha256);
+  CHECK(secretstore::removeOriginal(originalPath, digest));
+  CHECK(!original.exists());
+  QString saved;
+  for (int seconds : {0, 3, 10}) {
+    QBuffer source;
+    source.setData("secret test photo");
+    CHECK(source.open(QIODevice::ReadOnly));
+    FileMessageData file;
+    file.localPath = arc::secretTarget();
+    file.fileName = "secret-photo.png";
+    file.mediaType = "image";
+    file.fileSize = source.size();
+    CHECK(arc::seal(source, file.localPath, file.fileKey));
+    AlbumMessageData album;
+    album.items.append(file);
+    album.secret.seconds = seconds;
+    QSqlQuery q(db);
+    q.prepare("INSERT INTO messages VALUES('host','alice',?,0,?)");
+    q.addBindValue(seconds + 1);
+    q.addBindValue(filemessage::serializeAlbum(album));
+    CHECK(q.exec());
+    CHECK(!secretstore::consume(db, "host", "bob", seconds + 1, file.localPath));
+    CHECK(secretstore::consume(db, "host", "alice", seconds + 1, file.localPath));
+    CHECK(!secretstore::consume(db, "host", "alice", seconds + 1, file.localPath));
+    CHECK(!arc::reader(file.localPath));
+    CHECK(q.exec("SELECT entry FROM secret_media") && q.next());
+    CHECK(!q.value(0).toByteArray().contains(file.fileKey.toUtf8()));
+    CHECK(!q.value(0).toByteArray().contains("secret-photo"));
+    q.finish();
+    CHECK(secretstore::authenticate(db, second, items) && items.size() == 1);
+    if (!seconds) saved = file.localPath;
+  }
+  FileMessageData restored;
+  CHECK(filemessage::deserialize(items.first().toMap()["file"].toByteArray(), &restored));
+  CHECK(restored.localPath == saved);
+  arc::remember(saved, restored.fileKey, restored.fileSize, {});
+  auto stream = arc::reader(saved);
+  CHECK(stream && stream->readAll() == "secret test photo");
+  CHECK(!arc::copyOut(saved, root.filePath("export.png")));
+  arc::forget(saved);
+  CHECK(!arc::reader(saved));
+  const QByteArray empty;
+  CHECK(!secretstore::authenticate(db, "incorrect", items, &empty));
+  CHECK(secretstore::authenticate(db, second, items, &empty));
+  CHECK(secretstore::authenticate(db, {}, items) && items.size() == 1);
+  CHECK(!SecretMedia::valid(1) && !SecretMedia::valid(5) && !SecretMedia::valid(-1));
+  cipherstore::close(db);
+}
+
 int main(int argc, char** argv) {
   QCoreApplication app(argc, argv);
-  QTemporaryDir root;
+  // SQLCipher opens with NOFOLLOW. macOS aliases /var to /private/var.
+  QTemporaryDir root(QDir(QDir::temp().canonicalPath()).filePath("patronus-XXXXXX"));
   CHECK(root.isValid() && sodium_init() >= 0);
   qputenv("APPIMAGE", root.filePath("Patronus").toUtf8());
   videoNote();
   files(root);
   migration(root);
+  secretVault(root);
   const auto path = root.filePath("main.db");
   QSqlDatabase db;
   CHECK(cipherstore::open(db, path, {}, true));

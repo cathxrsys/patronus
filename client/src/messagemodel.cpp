@@ -32,6 +32,7 @@ void ensureAudioWaveform(FileMessageData* fileData) {
 // transient download state lives in buildAlbumProgress() instead.
 QVariantList buildAlbumItems(const Message& message) {
   QVariantList result;
+  if (message.albumData.secret.active()) return result;
   const auto& items = message.albumData.items;
   result.reserve(items.size());
   for (int i = 0; i < items.size(); ++i) {
@@ -276,6 +277,10 @@ QVariant MessageModel::data(const QModelIndex& index, int role) const {
       return message.replyIsOwn;
     case IsAlbumRole:
       return message.isAlbum;
+    case SecretSecondsRole:
+      return message.albumData.secret.seconds;
+    case SecretPreviewRole:
+      return message.albumData.secret.preview;
     case AlbumItemsRole:
       return buildAlbumItems(message);
     case AlbumProgressRole:
@@ -327,6 +332,8 @@ QHash<int, QByteArray> MessageModel::roleNames() const {
   roles[ReplyKindRole] = "replyKind";
   roles[ReplyIsOwnRole] = "replyIsOwn";
   roles[IsAlbumRole] = "isAlbum";
+  roles[SecretSecondsRole] = "secretSeconds";
+  roles[SecretPreviewRole] = "secretPreview";
   roles[AlbumItemsRole] = "albumItems";
   roles[AlbumProgressRole] = "albumProgress";
   return roles;
@@ -901,7 +908,7 @@ void MessageModel::completePendingAlbumMessage(const QString& serverId,
     m_messages[messageIndex].fileTransferProgress = 1.0;
     m_messages[messageIndex].fileTransferStatusText.clear();
     emit dataChanged(index(messageIndex), index(messageIndex),
-                     {AlbumItemsRole, AlbumProgressRole, FileTransferPendingRole,
+                     {AlbumItemsRole, AlbumProgressRole, SecretSecondsRole, SecretPreviewRole, FileTransferPendingRole,
                       FileTransferCancelableRole, FileTransferProgressRole,
                       FileTransferStatusTextRole});
   }
@@ -1112,6 +1119,7 @@ void MessageModel::onMessageDelete(const quint64 message_id,
 
 static QVariantMap describePin(const Message& m) {
   QString text = m.text, kind, thumbnail;
+  if (m.albumData.secret.active()) return {{"mid", m.id}, {"text", QObject::tr("Secret media")}};
   if (m.isFile || m.isAlbum) {
     const auto& file = m.isAlbum && !m.albumData.items.isEmpty()
                            ? m.albumData.items.first() : m.fileData;

@@ -3,6 +3,7 @@
 #include <sodium.h>
 
 #include <QDir>
+#include <QCryptographicHash>
 #include <QFile>
 #include <QHash>
 #include <QMutex>
@@ -107,6 +108,16 @@ QString target(const QString& directory) {
   return dir + "/" + QUuid::createUuid().toString(QUuid::Id128);
 }
 
+QString secretTarget() {
+  const auto base = apppaths::filesDirectory();
+  return base.isEmpty() ? QString() : target(base + "/secret");
+}
+
+bool isSecret(const QString& path) {
+  const auto base = apppaths::filesDirectory();
+  return !base.isEmpty() && QDir::cleanPath(path).startsWith(base + "/secret/");
+}
+
 bool managed(const QString& path) {
   if (path.isEmpty() || QDir::cleanPath(path) != path) return false;
   const auto leaf = QFileInfo(path).fileName();
@@ -114,7 +125,8 @@ bool managed(const QString& path) {
       QByteArray::fromHex(leaf.toLatin1()).toHex() != leaf.toLatin1())
     return false;
   const auto base = apppaths::filesDirectory();
-  return !base.isEmpty() && (path.startsWith(base + "/vault/") ||
+  return !base.isEmpty() && (path.startsWith(base + "/secret/") ||
+                             path.startsWith(base + "/vault/") ||
                              path.startsWith(base + "/saved/"));
 }
 
@@ -133,7 +145,8 @@ bool validateHeader(const QByteArray& h, quint64 expected) {
 }
 
 bool seal(QIODevice& input, const QString& path, QString& encoded,
-          const Progress& progress) {
+          const Progress& progress, QByteArray* digest) {
+  QCryptographicHash hash(QCryptographicHash::Sha256);
   QSaveFile out(path);
   const auto size = input.size();
   if (!input.isReadable() || size < 0 || path.isEmpty() ||
@@ -149,6 +162,7 @@ bool seal(QIODevice& input, const QString& path, QString& encoded,
   for (qint64 pos = 0; pos < size; pos += Block) {
     auto plain = input.read(qMin<qint64>(Block, size - pos));
     if (plain.size() != qMin<qint64>(Block, size - pos)) return false;
+    if (digest) hash.addData(plain);
     auto iv = nonce(h.right(4), pos / Block);
     QByteArray block(plain.size() + Tag, Qt::Uninitialized);
     const int result = crypto_aead_chacha20poly1305_ietf_encrypt(
@@ -161,6 +175,7 @@ bool seal(QIODevice& input, const QString& path, QString& encoded,
     if (progress) progress(pos + plain.size(), size);
   }
   if (!input.atEnd() || !out.commit()) return false;
+  if (digest) *digest = hash.result();
   encoded = QString::fromLatin1(
       QByteArray::fromRawData(reinterpret_cast<char*>(key.data), Key)
           .toBase64(QByteArray::Base64UrlEncoding |
@@ -214,6 +229,7 @@ std::unique_ptr<QIODevice> reader(const QString& path) {
 }
 
 bool copyOut(const QString& path, const QString& destination) {
+  if (isSecret(path)) return false;
   auto in = reader(path);
   // An explicit export must never overwrite the profile or its vault.
   const auto root = QFileInfo(apppaths::appDataDirectory()).canonicalFilePath();
