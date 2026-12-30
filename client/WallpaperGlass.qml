@@ -7,6 +7,8 @@ ShaderEffect {
     required property real cornerRadius
     required property color backdrop
     readonly property real refraction: preferences.refraction
+    readonly property real dispersionStrength: (preferences.dispersionStrength ?? 0) / 100
+    readonly property real dispersionDistance: preferences.dispersionDistance ?? 0
     readonly property real highlightStrength: preferences.highlightBrightness / 100
     property real tint: preferences.tint / 100
     readonly property real sampleMargin: Math.ceil(refraction + preferences.blur * 3 + 2)
@@ -16,11 +18,10 @@ ShaderEffect {
     readonly property size patchPixels: Qt.size(Math.max(1, Math.ceil((width + 2 * sampleMargin) * samplingScale)),
                                                 Math.max(1, Math.ceil((height + 2 * sampleMargin) * samplingScale)))
     readonly property real sigma: preferences.blur * samplingScale
-    readonly property real texelHeight: 1 / patchPixels.height
     property vector2d panelSize: Qt.vector2d(width, height)
-    readonly property vector2d sourceOrigin: Qt.vector2d(sampleMargin, sampleMargin)
-    readonly property vector2d sourceSize: Qt.vector2d(width + 2 * sampleMargin, height + 2 * sampleMargin)
-    property var source: sigma > 0 ? horizontalTexture : scenePatch
+    readonly property vector2d sourceOrigin: sigma > 0 ? Qt.vector2d(0, 0) : Qt.vector2d(sampleMargin, sampleMargin)
+    readonly property vector2d sourceSize: sigma > 0 ? panelSize : Qt.vector2d(scenePatch.sourceRect.width, scenePatch.sourceRect.height)
+    readonly property Item source: sigma > 0 ? blurredTexture : scenePatch
     fragmentShader: "qrc:/shaders/wallpaperGlass.frag.qsb"
 
     ShaderEffectSource {
@@ -32,21 +33,13 @@ ShaderEffect {
         visible: false
         smooth: true
     }
-    ShaderEffect {
-        id: horizontalPass
-        width: scenePatch.sourceRect.width
-        height: scenePatch.sourceRect.height
-        visible: false
-        property var source: scenePatch
-        property real sigma: glass.sigma
-        property real texelWidth: 1 / glass.patchPixels.width
-        fragmentShader: "qrc:/shaders/glassBlurHorizontal.frag.qsb"
-    }
-    ShaderEffectSource {
-        id: horizontalTexture
-        sourceItem: glass.visible && glass.sigma > 0 ? horizontalPass : null
-        textureSize: glass.patchPixels
-        visible: false
-        smooth: true
+    GlassBlur {
+        id: blurredTexture
+        anchors.fill: parent
+        active: glass.visible && glass.sigma > 0
+        input: scenePatch
+        sigma: glass.sigma
+        margin: glass.sampleMargin
+        patchPixels: glass.patchPixels
     }
 }

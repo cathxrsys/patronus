@@ -3760,10 +3760,10 @@ Window {
         readonly property real cornerRadius: parent.radius
         required property color backdrop
         readonly property real refraction: glassPreferences.refraction
+        readonly property real dispersionStrength: glassPreferences.dispersionStrength / 100
+        readonly property real dispersionDistance: glassPreferences.dispersionDistance
         readonly property real tint: glassPreferences.tint / 100
         readonly property real highlightStrength: glassPreferences.highlightBrightness / 100
-        readonly property real sigma: glassPreferences.blur
-        readonly property real texelHeight: 1 / sourceSize.y
         fragmentShader: "qrc:/shaders/wallpaperGlass.frag.qsb"
     }
 
@@ -3782,24 +3782,13 @@ Window {
                 preferences: wallpaperPreferences
             }
         }
-        // Share the horizontal pass across bubbles. Each bubble samples the
-        // vertical pass at its refracted coordinates on this texture.
-        ShaderEffect {
-            id: horizontalPass
-            anchors.fill: parent
-            visible: false
-            property var source: artwork
-            property real sigma: glassPreferences.blur
-            property real texelWidth: 1 / Math.max(1, width)
-            fragmentShader: "qrc:/shaders/glassBlurHorizontal.frag.qsb"
-        }
-        ShaderEffectSource {
+        // Scrolling only moves the bubbles over the shared, fully blurred wallpaper.
+        GlassBlur {
             id: blurredTexture
             anchors.fill: parent
-            visible: false
-            smooth: true
-            sourceItem: wallpaper.blurEnabled ? horizontalPass : null
-            textureSize: Qt.size(Math.max(1, Math.ceil(width)), Math.max(1, Math.ceil(height)))
+            active: wallpaper.blurEnabled
+            input: artwork
+            sigma: glassPreferences.blur
         }
     }
 
@@ -11282,6 +11271,8 @@ Window {
                                     model: glassPreferences.active ? [
                                         { key: "blur", label: qsTr("Blur") },
                                         { key: "refraction", label: qsTr("Refraction") },
+                                        { key: "dispersionStrength", label: qsTr("Chromatic aberration strength") },
+                                        { key: "dispersionDistance", label: qsTr("Color separation") },
                                         { key: "tint", label: qsTr("Theme tint") },
                                         { key: "borderOpacity", label: qsTr("Border opacity") },
                                         { key: "highlightBrightness", label: qsTr("Highlight brightness") }

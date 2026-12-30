@@ -443,7 +443,7 @@ endif()
 
 qt_add_shaders(patronus avatar_shaders
     PREFIX "/"
-    FILES shaders/videoCircle.frag shaders/avatarGradient.frag shaders/wallpaperGlass.frag shaders/glassBlurHorizontal.frag
+    FILES shaders/videoCircle.frag shaders/avatarGradient.frag shaders/wallpaperGlass.frag shaders/glassBlur.frag
 )
 
 file(GLOB EMOTE_IMAGES RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS "resources/emotes/*.webp")
@@ -504,6 +504,7 @@ qt_add_qml_module(patronus
         BottomButton.qml
         ActionButton.qml
         GradientLine.qml
+        GlassBlur.qml
         GlassFieldSurface.qml
         WallpaperGlass.qml
         PanelBorder.qml
