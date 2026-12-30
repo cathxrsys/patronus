@@ -43,7 +43,12 @@ QString portableBaseDirectory() {
 }  // namespace
 
 QString appDataDirectory() {
-#ifdef Q_OS_ANDROID
+#ifdef PATRONUS_MACOS_PKG
+  // Installer replaces the signed bundle. Keep each user's profile outside it.
+  const QString path = childDirectory(
+      QStandardPaths::writableLocation(QStandardPaths::AppDataLocation),
+      QStringLiteral("PatronusData"));
+#elif defined(Q_OS_ANDROID)
   QString path =
       QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
   if (path.isEmpty()) {

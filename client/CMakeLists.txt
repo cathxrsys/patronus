@@ -7,6 +7,7 @@ if(WIN32)
 endif()
 
 option(BUILD_APPIMAGE "Build as portable AppImage bundle" OFF)
+option(BUILD_MACOS_PKG "Build the macOS client for installation in /Applications" OFF)
 option(BUILD_WINDOWS_PORTABLE "Build as portable Windows executable (single exe with embedded dependencies)" OFF)
 
 if(BUILD_APPIMAGE AND NOT ANDROID)
@@ -238,7 +239,11 @@ if(NOT ANDROID)
         ${FMT_INCLUDE_DIRS}
     )
 
-    if(BUILD_APPIMAGE AND NOT WIN32)
+    if(APPLE AND NOT IOS AND BUILD_MACOS_PKG)
+        add_subdirectory(../corecrypto ${CMAKE_CURRENT_BINARY_DIR}/corecrypto EXCLUDE_FROM_ALL)
+        add_subdirectory(../doubleratchet ${CMAKE_CURRENT_BINARY_DIR}/doubleratchet EXCLUDE_FROM_ALL)
+        set(PATRONUS_INTERNAL_LIBS corecrypto doubleratchet)
+    elseif(BUILD_APPIMAGE AND NOT WIN32)
         set(PATRONUS_INTERNAL_LIBS
             ${CMAKE_CURRENT_SOURCE_DIR}/../corecrypto/build/libcorecrypto.so
             ${CMAKE_CURRENT_SOURCE_DIR}/../doubleratchet/build/libdoubleratchet.so
@@ -704,6 +709,10 @@ qt_add_qml_module(patronus
 )
 
 if(APPLE AND NOT IOS)
+    if(BUILD_MACOS_PKG)
+        target_compile_definitions(patronus PRIVATE PATRONUS_MACOS_PKG)
+        set_target_properties(patronus PROPERTIES MACOSX_BUNDLE_GUI_IDENTIFIER "com.cathxrsys.patronus")
+    endif()
     set_source_files_properties(../icons/main.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     target_sources(patronus PRIVATE ../icons/main.icns)
     set_target_properties(patronus PROPERTIES

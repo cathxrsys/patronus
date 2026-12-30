@@ -1,5 +1,28 @@
 # Concise Build Checklist
 
+## macOS Apple Silicon installer
+
+Run from the repository root in an arm64 shell. Install the Xcode command line tools, CMake, Ninja, pkg-config, Qt 6 with qmake and macdeployqt, OpenSSL, liboqs, libsodium, spdlog, fmt, nlohmann-json, Opus and OpenH264. Use matching Qt tools and libraries. The build includes corecrypto and doubleratchet.
+
+```bash
+./client/build_macos_release.sh
+```
+
+The output is `client/artifacts/macos/release/patronus-macos-arm64.pkg`. Installer places the app in `/Applications/Patronus.app`. Its profile lives in `~/Library/Application Support/patronus/PatronusData`. Portable profiles are separate. The minimum macOS version depends on the SDK target and bundled libraries.
+
+By default the app is ad hoc signed and the package is unsigned. Set `MACOS_APP_IDENTITY` and `MACOS_INSTALLER_IDENTITY` to the respective signing identities in your keychain. The script does not notarize releases. Review `client/build-macos-release/macdeployqt.log` for deployment diagnostics.
+
+## Linux server
+
+Run from the repository root with Go installed. The first command builds for x86-64, the second for ARM64. Both work on macOS and Linux.
+
+```bash
+./server/build_linux_release.sh
+GOARCH=arm64 ./server/build_linux_release.sh
+```
+
+The standalone binaries are in `server/artifacts/linux/release/patronus-server-linux-{amd64,arm64}`. After downloading a binary, run `chmod +x` on it. Configure PostgreSQL and TLS separately. Use `--server-linux` in `make_update.py` for the chosen server binary, `--linux` for the client AppImage and `--macos` for the installer.
+
 ## Linux Build
 
 1. Install Qt 6.9.3 via Qt Online Installer into `~/Qt`.
@@ -99,6 +122,29 @@ cmake --install .
 6. Run `build_windows_release.bat` for release or `build_windows_debug.bat` for debug.
 
 # Сжатый чеклист по сборке
+
+## Установщик macOS для Apple Silicon
+
+Из корня репозитория запустите команду в оболочке arm64. Понадобятся инструменты командной строки Xcode, CMake, Ninja, pkg-config, Qt 6 с qmake и macdeployqt, OpenSSL, liboqs, libsodium, spdlog, fmt, nlohmann-json, Opus и OpenH264. Используйте инструменты и библиотеки одной версии Qt. Скрипт сам собирает corecrypto и doubleratchet.
+
+```bash
+./client/build_macos_release.sh
+```
+
+Готовый пакет — `client/artifacts/macos/release/patronus-macos-arm64.pkg`. Установщик размещает приложение в `/Applications/Patronus.app`. Профиль хранится в `~/Library/Application Support/patronus/PatronusData` отдельно от переносимых профилей. Минимальная версия macOS зависит от целевой версии сборки и библиотек внутри пакета.
+
+По умолчанию приложение получает локальную подпись ad hoc, а установщик остаётся без подписи. Для подписи укажите в `MACOS_APP_IDENTITY` и `MACOS_INSTALLER_IDENTITY` имена соответствующих сертификатов из Связки ключей. Скрипт не выполняет нотариальную проверку Apple. Журнал упаковки Qt находится в `client/build-macos-release/macdeployqt.log`.
+
+## Сервер для Linux
+
+Запустите из корня репозитория с установленным Go. Первая команда собирает бинарник для x86-64, вторая — для ARM64. Обе команды работают на macOS и Linux.
+
+```bash
+./server/build_linux_release.sh
+GOARCH=arm64 ./server/build_linux_release.sh
+```
+
+Результаты находятся в `server/artifacts/linux/release/patronus-server-linux-{amd64,arm64}`. После скачивания дайте файлу право на запуск через `chmod +x`. PostgreSQL и TLS настраиваются отдельно. В `make_update.py` укажите выбранный бинарник сервера через `--server-linux`, клиентский AppImage через `--linux`, а установщик для Mac через `--macos`.
 
 ## Сборка на Linux
 

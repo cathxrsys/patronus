@@ -242,6 +242,16 @@ bool UpdateManager::installUpdate() {
   return installDownloadedFileDesktop();
 #elif defined(Q_OS_LINUX)
   return installDownloadedFileLinux();
+#elif defined(Q_OS_MACOS)
+  if (!m_downloadedFilePath.endsWith(QStringLiteral(".pkg"), Qt::CaseInsensitive) ||
+      !QProcess::startDetached(QStringLiteral("/usr/bin/open"),
+                               {QStringLiteral("-b"), QStringLiteral("com.apple.installer"),
+                                m_downloadedFilePath})) {
+    failWithMessage(tr("Failed to open the macOS installer"));
+    return false;
+  }
+  QCoreApplication::quit();
+  return true;
 #else
   return installDownloadedFileDesktop();
 #endif
@@ -659,6 +669,8 @@ QString UpdateManager::manifestPlatformKey() const {
   return QStringLiteral("windows");
 #elif defined(Q_OS_LINUX)
   return QStringLiteral("linux");
+#elif defined(Q_OS_MACOS)
+  return QStringLiteral("macos");
 #else
   return QSysInfo::productType().toLower();
 #endif

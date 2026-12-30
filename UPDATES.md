@@ -22,7 +22,7 @@ In both cases, the final source of truth is a JSON manifest that contains:
 
 If the manifest is missing a version or does not contain an artifact for the current platform, the update check fails.
 
-At the moment, the built-in update flow documented in this file covers Linux AppImage, portable Windows `.exe`, and Android `.apk`. macOS desktop updates are planned for later and are not yet part of the documented production workflow.
+The updater supports Linux AppImage, portable Windows `.exe`, macOS Apple Silicon `.pkg` and Android `.apk`.
 
 ## Repository Setting
 
@@ -116,6 +116,9 @@ Recognized runtime platforms are:
 1. `linux`
 2. `windows`
 3. `android`
+4. `macos`
+
+Use `make_update.py --server-linux FILE` for a standalone Linux server. Its `server-linux` entry is ignored by client updaters. Keep `--linux` for the client AppImage.
 
 For Linux, `appimage` is also accepted as a synonym during manifest lookup.
 
@@ -275,13 +278,14 @@ Platform-specific installation behavior:
 1. Linux: the client expects an AppImage-like replacement flow. It writes a temporary shell script, waits for the old process to exit, copies the downloaded file over the target AppImage, marks it executable, relaunches it, and removes the helper script.
 2. Windows: the client writes a temporary `.cmd` helper, waits for the running process to exit, copies the downloaded file over the current `.exe`, relaunches the updated executable, and removes the helper script.
 3. Android: the client opens the system package installer for the downloaded APK.
+4. macOS opens the downloaded `.pkg` in Installer. The user completes installation and reopens Patronus.
 
 Practical release implications:
 
 1. For Linux, publish an AppImage if you want the built-in install flow to be smooth.
 2. For Windows, publish a replacement-ready portable `.exe`, because the built-in flow now replaces the currently running executable instead of launching a separate installer.
 3. For Android, publish an installable `.apk`.
-4. For macOS, do not rely on this document as a finished updater contract yet. macOS update support will be implemented later.
+4. For macOS, supply a signed and notarized Apple Silicon `.pkg` for public distribution.
 
 On Windows, this also means the application directory must be writable by the current user. If the executable is installed into a protected location such as `Program Files`, in-place replacement may fail without elevated permissions.
 
@@ -322,7 +326,7 @@ Updater поддерживает два формата источника обн
 
 Если в manifest нет версии или нет артефакта для текущей платформы, проверка обновлений завершается ошибкой.
 
-На данный момент встроенный flow обновлений, описанный в этом файле, покрывает Linux AppImage, portable Windows `.exe` и Android `.apk`. Обновления для macOS будут реализованы позже и пока не входят в задокументированный production workflow.
+Клиент поддерживает обновления через Linux AppImage, переносимый Windows `.exe`, macOS Apple Silicon `.pkg` и Android `.apk`.
 
 ## Настройка репозитория
 
@@ -416,6 +420,9 @@ Updater выбирает артефакт по ключу платформы.
 1. `linux`
 2. `windows`
 3. `android`
+4. `macos`
+
+Для отдельного бинарника сервера используйте `make_update.py --server-linux FILE`. Клиенты игнорируют ключ `server-linux`. Параметр `--linux` предназначен для клиентского AppImage.
 
 Для Linux во время поиска manifest также принимается `appimage` как синоним.
 
@@ -575,13 +582,14 @@ PatronusData/files/updates/
 1. Linux: клиент ожидает AppImage-подобный сценарий замены. Он пишет временный shell script, ждёт завершения старого процесса, копирует скачанный файл поверх целевого AppImage, делает его исполняемым, перезапускает его и удаляет вспомогательный скрипт.
 2. Windows: клиент пишет временный `.cmd` helper, ждёт завершения текущего процесса, копирует скачанный файл поверх текущего `.exe`, перезапускает обновлённый executable и удаляет вспомогательный скрипт.
 3. Android: клиент открывает системный package installer для скачанного APK.
+4. На macOS клиент открывает скачанный `.pkg` в системном установщике. Пользователь завершает установку и заново открывает Patronus.
 
 Практические последствия для релизов:
 
 1. Для Linux публикуйте AppImage, если хотите, чтобы встроенный install flow работал гладко.
 2. Для Windows публикуйте portable `.exe`, пригодный для прямой замены, потому что встроенный flow теперь подменяет текущий executable, а не запускает отдельный installer.
 3. Для Android публикуйте installable `.apk`.
-4. Для macOS пока не стоит воспринимать этот документ как завершённый контракт обновлений. Поддержка обновлений для macOS будет реализована позже.
+4. Для публичного распространения на macOS подготовьте подписанный пакет `.pkg` для Apple Silicon, прошедший нотариальную проверку Apple.
 
 На Windows это также означает, что директория приложения должна быть доступна текущему пользователю на запись. Если executable установлен в защищённое место вроде `Program Files`, in-place замена может не получиться без повышения прав.
 

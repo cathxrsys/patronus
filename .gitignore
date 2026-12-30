@@ -23,6 +23,7 @@ google-services.json
 *.dll
 *.apk
 *.jks
+*.p12
 client/keystores/*.pass
 *.AppImage
 cmake-build-*/

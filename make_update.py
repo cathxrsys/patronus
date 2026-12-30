@@ -15,7 +15,8 @@ from pathlib import Path
 from urllib.parse import quote, urlencode, urlsplit
 
 
-PLATFORMS = {"windows": "Windows", "macos": "macOS", "linux": "Linux", "android": "Android"}
+PLATFORMS = {"windows": "Windows", "macos": "macOS (.pkg)", "linux": "Linux (клиент)",
+             "android": "Android", "server-linux": "Linux (сервер)"}
 
 
 def arguments():

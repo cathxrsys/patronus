@@ -111,7 +111,7 @@ Implementation Notes For Patronus:
 
 1. To [protect local data](#local-data-protection) on Linux, Windows or Android, set a password under **Settings → Security** on each device. This protection is off by default.
 2. Patronus prioritizes secrecy of message content over hiding the fact that communication took place.
-3. The desktop application builds well on macOS, but the practical repository workflow for macOS will be written later, and built-in macOS updates will also be implemented later.
+3. On Apple Silicon, use [the macOS package script](client/build_macos_release.sh) to build a `.pkg` installer.
 4. iOS remains a target platform, but the iPhone client will be implemented later because installing such an application on iPhone without the App Store is technically difficult.
 
 Most of the features that are currently missing are expected to be integrated in the near term. Some are already implemented and are currently being tested, while the rest are scheduled as the team continues to push the project forward.
@@ -406,7 +406,7 @@ The main scenarios are:
 2. Building a portable AppImage for Linux in debug or release mode.
 3. Building a portable Windows `.exe` in debug or release mode.
 
-The desktop application also builds well on macOS, but the exact repository workflow for macOS will be documented later. Built-in macOS update support is also planned for later rather than documented as a current production path.
+See [BUILD.md](BUILD.md) for the Apple Silicon installer and the standalone Linux server. The macOS updater opens the downloaded `.pkg` in Installer.
 
 ### Linux Desktop Build
 
@@ -1139,7 +1139,7 @@ Patronus — это мессенджер с приоритетом на безо
 
 1. Чтобы включить [защиту локальных данных](#защита-локальных-данных) на Linux, Windows или Android, установите пароль в разделе **Настройки → Безопасность** на каждом устройстве. По умолчанию эта защита отключена.
 2. Patronus в первую очередь защищает содержание переписки, а не пытается скрыть сам факт коммуникации.
-3. Desktop-приложение хорошо собирается на macOS, но практический workflow для macOS будет описан позже, и встроенные обновления для macOS тоже будут реализованы позже.
+3. На Apple Silicon [скрипт для macOS](client/build_macos_release.sh) собирает установщик `.pkg`.
 4. iOS остаётся целевой платформой, но клиент для iPhone будет реализован позже, потому что установка такого приложения на iPhone без App Store технически сложна.
 
 Большинство отсутствующих на текущем этапе функций ожидаются к интеграции уже в ближайшее время. Часть из них уже реализована и проходит тестирование, а остальное запланировано по мере дальнейшего развития проекта.
@@ -1434,7 +1434,7 @@ messenger.example.com:443
 2. сборка переносимого AppImage для Linux.
 3. сборка переносимого Windows `.exe`.
 
-Desktop-приложение также хорошо собирается на macOS, но точный repository workflow для macOS будет описан позже. Встроенные обновления для macOS тоже будут реализованы позже, а пока это не задокументированный production-сценарий.
+Сборка пакета для Apple Silicon и отдельного бинарника сервера Linux описана в [BUILD.md](BUILD.md). Клиент macOS открывает скачанный `.pkg` в системном установщике.
 
 ### Сборка десктопного клиента на Linux
 
