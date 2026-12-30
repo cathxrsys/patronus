@@ -744,6 +744,14 @@
         <translation>Шаг прокрутки</translation>
     </message>
     <message>
+        <source>Dot density</source>
+        <translation>Плотность точек</translation>
+    </message>
+    <message>
+        <source>Smoothness</source>
+        <translation>Плавность</translation>
+    </message>
+    <message>
         <source>Font size</source>
         <translation>Размер шрифта</translation>
     </message>

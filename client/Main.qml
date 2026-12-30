@@ -811,6 +811,38 @@ Window {
     }
 
     readonly property alias codePixelSize: codePreferences.pixelSize
+
+    QtObject {
+        id: secretPreviewPreferences
+        readonly property var range: [0, 100]
+        readonly property int defaultDensity: 2
+        readonly property int defaultSmoothness: 33
+        property real position: 50
+        property int smoothness: defaultSmoothness
+        // Fine linear control up to the midpoint, then a quadratic ramp to 100%.
+        readonly property real density: position <= 50
+            ? defaultDensity * position / 50
+            : defaultDensity + (100 - defaultDensity) * Math.pow((position - 50) / 50, 2)
+        readonly property string densityLabel: String(Math.round(density * 100) / 100)
+            .replace(".", Qt.locale(languageChanger.currentLocale).decimalPoint) + "%"
+
+        function restore() {
+            // Store the actual percentage so existing settings retain their density.
+            const saved = Number(Settings.getTextSetting("secretDotDensity", "") || defaultDensity)
+            const value = Number.isFinite(saved) && saved >= 0 && saved <= 100 ? saved : defaultDensity
+            position = value <= defaultDensity
+                ? 50 * value / defaultDensity
+                : 50 + 50 * Math.sqrt((value - defaultDensity) / (100 - defaultDensity))
+            const fade = Number(Settings.getTextSetting("secretDotSmoothness", "") || defaultSmoothness)
+            smoothness = Number.isInteger(fade) && fade >= 0 && fade <= 100 ? fade : defaultSmoothness
+        }
+
+        function save() {
+            Settings.setTextSetting("secretDotDensity", String(density))
+            Settings.setTextSetting("secretDotSmoothness", String(smoothness))
+        }
+    }
+
     property bool smoothChatScrolling: false
     property bool accentIncomingMessages: false
     property bool useThemeCodeBackground: true
@@ -5215,6 +5247,7 @@ Window {
                 glassPreferences.restore()
                 chatScrollPreferences.restore()
                 codePreferences.restore()
+                secretPreviewPreferences.restore()
                 voicePreferences.restore()
                 mainWindow.smoothChatScrolling = Settings.getBoolSetting("smoothChatScrolling", false)
                 mainWindow.accentIncomingMessages = Settings.getBoolSetting("accentIncomingMessages", false)
@@ -8019,6 +8052,8 @@ Window {
                                                             active: parent.visible
                                                             sourceComponent: SecretPreview {
                                                                 mosaic: model.secretPreview || ""
+                                                                dotDensity: secretPreviewPreferences.density
+                                                                dotSmoothness: secretPreviewPreferences.smoothness
                                                                 fallbackColor: mainWindow.chatPanelSurface
                                                                 animate: delegateItem.isInViewport && !messagesList.covered
                                                                          && !mediaViewerPopup.visible && !AppSession.locked
@@ -11471,6 +11506,57 @@ Window {
                                 range: [1, 5]
                                 accentColor: theme.accent
                                 settingsFontFamily: geologicaFont.name
+                            }
+                        }
+                        SettingsPanel {
+                            id: secretMediaPanel
+                            heading: qsTr("Secret media")
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: Platform.isDesktop && width >= 500 ? 2 : 1
+                                uniformCellWidths: true
+                                columnSpacing: 20
+                                rowSpacing: 4
+                                SettingsAdjustment {
+                                    label: qsTr("Dot density") + "\u00a0\u00a0" + secretPreviewPreferences.densityLabel
+                                    key: "position"
+                                    preferences: secretPreviewPreferences
+                                    range: secretPreviewPreferences.range
+                                    accentColor: theme.accent
+                                    settingsFontFamily: geologicaFont.name
+                                }
+                                SettingsAdjustment {
+                                    label: qsTr("Smoothness") + "\u00a0\u00a0" + secretPreviewPreferences.smoothness + "%"
+                                    key: "smoothness"
+                                    preferences: secretPreviewPreferences
+                                    range: secretPreviewPreferences.range
+                                    accentColor: theme.accent
+                                    settingsFontFamily: geologicaFont.name
+                                }
+                            }
+                            SecretPreview {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: Platform.isMobile ? 112 : 136
+                                // Synthetic sunset swatch. Never load a private message in settings.
+                                mosaic: "KENcOGiHSY-YRn-SNWCHRVCHdE-FmGGI".repeat(2)
+                                      + "JVBdQoaCdLOWsr-iwJeapWaJtGeN2YqB".repeat(2)
+                                      + "JUBJQmhntJp9_8GC_JdlzlZhdz9pVEJz".repeat(2)
+                                      + "FSxDJjJRUkBhdkRgcj5ZQipSLilLGylE".repeat(2)
+                                dotDensity: secretPreviewPreferences.density
+                                dotSmoothness: secretPreviewPreferences.smoothness
+                                fallbackColor: mainWindow.chatPanelSurface
+                                animate: visible && !AppSession.locked && inViewport
+                                readonly property bool inViewport: {
+                                    const viewport = scrollArea1.contentItem
+                                    const top = secretMediaPanel.y - viewport.contentY
+                                    return top < viewport.height && top + secretMediaPanel.height > 0
+                                }
+                                ColorImage {
+                                    anchors.centerIn: parent
+                                    width: 28
+                                    height: 28
+                                    source: "resources/lock.svg"
+                                }
                             }
                         }
                         SettingsPanel {
