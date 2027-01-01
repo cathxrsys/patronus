@@ -45,71 +45,34 @@
 
 ## English
 
-Patronus is a privacy-first end-to-end encrypted messenger built around one central idea: security and secrecy of correspondence come first.
+Patronus is a messenger built to keep your conversations private.
+If you’re used to Telegram, you should feel at home in Patronus.
 
-Our goal is to protect private conversations against interception, disclosure and pressure on the infrastructure that carries them.
+You can sign up without a phone number or email address.
+Messages, files and calls are end-to-end encrypted by default.
 
-We designed the interface, protocol and server software specifically for Patronus.
-If you use Telegram, the layout and gestures should feel familiar from the first launch.
-Our aim is to make the switch feel almost seamless.
+You choose which server to use. You can run your own or join one run by someone you trust.
 
 [Features](#features) · [Get started](#quick-start) · [Host a server](#host-a-server) · [Security](#security-model) · [Roadmap](#roadmap) · [Documentation](#documentation) · [Русский](#русский)
 
-### Why Patronus
-
-Private communication should be easy enough to use for every conversation.
-That principle guides both the design of the app and the way we build the protocol.
-
-**Security.** We take Signal’s approach to private communication as a benchmark.
-End-to-end encryption is the default for every conversation, including files and calls.
-No extra setup is required.
-
-**Ease of use.** A familiar layout makes it easy to get started.
-Carefully chosen typography, consistent controls and smooth transitions give Patronus its own look and feel on both desktop and mobile.
-
-**Independence.** You decide where your messages travel.
-Run a server on infrastructure you control or connect to a server operated by someone you trust.
-Patronus has no single central messaging service that every conversation must pass through.
-
 ### Features
-
-#### Interface and appearance
-
-The desktop and Android apps share the same visual design.
-The desktop layout keeps the chat list and active conversation side by side.
-On a phone, the conversation fills the screen and common actions are within reach of your thumb.
-
-The interface combines rounded message bubbles, translucent panels and smooth scrolling.
-You can adjust the appearance under **Settings → Appearance**.
-
-- Themes, chat wallpapers and accent colors
-- Optional **Liquid glass** effects for chat panels, message bubbles and context menus
-- Adjustable blur, tint and border opacity
-- Custom name styles, avatars and profile descriptions
-- Separate font size and background settings for code blocks
-
-[View desktop and mobile screenshots](#screenshots)
 
 #### Messaging
 
-- One-to-one chats with end-to-end encryption enabled by default
-- Replies to individual messages and swipe-to-reply on mobile
-- Reactions, emoji and built-in custom emotes
-- Pinned conversations and multiple pinned messages within a chat
-- Delivery and read indicators, unread counts and per-chat notification controls
-- **Saved Messages** for notes and files stored on the current device
-- Rich text, inline code and code blocks with syntax highlighting
+- Private chats, replies and reactions
+- Pinned chats and messages
+- Read receipts and per-chat notifications
+- **Saved Messages** for notes and files on your device
+- Text formatting and syntax highlighting for code
 
 #### Voice, video and files
 
-- Voice messages and round video notes with playback inside the chat
-- Photo and video albums, documents and other file attachments
-- Automatic media downloads with separate controls for documents
-- End-to-end encrypted voice and video calls
-- Independent camera controls for each participant
-- Separate connections for chat, audio and video traffic
+- Voice messages and video notes
+- Photo and video albums, documents and other files
+- Automatic downloads for media and documents
+- One-to-one voice and video calls
 
-[Compare features](docs/en/COMPARISON.md) · [Full comparison table](docs/COMPARISON.md)
+[Screenshots](#screenshots) · [Compare features](docs/en/COMPARISON.md) · [Full comparison table](docs/COMPARISON.md)
 
 <a id="quick-start"></a>
 
@@ -304,70 +267,34 @@ We are also actively looking for foundations and institutions willing to sponsor
 
 ## Русский
 
-Patronus — это мессенджер с приоритетом на безопасность и тайну переписки.
+Patronus — мессенджер, в котором на первом месте стоит тайна переписки.
+Мы хотим, чтобы при переходе с Telegram на Patronus вам не пришлось переучиваться.
 
-Цель проекта — защитить переписку от перехвата, раскрытия её содержимого и давления на инфраструктуру.
+Для регистрации не нужны ни номер телефона, ни электронная почта.
+Сквозное шифрование сообщений, файлов и звонков включено по умолчанию.
 
-Мы хотим, чтобы переход с Telegram на Patronus был почти незаметным.
-У приложения свой дизайн, а навигация по чатам и привычные жесты устроены так, что переучиваться практически не придётся.
+Вы сами решаете, через какой сервер общаться. Можно запустить свой или подключиться к серверу человека, которому вы доверяете.
 
 [Возможности](#возможности) · [Быстрый старт](#быстрый-старт) · [Свой сервер](#свой-сервер) · [Безопасность](#модель-безопасности) · [Дорожная карта](#дорожная-карта) · [Документация](#documentation) · [English](#english)
 
-### Почему Patronus
-
-Мы считаем, что защищённый мессенджер должен быть достаточно удобным, чтобы в нём хотелось вести всю повседневную переписку.
-Этот принцип определяет и устройство протокола, и дизайн приложения.
-
-**Безопасность.** В защите личного общения наш ориентир — Signal.
-Сквозное шифрование работает с первого сообщения в каждом диалоге.
-Оно распространяется на переписку, вложения и звонки и не требует отдельной настройки.
-
-**Удобство.** Привычное расположение кнопок помогает быстро освоиться.
-Особое внимание мы уделяем типографике, плавности анимаций и единому стилю приложения на телефоне и компьютере.
-
-**Независимость.** Вы сами решаете, через какой сервер общаться.
-Можно развернуть его на своей инфраструктуре или подключиться к серверу человека, которому вы доверяете.
-У Patronus нет единого центра, через который проходит вся переписка.
-
 ### Возможности
-
-#### Интерфейс и оформление
-
-На компьютере список чатов и открытый диалог видны одновременно.
-На телефоне переписка занимает весь экран, а основные действия доступны одной рукой.
-Обе версии объединяет общий стиль оформления.
-
-Скруглённые облачка сообщений, полупрозрачные панели и плавная прокрутка придают чатам характерный вид.
-В разделе **Настройки → Внешний вид** можно подобрать оформление под себя.
-
-- Темы, фон чата и акцентные цвета
-- Эффект «Жидкое стекло» для панелей, сообщений и контекстных меню
-- Настройка размытия, оттенка и прозрачности границ
-- Аватары, описание профиля и стили отображения имени
-- Отдельные настройки фона и размера шрифта в блоках кода
-
-[Скриншоты на компьютере и телефоне](#screenshots)
 
 #### Переписка
 
-- Личные чаты со сквозным шифрованием по умолчанию
-- Ответ на конкретное сообщение, в том числе свайпом на телефоне
-- Реакции, эмодзи и встроенный набор дополнительных смайлов
-- Закрепление чатов и нескольких сообщений внутри диалога
-- Отметки доставки и прочтения, счётчики непрочитанных сообщений и отключение уведомлений для отдельных чатов
-- «Избранное» для заметок и файлов на текущем устройстве
-- Форматирование текста, моноширинный шрифт и блоки кода с подсветкой синтаксиса
+- Личные чаты, ответы на сообщения и реакции
+- Закреплённые чаты и сообщения
+- Отметки о прочтении и настройка уведомлений для каждого чата
+- «Избранное» для заметок и файлов на устройстве
+- Форматирование текста и подсветка синтаксиса в коде
 
 #### Голос, видео и файлы
 
-- Голосовые сообщения и «кружочки» с воспроизведением прямо в чате
-- Альбомы из фотографий и видео, документы и другие вложения
-- Автозагрузка медиа с отдельными настройками для документов
-- Голосовые и видеозвонки один на один со сквозным шифрованием
-- Независимое управление камерой у каждого участника звонка
-- Отдельные соединения для переписки, аудио и видео
+- Голосовые сообщения и видеосообщения
+- Альбомы из фотографий и видео, документы и другие файлы
+- Автозагрузка медиа и документов
+- Голосовые и видеозвонки один на один
 
-[Сравнение с другими мессенджерами](docs/ru/COMPARISON.md) · [Полная таблица](docs/COMPARISON.md)
+[Скриншоты](#screenshots) · [Сравнение с другими мессенджерами](docs/ru/COMPARISON.md) · [Полная таблица](docs/COMPARISON.md)
 
 ### Быстрый старт
 
