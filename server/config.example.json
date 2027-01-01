@@ -1,0 +1,23 @@
+{
+  "id": "default",
+  "ip": "0.0.0.0",
+  "port": 443,
+  "http_enable": true,
+  "domain": "chat.example.org",
+  "db_connection_string": "host=127.0.0.1 port=5432 dbname=patronus user=patronus password=REPLACE_ME sslmode=disable",
+  "db_schema": "patronus_{id}",
+  "db_connection_pool_size": 16,
+  "file_storage_path": "/var/lib/patronus/files/{id}",
+  "file_ttl_seconds": 604800,
+  "max_file_size": 0,
+  "max_storage_size": 0,
+  "members": [],
+  "tree_max_members": -1,
+  "prekey_rate_per_minute": 30,
+  "provisional_deposit_budget": 8,
+  "proxy_target": "",
+  "redirect_target": "",
+  "fcm_client_config_file": "",
+  "fcm_service_account_file": "",
+  "debug": false
+}

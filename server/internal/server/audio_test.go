@@ -224,7 +224,7 @@ func TestAudioOverSeparateWebSockets(t *testing.T) {
 	}
 }
 
-// Optional cross-language smoke test. See DEVELOPMENT.md for the Qt target.
+// Optional cross-language smoke test. See docs/en/DEVELOPMENT.md for the Qt target.
 func TestQtAudioTransport(t *testing.T) {
 	client := os.Getenv("PATRONUS_MEDIA_TEST_CLIENT")
 	if client == "" {

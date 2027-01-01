@@ -1,6 +1,6 @@
 # Contributing
 
-English
+## English
 
 Thank you for your interest in improving Patronus.
 
@@ -25,7 +25,14 @@ Contribution rules:
 4. If the change affects security, protocol behavior, storage, networking, or update logic, describe that explicitly.
 5. By submitting a contribution, you agree that the maintainers may review, edit, reject, or merge it into the official repository.
 
-Russian
+### Workflow
+
+1. Start a focused branch from `dev`, for example `git switch -c dev-repo dev`. Use a new branch name for each task. The maintainers integrate work in `dev` and publish from `main`.
+2. Follow the [build guide](BUILD.md) and [test instructions](docs/en/DEVELOPMENT.md). For Go changes run `(cd server && go test ./...)`. For C++ follow the root `.clang-format`.
+3. Give commits a short, descriptive subject. Keep both language versions and links in sync when changing documentation.
+4. Open a pull request against `dev` with the motivation and checks performed. Use [private reporting](SECURITY.md) for sensitive issues.
+
+## Русский
 
 Спасибо за интерес к развитию Patronus.
 
@@ -49,3 +56,10 @@ Russian
 3. Чётко описывайте проблему, решение и компромиссы.
 4. Если изменение затрагивает безопасность, поведение протокола, хранилище, сеть или логику обновлений, указывайте это явно.
 5. Отправляя вклад, вы соглашаетесь с тем, что сопровождающие проекта могут проверить, изменить, отклонить или включить его в официальный репозиторий.
+
+### Порядок работы
+
+1. Создайте отдельную ветку от `dev`, например `git switch -c dev-repo dev`. Выберите свободное имя под свою задачу. Изменения объединяются в `dev`, стабильная ветка — `main`.
+2. Сверьтесь с [инструкцией по сборке](BUILD.md) и [тестами](docs/ru/DEVELOPMENT.md). Для Go выполните `(cd server && go test ./...)`. Для C++ используйте настройки `.clang-format` из корня.
+3. Кратко опишите изменение в заголовке коммита. При правке документации проверьте обе языковые версии и ссылки.
+4. Откройте запрос на слияние в `dev`. Укажите цель и результаты проверки. Об уязвимостях сообщайте [приватно](SECURITY.md).

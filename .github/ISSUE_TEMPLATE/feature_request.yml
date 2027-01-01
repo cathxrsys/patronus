@@ -1,0 +1,20 @@
+name: Feature request · Предложение
+description: Discuss a change before implementation · Обсудить изменение до разработки
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do? · Какую задачу вы решаете?
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: Proposed behavior · Как это должно работать
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Privacy and compatibility · Приватность и совместимость
+      description: Mention any effects on existing users or servers · Как это затронет пользователей или серверы?

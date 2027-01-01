@@ -691,7 +691,7 @@ def main():
                 env[f"CAPTURE_{name.upper()}_ID"] = str(message_id)
             run()
             run("--mobile_preview")
-        output = ROOT / "screenshots"
+        output = ROOT / "docs" / "assets" / "screenshots"
         names = ("desktop-chat", "desktop-chat-media", "desktop-chat-files", "desktop-chat-formatting",
                  "desktop-call", "desktop-call-active", "mobile-chats", "mobile-chat",
                  "mobile-chat-media", "mobile-chat-files", "mobile-call", "mobile-call-active")

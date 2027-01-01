@@ -16,7 +16,10 @@ from urllib.parse import quote, urlencode, urlsplit
 
 
 PLATFORMS = {"windows": "Windows", "macos": "macOS (.pkg)", "linux": "Linux (клиент)",
-             "android": "Android", "server-linux": "Linux (сервер)"}
+             "android": "Android", "server-linux": "Linux (сервер AMD64)",
+             "server-linux-arm64": "Linux (сервер ARM64)"}
+SERVER_ASSETS = {"server-linux": "patronus-server-linux-amd64",
+                 "server-linux-arm64": "patronus-server-linux-arm64"}
 
 
 def arguments():
@@ -57,6 +60,14 @@ def release_files(args):
             path = Path(value).expanduser().resolve(strict=True)
             if not path.is_file():
                 raise ValueError(f"Ожидался файл: {path}")
+            if key in SERVER_ASSETS:
+                # The installer resolves these two names by CPU architecture.
+                with path.open("rb") as stream:
+                    header = stream.read(20)
+                machine = 183 if key == "server-linux-arm64" else 62
+                if (header[:6] != b"\x7fELF\x02\x01" or
+                        int.from_bytes(header[18:20], "little") != machine):
+                    raise ValueError(f"Неверный формат или архитектура для {key}: {path}")
             paths[key] = path
     if not paths:
         raise ValueError("Для обновления нужен хотя бы один файл.")
@@ -65,9 +76,14 @@ def release_files(args):
     names = {path: re.sub(r"[^A-Za-z0-9._-]+", "-", path.name).strip(".") or "update"
              for path in paths.values()}
     counts = Counter(name.casefold() for name in names.values())
-    used = {"manifest.json"}
+    used = {"manifest.json", *SERVER_ASSETS.values()}
     assets = {}
     for key, path in paths.items():
+        if key in SERVER_ASSETS:
+            if path in assets:
+                raise ValueError("Серверный бинарник указан как клиентский.")
+            assets[path] = SERVER_ASSETS[key]
+            continue
         if path in assets:
             continue
         name = names[path]
@@ -124,7 +140,22 @@ def encoded(value):
     return json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8") + b"\n"
 
 
+def protocol_version():
+    root = Path(__file__).resolve().parent
+    header = (root / "client/src/appversion.h").read_text(encoding="utf-8")
+    cmake = (root / "client/CMakeLists.txt").read_text(encoding="utf-8")
+    server = (root / "server/internal/protocol/protocol.go").read_text(encoding="utf-8")
+    client_version = re.search(r'#define PATRONUS_PROTOCOL_VERSION "(\d+)"', header)
+    build_version = re.search(r'PATRONUS_PROTOCOL_VERSION="(\d+)"', cmake)
+    server_version = re.search(r'\bProtocolVersion\s*=\s*"(\d+)"', server)
+    if not (client_version and build_version and server_version
+            and client_version[1] == build_version[1] == server_version[1]):
+        raise ValueError("Проверьте версии протокола клиента и сервера.")
+    return client_version[1]
+
+
 def publish(repo, version, notes, paths, assets):
+    protocol = protocol_version()
     token = github_token()
     endpoint = f"https://api.github.com/repos/{repo}/releases"
     tag = f"v{version}"
@@ -153,7 +184,7 @@ def publish(repo, version, notes, paths, assets):
             filename = asset["name"]
             url = f"https://github.com/{repo}/releases/download/{quote(tag, safe='')}/{quote(filename, safe='')}"
             uploaded[path] = {"url": url, "fileName": filename}
-        manifest = {"version": version, "notes": notes,
+        manifest = {"version": version, "protocolVersion": protocol, "notes": notes,
                     "artifacts": {key: uploaded[path] for key, path in paths.items()}}
         request(token, "POST", upload + "?name=manifest.json", encoded(manifest))
         release = request(token, "PATCH", f"{endpoint}/{draft['id']}",

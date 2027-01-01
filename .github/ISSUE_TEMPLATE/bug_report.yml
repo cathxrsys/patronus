@@ -1,0 +1,34 @@
+name: Bug report · Ошибка
+description: Report a reproducible problem · Сообщить о воспроизводимой ошибке
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security issues use [SECURITY.md](https://github.com/cathxrsys/patronus/blob/main/SECURITY.md). Remove passwords, contact codes, QR images, keys and tokens.
+
+        Об уязвимостях сообщайте по [инструкции](https://github.com/cathxrsys/patronus/blob/main/SECURITY.md). Уберите пароли, коды контактов, QR, ключи и токены.
+  - type: input
+    id: environment
+    attributes:
+      label: OS and versions · ОС и версии
+      description: Include client and server versions if known · Укажите версии клиента и сервера, если известны
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce · Шаги для повторения
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result · Ожидаемый результат
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result · Что произошло
+    validations:
+      required: true
