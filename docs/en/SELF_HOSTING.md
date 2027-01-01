@@ -2,6 +2,10 @@
 
 [Patronus](../../README.md) · [Русский](../ru/SELF_HOSTING.md) · [All settings](SERVER_CONFIG.md)
 
+Each communication channel is deployed independently. Clients then work with their own chosen server. Because of that, the system is not centered around a single universal server endpoint, and large-scale blocking is fundamentally harder than with centralized messengers.
+
+If you use the messenger seriously, deploy your own server.
+
 ## Install
 
 Use a Debian or Ubuntu host with systemd, AMD64 or ARM64, and sudo. For the simplest setup point a DNS name to this machine, make TCP 80 and 443 reachable and install `curl` and `ca-certificates` if missing.

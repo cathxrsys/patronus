@@ -2,11 +2,15 @@
 
 [Patronus](../../README.md) · [Русский](../ru/SECURITY_MODEL.md)
 
+The main idea of this messenger should be understood clearly: it is built around privacy and secrecy of correspondence first. Feature parity with mass-market messengers is not the primary goal. Confidentiality is.
+
 ## What the relay sees
 
 Clients encrypt messages, files, call media and profile information such as avatars, names and bios end to end. The relay can observe public keys, IP addresses, communication partners, timing and delivery information. It stores membership records, queued ciphertext, encrypted attachments and registered push tokens.
 
 The server can deliver encrypted messages to an offline recipient when they return. File retention defaults to seven days. The local profile holds the conversation history. Anyone controlling an unlocked endpoint may be able to read it.
+
+The ratchet layer in this project follows the same core principles as PQDH and Double Ratchet in Signal, adapted to this codebase and deployment model.
 
 ## Local data protection
 

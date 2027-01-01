@@ -27,3 +27,10 @@ In a [2024 study of Android apps](https://arxiv.org/pdf/2407.10589#page=10), Sig
 **Round video messages** are short videos recorded directly in chat, as in Telegram and WhatsApp. Regular video attachments count as **Media**. The Element / Matrix column covers the [official Element clients](https://github.com/element-hq/element-meta/issues/3373).
 
 In the Messages app, you can start a FaceTime audio or video call directly from a [one-on-one](https://support.apple.com/guide/iphone/iph7801d5771/ios) or [group](https://support.apple.com/guide/iphone/iph405ab67de/ios) iMessage chat.
+
+## Implementation notes for Patronus
+
+1. To [protect local data](SECURITY_MODEL.md#local-data-protection) on Linux, Windows or Android, set a password under **Settings → Security** on each device. This protection is off by default.
+2. Patronus prioritizes secrecy of message content over hiding the fact that communication took place.
+3. On Apple Silicon, use [the macOS package script](../../client/build_macos_release.sh) to build a `.pkg` installer.
+4. iOS remains a target platform, but the iPhone client will be implemented later because installing such an application on iPhone without the App Store is technically difficult.

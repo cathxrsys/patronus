@@ -3,8 +3,8 @@
 </p>
 <h1 align="center">Patronus</h1>
 <p align="center">
-  Private conversations on a server you choose.<br>
-  Личная переписка на сервере, который выбираете вы.
+  Reclaim your right to privacy in your correspondence and personal life<br>
+  Верните себе право на тайну переписки и личной жизни
 </p>
 <p align="center">
   <a href="#english"><b>English</b></a> · <a href="#русский"><b>Русский</b></a>
@@ -40,7 +40,11 @@
 
 ## English
 
-Patronus is a self-hosted messenger for one-to-one conversations. Messages, attachments, voice and video calls are end-to-end encrypted. You can create an account without a phone number or email address. A contact can invite you to their server by QR code.
+Patronus is a privacy-first end-to-end encrypted messenger built around one central idea: security and secrecy of correspondence come first.
+
+This project is not trying to imitate Telegram or WhatsApp. Its goal is to provide a communication channel that users can treat as maximally protected against interception, disclosure, and infrastructure-level pressure.
+
+Messages, attachments, voice and video calls are end-to-end encrypted. You can create an account without a phone number or email address. A contact can invite you to their server by QR code.
 
 [First conversation](docs/en/GETTING_STARTED.md) · [Host a server](#host-a-server) · [Comparison](docs/en/COMPARISON.md) · [Documentation](#documentation)
 
@@ -56,6 +60,8 @@ Patronus is a self-hosted messenger for one-to-one conversations. Messages, atta
 <a id="self-hosted-server"></a>
 
 ### Host a server
+
+The server is not a side feature. It is a core part of the architecture, and it should be self-hosted.
 
 Use Debian or Ubuntu with systemd on AMD64 or ARM64. For automatic TLS, point your domain to the host and allow TCP 80 and 443. You need `curl` and sudo access. [Review the installer](server_install.sh).
 
@@ -75,12 +81,18 @@ Use `sudo patronus-server status` to check the service. [Setup and management](d
 
 - The relay can observe IP addresses, which public keys communicate, timing and delivery information. It queues encrypted data for offline delivery. Android push via Firebase is optional.
 - The local database is unencrypted until you set a password. The current client can ignore TLS certificate errors. Review [security limitations](SECURITY.md) and the [security model](docs/en/SECURITY_MODEL.md).
-- **Beta** builds can change or regress. Update clients and servers together when the protocol changes. Current protocol **5** supports separate audio and video connections. Group conversations and iOS are unavailable.
-- Free for personal non-commercial use under the [restricted license](LICENSE). Check applicable local rules before use or deployment. [Contribute](CONTRIBUTING.md) · [Support Patronus](DONATE.md) · [Contact @cathxrsys](https://github.com/cathxrsys)
+- **Beta** builds can change or regress. Update clients and servers together when the protocol changes. Current protocol **5** supports separate audio and video connections. Group chats and the iOS client are not available yet. iOS remains a target platform.
+- The project is free of charge for non-commercial use. We do not charge subscription fees, we do not sell paid plans, and we want the code to remain open for independent security review and rapid improvement.
+
+[License](LICENSE) · [Disclaimer](#disclaimer) · [Contribute](CONTRIBUTING.md) · [Support Patronus](DONATE.md) · [Contact @cathxrsys](https://github.com/cathxrsys)
 
 ## Русский
 
-Patronus — мессенджер для общения один на один со своим сервером. Переписка, файлы, голосовые и видеозвонки защищены сквозным шифрованием. Для регистрации не нужны номер телефона и почта. Можно подключиться к серверу собеседника по QR-коду.
+Patronus — это мессенджер с приоритетом на безопасность и тайну переписки.
+
+Проект не пытается мимикрировать под Telegram или WhatsApp. Его задача — дать пользователю такой канал связи, который он может считать максимально защищённым от перехвата, раскрытия содержимого переписки и давления на инфраструктуру.
+
+Переписка, файлы, голосовые и видеозвонки защищены сквозным шифрованием. Для регистрации не нужны номер телефона и почта. Можно подключиться к серверу собеседника по QR-коду.
 
 [Первая переписка](docs/ru/GETTING_STARTED.md) · [Свой сервер](#свой-сервер) · [Сравнение](docs/ru/COMPARISON.md) · [Документация](#documentation)
 
@@ -94,6 +106,8 @@ Patronus — мессенджер для общения один на один �
 <a id="собственный-сервер"></a>
 
 ### Свой сервер
+
+Сервер здесь не второстепенная опция. Это ключевая часть архитектуры, и его можно и нужно разворачивать самостоятельно.
 
 Подойдёт Debian или Ubuntu с systemd на AMD64 или ARM64. Для автоматического TLS направьте домен на сервер и откройте TCP-порты 80 и 443. Понадобятся `curl` и права sudo. [Код установщика](server_install.sh).
 
@@ -113,8 +127,10 @@ sudo ./server_install.sh
 
 - Сервер видит IP-адреса, взаимодействующие публичные ключи, время активности и сведения о доставке. Он временно хранит зашифрованные данные для получателей вне сети. Push-уведомления Android через Firebase опциональны.
 - Пока пароль не задан, локальная база хранится в открытом виде. Текущий клиент может игнорировать ошибки сертификатов TLS. Подробнее в [ограничениях безопасности](SECURITY.md) и [модели защиты](docs/ru/SECURITY_MODEL.md).
-- **Бета-версия.** Возможны ошибки и изменения. При смене протокола обновляйте сервер и клиенты вместе. Текущая версия протокола **5** поддерживает отдельные соединения для аудио и видео. Групповых чатов и версии для iOS пока нет.
-- Бесплатно для личного некоммерческого использования на условиях [ограниченной лицензии](LICENSE). Перед использованием и развёртыванием проверьте местные требования. [Вклад в проект](CONTRIBUTING.md) · [Поддержать](DONATE.md) · [Связаться с @cathxrsys](https://github.com/cathxrsys)
+- **Бета-версия.** Возможны ошибки и изменения. При смене протокола обновляйте сервер и клиенты вместе. Текущая версия протокола **5** поддерживает отдельные соединения для аудио и видео. Групповых чатов и клиента для iOS пока нет. iOS остаётся целевой платформой.
+- Проект полностью бесплатен для некоммерческого использования. Мы не продаём подписки, не берём оплату за использование и хотим, чтобы код оставался открытым для независимого аудита безопасности и быстрого исправления найденных проблем.
+
+[Лицензия](LICENSE) · [Дисклеймер](#дисклеймер) · [Вклад в проект](CONTRIBUTING.md) · [Поддержать](DONATE.md) · [Связаться с @cathxrsys](https://github.com/cathxrsys)
 
 <a id="documentation"></a>
 
@@ -130,15 +146,35 @@ sudo ./server_install.sh
 | [Comparison and sources](docs/en/COMPARISON.md) | [Сравнение и источники](docs/ru/COMPARISON.md) |
 
 <details>
-<summary>Project, roadmap and terms · Проект, планы и условия</summary>
+<summary>Project and roadmap · Проект и дорожная карта</summary>
 
-**English.** This repository contains the Qt/C++ client, Go relay, shared libraries and build tools. Current priorities are reliability, privacy, simpler self-hosting and everyday usability. We welcome [sponsorship and partnerships](https://github.com/cathxrsys).
+### License and support
 
-The source is available for study, review, permitted builds and contributions to the official project. All rights reserved. Read the [license](LICENSE) before reuse or redistribution. You are responsible for checking local restrictions on possession, use and deployment.
+The source code is published under a restricted all-rights-reserved model for audit, source builds, and contributions to the official repository. See [LICENSE](LICENSE) and [CONTRIBUTING.md](CONTRIBUTING.md) for the exact rules.
 
-**Русский.** В репозитории собраны клиент на Qt/C++, сервер на Go, библиотеки и инструменты сборки. Приоритеты проекта — стабильность, приватность, простое развёртывание сервера и удобство повседневного общения. Мы открыты к [спонсорству и сотрудничеству](https://github.com/cathxrsys).
+We are also actively looking for foundations and institutions willing to sponsor the project and help move it into a more official and sustainable direction. [Contact @cathxrsys](https://github.com/cathxrsys)
 
-Исходники доступны для изучения, аудита, разрешённых сборок и вклада в официальный проект. Все права защищены. Перед повторным использованием или распространением изучите [лицензию](LICENSE). Ответственность за соблюдение местных ограничений на хранение, использование и развёртывание программы лежит на пользователе.
+### Roadmap
+
+1. Improve usability without weakening privacy.
+2. Reduce bug count and eliminate unstable behavior.
+3. Refactor critical parts of the codebase.
+4. Improve deployment ergonomics for self-hosted servers.
+5. Keep moving toward the practical standards people expect from a high-quality messenger.
+
+### Лицензия и поддержка
+
+Исходный код опубликован по ограниченной модели all rights reserved для аудита, сборки из исходников и вклада в официальный репозиторий. Точные правила смотрите в [LICENSE](LICENSE) и [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Мы также активно ищем фонды и организации, готовые проспонсировать проект и помочь вывести его в более официальное и устойчивое русло. [Связаться с @cathxrsys](https://github.com/cathxrsys)
+
+### Дорожная карта
+
+1. Повышать удобство использования без ослабления приватности.
+2. Снижать количество багов и убирать нестабильное поведение.
+3. Рефакторить критические части кодовой базы.
+4. Упрощать эксплуатацию self-hosted серверов.
+5. Продолжать приближать проект к практическим стандартам, которым должен соответствовать качественный мессенджер.
 
 </details>
 
@@ -182,3 +218,19 @@ The source is available for study, review, permitted builds and contributions to
 <a href="docs/assets/screenshots/mobile-call.png"><img src="docs/assets/screenshots/mobile-call.png" width="220" title="Incoming call · Входящий звонок" alt="Incoming call from qwecloud on mobile"></a>
 <a href="docs/assets/screenshots/mobile-call-active.png"><img src="docs/assets/screenshots/mobile-call-active.png" width="220" title="Active call · Во время звонка" alt="Mobile call with qwecloud showing the verification code and call controls"></a>
 </p>
+
+## Disclaimer
+
+In many countries, privacy of correspondence and private life is recognized as a basic right. Even so, we do not accept responsibility for possible violations of local law in jurisdictions where the use, possession, deployment, or operation of such software is restricted.
+
+Responsibility for using the program lies solely with the person who uses it.
+
+You are responsible for understanding your local laws before deploying or using this software.
+
+## Дисклеймер
+
+Хотя во многих странах тайна переписки и частная жизнь признаются базовым правом человека, мы не несем ответственности за возможные нарушения местного законодательства в юрисдикциях, где использование, хранение, развёртывание или эксплуатация такого программного обеспечения ограничены.
+
+Ответственность за использование программы лежит исключительно на том, кто её использует.
+
+Перед использованием или развёртыванием этого ПО вы обязаны самостоятельно проверить применимое к вам местное законодательство.

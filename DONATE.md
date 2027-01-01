@@ -1,8 +1,10 @@
-# Support Patronus · Поддержать Patronus
+# Donate
 
-[Star the repository · Поставить звезду](https://github.com/cathxrsys/patronus) · [Contribute · Участвовать](CONTRIBUTING.md)
+**[Support us — star the repo](https://github.com/cathxrsys/patronus)**
 
-## Donations · Пожертвования
+**[Поддержи нас — поставь звезду на репозиторий](https://github.com/cathxrsys/patronus)**
+
+## Addresses for crypto-support
 
 | Asset | Address |
 | --- | --- |
