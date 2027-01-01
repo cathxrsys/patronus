@@ -444,6 +444,7 @@ endif()
 qt_add_shaders(patronus avatar_shaders
     PREFIX "/"
     FILES shaders/videoCircle.frag shaders/avatarGradient.frag shaders/wallpaperGlass.frag shaders/glassBlur.frag
+          shaders/continuousRectangle.frag
 )
 
 file(GLOB EMOTE_IMAGES RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS "resources/emotes/*.webp")
@@ -469,6 +470,7 @@ qt_add_qml_module(patronus
         ChatFileRow.qml
         DesktopAttachments.qml
         WallpaperPreferences.qml
+        ChoiceMenu.qml
         SettingsComboBox.qml
         WallpaperControls.qml
         GlassPreferences.qml
@@ -507,7 +509,10 @@ qt_add_qml_module(patronus
         GlassBlur.qml
         GlassFieldSurface.qml
         WallpaperGlass.qml
+        ContinuousRectangle.qml
         PanelBorder.qml
+        CanvasPanelBorder.qml
+        Chevron.qml
         BackButton.qml
         RightBarButton.qml
         BoolSetting.qml
@@ -567,8 +572,6 @@ qt_add_qml_module(patronus
         resources/bell-off.svg
         resources/bell.svg
         resources/sliders.svg
-        resources/arrow_left.svg
-        resources/arrow-left-only.svg
         resources/navigation/add-active.svg
         resources/navigation/add.svg
         resources/navigation/chats-active.svg
@@ -646,7 +649,6 @@ qt_add_qml_module(patronus
         resources/cancel.svg
         resources/reply.svg
         resources/download.svg
-        resources/arrow-down.svg
         resources/arrow-down-left.svg
         resources/arrow-up-right.svg
         resources/burger.svg

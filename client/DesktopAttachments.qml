@@ -99,7 +99,7 @@ Popup {
     }
 
     Overlay.modal: Rectangle { color: Qt.alpha(popup.surface, 0.65) }
-    background: Rectangle {
+    background: ContinuousRectangle {
         color: popup.surface
         radius: 16
         PanelBorder { edgeColor: popup.host.messageBubbleRim }
@@ -168,7 +168,7 @@ Popup {
                     popup.playingIndex = playing ? -1 : index
                 }
 
-                Rectangle {
+                ContinuousRectangle {
                     id: art
                     anchors.verticalCenter: parent.verticalCenter
                     width: popup.compact ? height : parent.width
@@ -183,7 +183,7 @@ Popup {
                         maskThresholdMin: 0.5
                         maskSpreadAtMin: 1
                     }
-                    Rectangle {
+                    ContinuousRectangle {
                         id: mask
                         anchors.fill: parent
                         radius: art.radius
@@ -354,6 +354,7 @@ Popup {
             host: popup.host
             glass: popup.glass
             backdrop: popup.background
+            emojiBackdrop: body
             count: popup.entries.length
             onSend: text => popup.submit(text)
         }

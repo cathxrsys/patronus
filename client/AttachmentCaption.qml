@@ -8,6 +8,7 @@ Item {
     required property var host
     required property var glass
     required property Item backdrop
+    property Item emojiBackdrop: backdrop
     required property int count
     signal send(string caption)
 
@@ -221,6 +222,7 @@ Item {
     }
     EmojiPicker {
         id: picker
+        backdrop: bar.emojiBackdrop
         keyboardInMotion: AndroidSystemUi.keyboardAnimating
         parent: Platform.isDesktop ? smile : bar.host.contentItem
         x: Platform.isDesktop ? (bar.width - width) / 2 - smile.x : 8

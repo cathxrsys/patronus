@@ -55,7 +55,7 @@ Item {
                 maskSpreadAtMin: 1
             }
         }
-        Rectangle {
+        ContinuousRectangle {
             id: previewMask
             anchors.fill: parent
             radius: Math.min(18, width * 0.14)

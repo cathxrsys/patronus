@@ -1,4 +1,5 @@
 #version 440
+#extension GL_GOOGLE_include_directive : require
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(std140, binding = 0) uniform Block {
@@ -17,6 +18,8 @@ layout(std140, binding = 0) uniform Block {
 };
 layout(binding = 1) uniform sampler2D source;
 
+#include "continuousCorners.glsl"
+
 vec3 overBackdrop(vec4 sampleColor)
 {
     return sampleColor.rgb + backdrop.rgb * (1.0 - sampleColor.a);
@@ -27,17 +30,15 @@ void main()
     vec2 local = qt_TexCoord0 * panelSize;
     vec2 p = local - 0.5 * panelSize;
     float r = min(cornerRadius, 0.5 * min(panelSize.x, panelSize.y));
-    vec2 q = abs(p) - (0.5 * panelSize - r);
-    vec2 corner = max(q, vec2(0.0));
-    float distance = length(corner) + min(max(q.x, q.y), 0.0) - r;
-    float coverage = r == 0.0 ? 1.0 : 1.0 - smoothstep(-fwidth(distance), 0.0, distance);
-
-    vec2 normal = length(corner) > 0.001 ? normalize(corner) :
-                  (q.x > q.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
-    normal *= sign(p);
-    // A docked strip bends the backdrop along its horizontal edges.
+    vec2 normal;
+    float distance;
+    float coverage = 1.0;
     float bevelRadius = r;
-    if (r == 0.0) {
+    if (r > 0.0) {
+        distance = continuousCorner(p, 0.5 * panelSize, r, normal);
+        coverage = cornerCoverage(distance, fwidth(distance));
+    } else {
+        // A docked strip bends the backdrop along its horizontal edges.
         normal = vec2(0.0, sign(p.y));
         distance = abs(p.y) - panelSize.y * 0.5;
         bevelRadius = panelSize.y * 0.5;

@@ -1,6 +1,6 @@
 import QtQuick
 
-Rectangle {
+ContinuousRectangle {
     id: surface
     required property color baseColor
     required property color edgeColor

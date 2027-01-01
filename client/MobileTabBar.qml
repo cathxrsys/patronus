@@ -35,14 +35,14 @@ Item {
         cornerRadius: bar.height / 2
         backdrop: bar.host.theme.background
     }
-    Rectangle {
+    ContinuousRectangle {
         anchors.fill: parent
         radius: height / 2
         color: bar.glass.active ? "transparent" : bar.host.chatPanelSurface
         PanelBorder { edgeColor: bar.host.glassBorderColor }
     }
 
-    Rectangle {
+    ContinuousRectangle {
         visible: bar.activeTab !== null
         x: row.x + (bar.activeTab?.x ?? 0)
         y: row.y

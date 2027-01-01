@@ -823,7 +823,7 @@ Item {
         height: 44
         Accessible.name: qsTr("Return to call")
         onClicked: mainWindow.minimized = false
-        background: Rectangle {
+        background: ContinuousRectangle {
             radius: height / 2
             color: Qt.tint(mainWindow.theme.background, mainWindow.theme.minimumAccent)
             PanelBorder { edgeColor: mainWindow.theme.lowAccent }

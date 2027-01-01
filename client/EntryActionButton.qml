@@ -18,7 +18,7 @@ Button {
     opacity: enabled ? 1 : 0.48
     HoverHandler { cursorShape: Qt.PointingHandCursor }
     hoverEnabled: true
-    background: Rectangle {
+    background: ContinuousRectangle {
         radius: 8
         color: action.secondary ? "transparent" : action.fillColor
         opacity: action.down ? 0.8 : 1

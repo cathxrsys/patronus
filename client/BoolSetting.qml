@@ -25,9 +25,14 @@ RowLayout {
         color: accentColor
         Layout.alignment: Qt.AlignLeft
         Layout.fillWidth: true
+        Layout.fillHeight: true
+        verticalAlignment: Text.AlignVCenter
         font.family: geologicaFont.name
         font.weight: Font.Normal
         rightPadding: 10
+
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        TapHandler { onTapped: toggle.click() }
     }
 
     Switch {
@@ -37,13 +42,16 @@ RowLayout {
         Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
         padding: 0
         Accessible.name: settingText
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
         checked: Settings.getBoolSetting(settingName, defaultValue)
         onToggled: setting.toggled(checked)
         onCheckedChanged: Settings.setBoolSetting(settingName, checked)
 
-        readonly property color strokeColor: checked ? setting.accentColor : Qt.alpha(setting.accentColor, 0.32)
+        // Blend once so the track and thumb rim stay the same shade where they overlap.
+        readonly property color strokeColor: checked ? setting.accentColor
+            : Qt.tint(thumb.color, Qt.alpha(setting.accentColor, 0.32))
 
-        background: Rectangle {
+        background: ContinuousRectangle {
             visible: toggle.visualFocus
             radius: 8
             color: "transparent"

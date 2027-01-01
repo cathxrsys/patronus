@@ -16,6 +16,7 @@ import "EmojiData.js" as EmojiData
 // dynamic-scoping pattern BoolSetting/TextSetting already use.
 Popup {
     id: root
+    required property Item backdrop
     required property bool keyboardInMotion
 
     signal picked(string emoji)
@@ -50,6 +51,7 @@ Popup {
     property var filteredItems: null
     readonly property bool filtered: filteredItems !== null
 
+    popupType: Popup.Item
     padding: 0
     modal: false
     // Never takes focus — stealing it would drop the composer's soft keyboard.
@@ -134,16 +136,12 @@ Popup {
         }
     }
 
-    background: Rectangle {
-        radius: 12
-        // Same treatment as the composer pill: background+1% brightness, plus
-        // the tapered PanelBorder stroke (see PanelBorder.qml) instead of a
-        // flat uniform border.
-        color: mainWindow.mixColors(theme.background, Qt.rgba(1, 1, 1, 1), 0.01)
-
-        PanelBorder {
-            edgeColor: mainWindow.chatPanelBorderColor
-        }
+    background: MediaBubble {
+        host: mainWindow
+        glass: host.selectionGlass
+        backdrop: root.backdrop
+        glassEnabled: glass.active && (!root.reactionMode || glass.messageMenu)
+                      && GraphicsInfo.api !== GraphicsInfo.Software
     }
 
     contentItem: ColumnLayout {
@@ -203,12 +201,11 @@ Popup {
                     width: grid.cellWidth
                     height: grid.cellHeight
 
-                    Rectangle {
+                    ContinuousRectangle {
                         anchors.fill: parent
                         anchors.margins: 2
                         radius: root.filtered ? 0 : 7
-                        color: cellHover.hovered ? mainWindow.mixColors(theme.background, theme.accent, 0.14)
-                                                 : "transparent"
+                        color: cellHover.hovered ? Qt.alpha(theme.accent, 0.14) : "transparent"
                     }
                     readonly property bool inView: y + height > grid.contentY
                                                    && y < grid.contentY + grid.height
@@ -298,14 +295,13 @@ Popup {
                     Layout.preferredHeight: Platform.isMobile ? 34 : 30
                     readonly property bool active: root.currentKey === modelData.key
 
-                    Rectangle {
+                    ContinuousRectangle {
                         anchors.centerIn: parent
                         width: parent.height - 4
                         height: width
                         radius: 6
                         visible: parent.active || tabHover.hovered
-                        color: parent.active ? mainWindow.mixColors(theme.background, theme.accent, 0.18)
-                                             : mainWindow.mixColors(theme.background, Qt.rgba(1, 1, 1, 1), 0.05)
+                        color: parent.active ? Qt.alpha(theme.accent, 0.18) : "#0dffffff"
                     }
                     PickerEmote {
                         anchors.centerIn: parent
