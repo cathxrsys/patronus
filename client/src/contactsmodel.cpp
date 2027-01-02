@@ -2,6 +2,7 @@
 #include "contactsmodel.h"
 
 #include <QCoreApplication>
+#include <QRegularExpression>
 #include <QTimeZone>
 
 #include "databasemanager.h"
@@ -56,9 +57,10 @@ ContactsModel::ContactsModel(QObject* parent, DatabaseManager* dbManager)
             }
 
             contact.revoked = true;
+            contact.sessionVerified = false;
 
             const QModelIndex idx = index(contactIndex);
-            emit dataChanged(idx, idx, {RevokedRole});
+            emit dataChanged(idx, idx, {RevokedRole, SessionVerifiedRole});
             emit contactUpdated(contactIndex);
           });
 }
@@ -118,6 +120,8 @@ QVariant ContactsModel::data(const QModelIndex& index, int role) const {
       return contact.pubkeyFingerprint;
     case SessionFingerprintRole:
       return contact.sessionFingerprint;
+    case SessionVerifiedRole:
+      return contact.sessionVerified;
     case LastOnlineRole:
       return contact.lastOnline;
     case AboutMeRole:
@@ -155,6 +159,7 @@ QHash<int, QByteArray> ContactsModel::roleNames() const {
   roles[ReadedRole] = "readed";
   roles[PubkeyFingerprintRole] = "pubkeyFingerprint";
   roles[SessionFingerprintRole] = "sessionFingerprint";
+  roles[SessionVerifiedRole] = "sessionVerified";
   roles[LastOnlineRole] = "lastOnline";
   roles[AboutMeRole] = "aboutMe";
   roles[NameStyleRole] = "nameStyle";
@@ -216,6 +221,7 @@ QVariantMap ContactsModel::get(int index) const {
   map["readed"] = false;
   map["pubkeyFingerprint"] = "";
   map["sessionFingerprint"] = "";
+  map["sessionVerified"] = false;
   map["lastOnline"] = "";
   map["aboutMe"] = "";
   map["nameStyle"] = "";
@@ -244,6 +250,7 @@ QVariantMap ContactsModel::get(int index) const {
     map["readed"] = contact.readed;
     map["pubkeyFingerprint"] = contact.pubkeyFingerprint;
     map["sessionFingerprint"] = contact.sessionFingerprint;
+    map["sessionVerified"] = contact.sessionVerified;
     map["lastOnline"] = contact.lastOnline;
     map["aboutMe"] = contact.aboutMe;
     map["nameStyle"] = contact.nameStyle;
@@ -324,41 +331,59 @@ void ContactsModel::addAnonymousContact(const QString& serverId,
   addContact(contact);
 }
 
+bool ContactsModel::verifySession(const QString& server, const QString& peer,
+                                  const QString& displayed, const QString& entered) {
+  static const QRegularExpression separators(QStringLiteral("[-\\s]"));
+  const QString digits = QString(entered).remove(separators);
+  if (digits.size() != 20 || digits != QString(displayed).remove('-')) return false;
+  return acceptSessionManually(server, peer, displayed);
+}
+
+bool ContactsModel::acceptSessionManually(const QString& server, const QString& peer,
+                                          const QString& displayed) {
+  const int row = findContactIndex(server, peer);
+  if (!m_db || row < 0 || isSaved(row) || displayed.isEmpty() ||
+      m_contacts[row].revoked || m_contacts[row].sessionFingerprint != displayed ||
+      !m_db->verifySession(server, peer, displayed)) return false;
+  m_contacts[row].sessionVerified = true;
+  emit dataChanged(index(row), index(row), {SessionVerifiedRole});
+  emit contactUpdated(row);
+  return true;
+}
+
+bool ContactsModel::discardMismatchedSession(const QString& server, const QString& peer,
+                                              const QString& displayed) {
+  const int row = findContactIndex(server, peer);
+  if (!m_db || row < 0 || isSaved(row) || displayed.isEmpty() ||
+      m_contacts[row].revoked || m_contacts[row].sessionFingerprint != displayed ||
+      !m_db->discardMismatchedSession(server, peer, displayed)) return false;
+
+  // The worker has already committed the local deletion. Do not send a
+  // removal to the peer or queue a second delete against a future session.
+  removeLocalRow(row);
+  return true;
+}
+
+void ContactsModel::removeLocalRow(int row) {
+  const QString server = m_contacts[row].server;
+  const QString peer = m_contacts[row].pubkeyFingerprint;
+  beginRemoveRows({}, row, row);
+  m_contacts.removeAt(row);
+  endRemoveRows();
+  MainSignals::instance().contactRemovedIndex(row);
+  MainSignals::instance().emitContactRemovedLocally(server, peer);
+}
+
 void ContactsModel::removeContactByIndex(int index) {
   if (index < 0 || index >= m_contacts.count() || isSaved(index)) return;
-
-  beginRemoveRows(QModelIndex(), index, index);
-  const Contact contact = m_contacts[index];
-  m_contacts.removeAt(index);
-  endRemoveRows();
-
-  // emit contactRemoved(index);
-  MainSignals::instance().contactRemovedIndex(index);
-  MainSignals::instance().emitContactRemovedLocally(contact.server,
-                                                    contact.pubkeyFingerprint);
-
-  if (m_db) {
-    m_db->requestContactRemoval(contact.server, contact.pubkeyFingerprint);
-  }
+  if (m_db)
+    m_db->requestContactRemoval(m_contacts[index].server, m_contacts[index].pubkeyFingerprint);
+  removeLocalRow(index);
 }
 
 void ContactsModel::removeContactByPubKey(const QString& serverId,
                                           const QString& pubkey) {
-  const int contactIndex = findContactIndex(serverId, pubkey);
-  if (contactIndex < 0 || isSaved(contactIndex)) {
-    return;
-  }
-
-  beginRemoveRows(QModelIndex(), contactIndex, contactIndex);
-  m_contacts.removeAt(contactIndex);
-  endRemoveRows();
-
-  MainSignals::instance().contactRemovedIndex(contactIndex);
-  MainSignals::instance().emitContactRemovedLocally(serverId, pubkey);
-
-  if (m_db) {
-    m_db->requestContactRemoval(serverId, pubkey);
-  }
+  removeContactByIndex(findContactIndex(serverId, pubkey));
 }
 
 void ContactsModel::updateContact(const QString& serverId,

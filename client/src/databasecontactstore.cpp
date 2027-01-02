@@ -2,12 +2,27 @@
 
 #include <QDateTime>
 #include <QDebug>
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
 
 #include "nlohmann/json.hpp"
+#include "apppaths.h"
+#include "arcfile.h"
+#include "messagemodel.h"
 #include "qutils.h"
+
+namespace {
+QByteArray sessionUid(const dr::DoubleRatchet& session) {
+  const auto& id = session.get_uid();
+  return QByteArray(reinterpret_cast<const char*>(id.data()), id.size());
+}
+}  // namespace
 
 DatabaseContactStore::DatabaseContactStore(QSqlDatabase* database)
     : m_database(database) {}
@@ -82,6 +97,8 @@ QList<Contact> DatabaseContactStore::loadContactsBase() const {
         const auto peer = QByteArray::fromHex(contact.pubkeyFingerprint.toLatin1());
         contact.sessionFingerprint = QString::fromStdString(
             doubleRatchet.get_session_key_fingerprint(ownIdentity, qutils::to_vector(peer)));
+        contact.sessionVerified = !contact.revoked && !contact.sessionFingerprint.isEmpty() &&
+            query.value("verifiedSessionUid").toByteArray() == sessionUid(doubleRatchet);
       }
     }
 
@@ -147,7 +164,8 @@ bool DatabaseContactStore::storePendingSession(
       "serverAddress, doubleratchet, isPending, pendingRequest) "
       "VALUES (?, '', '', '', '', ?, ?, 1, ?) "
       "ON CONFLICT(serverAddress,pubKey) DO UPDATE SET "
-      "doubleratchet=excluded.doubleratchet, pendingRequest=excluded.pendingRequest "
+      "doubleratchet=excluded.doubleratchet, pendingRequest=excluded.pendingRequest, "
+      "verifiedSessionUid=NULL "
       "WHERE contacts.isPending = 1");
   query.addBindValue(peer);
   query.addBindValue(server);
@@ -202,10 +220,12 @@ bool DatabaseContactStore::saveDoubleRatchet(
 
   QSqlQuery query(*m_database);
   query.prepare("UPDATE contacts SET doubleratchet = ?, "
+                "verifiedSessionUid = CASE WHEN verifiedSessionUid = ? THEN verifiedSessionUid END, "
                 "isPending = CASE WHEN ? THEN 0 ELSE isPending END, "
                 "pendingRequest = CASE WHEN ? THEN NULL ELSE pendingRequest END "
                 "WHERE serverAddress = ? AND pubKey = ?");
   query.addBindValue(QString::fromStdString(doubleRatchet.to_json().dump()));
+  query.addBindValue(sessionUid(doubleRatchet));
   query.addBindValue(int(confirmed));
   query.addBindValue(int(confirmed));
   query.addBindValue(serverId);
@@ -216,6 +236,102 @@ bool DatabaseContactStore::saveDoubleRatchet(
     return false;
   }
   ratchets_.insert(key, new dr::DoubleRatchet(doubleRatchet));
+  return true;
+}
+
+// Resolve the displayed code again on the worker. A click on a stale page
+// must never grant trust to (or delete) the replacement session.
+QByteArray DatabaseContactStore::matchingSessionUid(
+    const QString& server, const QString& peer, const QString& displayed) const {
+  if (!ensureOpen() || displayed.isEmpty() || savedchat::matches(server, peer)) return {};
+  QSqlQuery query(*m_database);
+  if (!query.exec("SELECT value FROM blobvalues WHERE name='public_key'") || !query.next())
+    return {};
+  const auto own = qutils::to_vector(query.value(0).toByteArray());
+  query.finish();
+  const auto session = loadDoubleRatchet(server, peer);
+  const auto code = session.get_session_key_fingerprint(own, qutils::to_vector(peer));
+  if (code.empty() || QString::fromStdString(code) != displayed) return {};
+  return sessionUid(session);
+}
+
+bool DatabaseContactStore::verifySession(const QString& server, const QString& peer,
+                                         const QString& displayed) {
+  const auto uid = matchingSessionUid(server, peer, displayed);
+  if (uid.isEmpty()) return false;
+  QSqlQuery query(*m_database);
+  query.prepare("UPDATE contacts SET verifiedSessionUid=? WHERE serverAddress=? AND pubKey=? "
+                "AND isPending=0 AND revoked=0");
+  query.addBindValue(uid);
+  query.addBindValue(server);
+  query.addBindValue(peer);
+  return query.exec() && query.numRowsAffected() == 1;
+}
+
+bool DatabaseContactStore::discardMismatchedSession(
+    const QString& server, const QString& peer, const QString& displayed) {
+  if (matchingSessionUid(server, peer, displayed).isEmpty() || !m_database->transaction())
+    return false;
+  const QString root = apppaths::filesDirectory();
+  QSet<QString> files;
+  auto collect = [&](const QJsonObject& item) {
+    const auto relative = item.value("vault_path").toString();
+    if (!relative.isEmpty()) files.insert(root + '/' + relative);
+  };
+  const auto erase = [&] {
+    QSqlQuery query(*m_database);
+    auto run = [&](const QString& sql) {
+      if (!query.prepare(sql)) return false;
+      query.addBindValue(server);
+      query.addBindValue(peer);
+      return query.exec();
+    };
+    if (!run("DELETE FROM contacts WHERE serverAddress=? AND pubKey=? AND isPending=0 "
+             "AND revoked=0") || query.numRowsAffected() != 1) return false;
+    if (!run(QStringLiteral("SELECT content FROM messages WHERE serverAddress=? AND fromPubKey=? "
+             "AND type IN (%1,%2,%3)").arg(MessageModel::FILE).arg(MessageModel::AUDIO)
+                  .arg(MessageModel::ALBUM))) return false;
+    while (query.next()) {
+      const auto obj = QJsonDocument::fromJson(query.value(0).toByteArray()).object();
+      collect(obj);
+      for (const auto& item : obj.value("items").toArray()) collect(item.toObject());
+    }
+    if (!run("SELECT encrypted_path FROM pending_file_uploads WHERE server_id=? AND contact_pub_key=?"))
+      return false;
+    while (query.next()) files.insert(query.value(0).toString());
+    if (!run("SELECT items_json FROM pending_album_uploads WHERE server_id=? AND contact_pub_key=?"))
+      return false;
+    while (query.next()) {
+      const auto items = QJsonDocument::fromJson(query.value(0).toByteArray()).array();
+      for (const auto& value : items) {
+        const auto item = value.toObject();
+        files.insert(item.value("encrypted_path").toString());
+        collect(QJsonDocument::fromJson(item.value("file_data").toString().toUtf8()).object());
+      }
+    }
+    if (!run("SELECT cleanup FROM secret_views WHERE server=? AND peer=? AND cleanup IS NOT NULL"))
+      return false;
+    while (query.next()) files.insert(root + "/secret/" + query.value(0).toString());
+    return run("DELETE FROM messages WHERE serverAddress=? AND fromPubKey=?") &&
+           run("DELETE FROM pending_file_uploads WHERE server_id=? AND contact_pub_key=?") &&
+           run("DELETE FROM pending_album_uploads WHERE server_id=? AND contact_pub_key=?") &&
+           run("DELETE FROM secret_views WHERE server=? AND peer=?");
+  };
+  if (!erase() || !m_database->commit()) {
+    m_database->rollback();
+    return false;
+  }
+  ratchets_.remove({server, peer});
+  // Only encrypted chat blobs under our profile. Never follow a supplied
+  // external path or remove an export, a saved message or an unlocked original.
+  for (const auto& path : files) {
+    const QFileInfo file(path);
+    if (!arc::managed(path) || (file.absolutePath() != root + "/vault" &&
+        file.absolutePath() != root + "/secret") || QFileInfo(file.absolutePath()).isSymLink() ||
+        QFileInfo(root).isSymLink()) continue;
+    arc::forget(path);
+    if (file.exists() && !QFile::remove(path)) qWarning() << "Could not remove chat attachment";
+  }
   return true;
 }
 
@@ -320,7 +436,7 @@ void DatabaseContactStore::markContactRevoked(
 
   QSqlQuery query(*m_database);
   query.prepare(
-      "UPDATE contacts SET revoked = 1 WHERE serverAddress = :serverAddress "
+      "UPDATE contacts SET revoked = 1, verifiedSessionUid = NULL WHERE serverAddress = :serverAddress "
       "AND pubKey = :pubKey");
   query.bindValue(":serverAddress", serverId);
   query.bindValue(":pubKey", contactPubKey);

@@ -23,6 +23,8 @@ class DatabaseContactStore {
   bool contactExists(const QString& serverId,
                      const QString& pubKeyFingerprint) const;
   void clearRatchetCache() { ratchets_.clear(); }
+  bool verifySession(const QString& server, const QString& peer, const QString& displayed);
+  bool discardMismatchedSession(const QString& server, const QString& peer, const QString& displayed);
   bool storePendingSession(const QString& server, const QString& peer,
                            const dr::DoubleRatchet& session,
                            const QByteArray& pendingRequest);
@@ -44,6 +46,8 @@ class DatabaseContactStore {
 
  private:
   bool ensureOpen() const;
+  QByteArray matchingSessionUid(const QString& server, const QString& peer,
+                                const QString& displayed) const;
 
   // Confined to DatabaseWorker. Entries are owned by QCache and destroyed
   // on replacement, eviction, contact removal and profile close.

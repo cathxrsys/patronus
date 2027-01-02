@@ -47,6 +47,7 @@ struct Contact {
   bool readed = false;
   QString pubkeyFingerprint = "";
   QString sessionFingerprint;
+  bool sessionVerified = false;
   QString lastOnline;
   qint64 lastSeenAge = 0;
   QElapsedTimer presenceReceived;
@@ -91,6 +92,7 @@ class ContactsModel : public QAbstractListModel {
     ReadedRole,
     PubkeyFingerprintRole,
     SessionFingerprintRole,
+    SessionVerifiedRole,
     LastOnlineRole,
     AboutMeRole,
     NameStyleRole,
@@ -173,6 +175,12 @@ class ContactsModel : public QAbstractListModel {
   Q_INVOKABLE bool getRevoked(int index) const;
   Q_INVOKABLE QString getPubKeyFingerprint(int index) const;
   Q_INVOKABLE QString getSessionFingerprint(int index) const;
+  Q_INVOKABLE bool verifySession(const QString& server, const QString& peer,
+                                  const QString& displayed, const QString& entered);
+  Q_INVOKABLE bool acceptSessionManually(const QString& server, const QString& peer,
+                                          const QString& displayed);
+  Q_INVOKABLE bool discardMismatchedSession(const QString& server, const QString& peer,
+                                             const QString& displayed);
   Q_INVOKABLE QString getServer(int index) const;
   Q_INVOKABLE int getTimerValue(int index) const;
   Q_INVOKABLE QString getTimerValueS(int timerValue) const;
@@ -201,6 +209,7 @@ class ContactsModel : public QAbstractListModel {
 
  private:
   void moveContact(int from, int to);
+  void removeLocalRow(int row);
   QList<Contact> m_contacts;
   DatabaseManager* m_db;
 };

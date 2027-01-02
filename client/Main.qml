@@ -4292,6 +4292,41 @@ Window {
         }
     }
 
+    component UnverifiedLock: ControlsImpl.IconImage {
+        source: "resources/unlocked.svg"
+        sourceSize: Qt.size(48, 48)
+        Layout.preferredWidth: 15
+        Layout.preferredHeight: 15
+        Layout.alignment: Qt.AlignVCenter
+        color: theme.redAccent
+        Accessible.role: Accessible.Graphic
+        Accessible.name: qsTr("Unverified contact")
+    }
+
+    component VerificationAction: T.Button {
+        id: action
+        property bool primary: false
+        implicitWidth: label.implicitWidth + 26
+        implicitHeight: 34
+        hoverEnabled: true
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        background: ContinuousRectangle {
+            radius: height / 2
+            color: Qt.alpha(theme.accent, action.down ? 0.19 : action.hovered || action.visualFocus
+                            ? 0.14 : action.primary ? 0.09 : 0)
+        }
+        contentItem: Text {
+            id: label
+            text: action.text
+            color: action.primary ? theme.accent : Qt.alpha(theme.text, 0.75)
+            font.family: geologicaFont.name
+            font.pixelSize: 13
+            font.weight: Font.Medium
+            verticalAlignment: Text.AlignVCenter
+            horizontalAlignment: Text.AlignHCenter
+        }
+    }
+
     component GlassChatHeader: ContinuousRectangle {
         id: header
         required property bool floating
@@ -5644,6 +5679,14 @@ Window {
                 function onAvatarChanged() { mainPagePage.avatarRevision++ }
             }
             readonly property bool savedChatOpen: !!openContact?.savedChat
+            readonly property bool showVerification: !!openContact && !savedChatOpen
+                && !openContact.revoked && !openContact.sessionVerified
+
+            function openFingerprint() {
+                const c = openContact
+                if (!c || c.savedChat) return
+                stack.push(sessionFingerprintPage, { fromServer: c.server, fromPubKey: c.pubkeyFingerprint })
+            }
             function showInfoPane(rememberCurrent) {
                 if (savedChatOpen) return
                 if (chats.currentIndex !== -1)
@@ -6161,7 +6204,11 @@ Window {
                                         // No clip here: it would cut the unique name's glow at the
                                         // avatar side. Children still elide, so nothing overflows.
                                         RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 5
                                             StyledName { // firstname + lastname
+                                                Layout.minimumWidth: 0
+                                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                                 firstName: model.firstName
                                                 lastName: model.lastName
                                                 styleCss: model.nameStyle
@@ -6173,6 +6220,11 @@ Window {
                                                 Layout.preferredHeight: implicitHeight
                                                 elide: Text.ElideRight
                                             }
+                                            UnverifiedLock {
+                                                objectName: "listVerificationLock"
+                                                visible: !model.savedChat && !model.revoked && !model.sessionVerified
+                                            }
+                                            Item { Layout.fillWidth: true }
                                             Rectangle { // HACKED badge - contact's key was revoked as compromised
                                                 visible: model.revoked === true
                                                 Layout.alignment: Qt.AlignVCenter
@@ -6379,16 +6431,16 @@ Window {
                                 }
                             }
                         }
-                        Connections { // !
+                        Connections {
                             target: MainSignals
-                            function onContactRemovedIndex(index) {
-                                console.log("Contact removed at index: " + index)
-
-                                if (chats.currentIndex === index) {
-                                    mainPagePage.closeCurrentChat()
-                                    if (mainPagePage.isMobileLayout)
-                                        mainPagePage.resetMobileNavigation(mainPagePage.mobilePaneChats)
-                                }
+                            function onContactRemovedLocally(server, peer) {
+                                // The list may already have selected a different row.
+                                if (!messageModel.isCurrentChat(server, peer)) return
+                                if (messageModel.indexOfMessageId(voiceMessageManager.playingMessageId) >= 0)
+                                    voiceMessageManager.stopPlayback()
+                                if (!mainPagePage.closeCurrentChat()) messageModel.closeCurrentChat()
+                                if (mainPagePage.isMobileLayout)
+                                    mainPagePage.resetMobileNavigation(mainPagePage.mobilePaneChats)
                             }
                         }
                         Connections {
@@ -6775,11 +6827,93 @@ Window {
                                 }
                             }
                         }
-                        // Reveal the player below the pinned message.
-                        // Both glass layers sample only messagesContainer.
+                        // Keep the verification prompt between the pins and the voice player.
+                        Item {
+                            id: verificationPanel
+                            objectName: "verificationPanel"
+                            anchors.top: pinPanel.bottom
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            readonly property bool opened: mainPagePage.showVerification
+                            readonly property bool compact: width < verificationLabel.implicitWidth + verificationActions.implicitWidth + 70
+                            readonly property string code: mainPagePage.openContact?.sessionFingerprint ?? ""
+                            property bool failed: false
+                            onCodeChanged: failed = false
+                            clip: true
+                            height: opened ? verificationHeader.height + (verificationHeader.floating ? 6 : 0) : 0
+                            visible: height > 0
+                            enabled: opened
+                            Behavior on height {
+                                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                            }
+                            WallpaperGlass {
+                                anchors.fill: verificationHeader
+                                visible: verificationPanel.visible && glassPreferences.active
+                                preferences: glassPreferences
+                                backdropItem: messagesContainer
+                                cornerRadius: verificationHeader.radius
+                                sampleOrigin: Qt.point(verificationPanel.x + x, verificationPanel.y + y)
+                                backdrop: theme.background
+                            }
+                            GlassChatHeader {
+                                id: verificationHeader
+                                floating: chatHeaderRect.floating
+                                height: verificationPanel.compact ? 76 : 48
+                                radius: floating ? 24 : 0
+                                anchors.topMargin: verificationPanel.height - height
+                                Row {
+                                    x: verificationPanel.compact ? (parent.width - width) / 2
+                                                                 : verificationHeader.floating ? 18 : 12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.verticalCenterOffset: verificationPanel.compact ? -19 : 0
+                                    spacing: 8
+                                    Rectangle {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        visible: !verificationPanel.compact
+                                        width: 3
+                                        height: 24
+                                        radius: 1.5
+                                        color: theme.redAccent
+                                    }
+                                    Text {
+                                        id: verificationLabel
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: verificationPanel.failed ? qsTr("Could not save verification") : qsTr("Contact not verified")
+                                        color: verificationPanel.failed ? theme.redAccent : theme.text
+                                        font.family: geologicaFont.name
+                                        font.pixelSize: 14
+                                        font.weight: Font.Medium
+                                    }
+                                }
+                                Row {
+                                    id: verificationActions
+                                    x: verificationPanel.compact ? (parent.width - width) / 2 : parent.width - width - 8
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.verticalCenterOffset: verificationPanel.compact ? 13 : 0
+                                    spacing: 4
+                                    VerificationAction {
+                                        objectName: "skipVerification"
+                                        text: qsTr("Skip")
+                                        enabled: verificationPanel.code.length > 0
+                                        opacity: enabled ? 1 : 0.45
+                                        onClicked: {
+                                            const c = mainPagePage.openContact
+                                            if (c) verificationPanel.failed = !contactsModel.acceptSessionManually(
+                                                c.server, c.pubkeyFingerprint, verificationPanel.code)
+                                        }
+                                    }
+                                    VerificationAction {
+                                        objectName: "openVerification"
+                                        primary: true
+                                        text: qsTr("Verify")
+                                        onClicked: mainPagePage.openFingerprint()
+                                    }
+                                }
+                            }
+                        }
                         Item {
                             id: voicePanel
-                            anchors.top: pinPanel.bottom
+                            anchors.top: verificationPanel.bottom
                             anchors.left: parent.left
                             anchors.right: parent.right
                             clip: true
@@ -6933,20 +7067,31 @@ Window {
                                 anchors.left: parent.left
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 0
-                                StyledName { // contactNameText
-                                    id: contactNameText
+                                RowLayout {
                                     Layout.fillWidth: true
-                                    Layout.alignment: Qt.AlignVCenter
-                                    Layout.margins: 0
-                                    Layout.rightMargin: 20
-                                    Layout.preferredHeight: implicitHeight
-                                    firstName: mainPagePage.openContact?.firstName ?? ""
-                                    lastName: mainPagePage.openContact?.lastName ?? ""
-                                    styleCss: mainPagePage.openContact?.nameStyle ?? ""
-                                    fallbackColor: theme.halfAccent
-                                    pixelSize: 14
-                                    fontFamily: "Roboto"
-                                    elide: Text.ElideRight
+                                    Layout.minimumWidth: 0
+                                    spacing: 5
+                                    StyledName { // contactNameText
+                                        id: contactNameText
+                                        Layout.minimumWidth: 0
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                        Layout.fillWidth: true
+                                        Layout.alignment: Qt.AlignVCenter
+                                        Layout.margins: 0
+                                        Layout.preferredHeight: implicitHeight
+                                        firstName: mainPagePage.openContact?.firstName ?? ""
+                                        lastName: mainPagePage.openContact?.lastName ?? ""
+                                        styleCss: mainPagePage.openContact?.nameStyle ?? ""
+                                        fallbackColor: theme.halfAccent
+                                        pixelSize: 14
+                                        fontFamily: "Roboto"
+                                        elide: Text.ElideRight
+                                    }
+                                    UnverifiedLock {
+                                        objectName: "headerVerificationLock"
+                                        visible: mainPagePage.showVerification
+                                    }
+                                    Item { Layout.fillWidth: true }
                                 }
                                 Text { // lastOnlineText
                                     id: lastOnlineText
@@ -10548,19 +10693,11 @@ Window {
                                     visible: !mainPagePage.savedChatOpen
 
                                     readonly property string sessionFingerprint: mainPagePage.openContact?.sessionFingerprint ?? ""
-                                    enabled: sessionFingerprint.length > 0
-
                                     icon.source: "resources/key.svg"
                                     text: sessionFingerprint.length > 0
                                         ? qsTr("Session fingerprint:\n") + sessionFingerprint
                                         : qsTr("The fingerprint will appear after you exchange messages.")
-                                    onClicked: {
-                                        stack.push(sessionFingerprintPage, {
-                                            "fingerprint": infoSessionFingerprintButton.sessionFingerprint,
-                                            "fromServer": contactsModel.getServer(chats.currentIndex),
-                                            "fromPubKey" : contactsModel.getPubKeyFingerprint(chats.currentIndex)
-                                        })
-                                    }
+                                    onClicked: mainPagePage.openFingerprint()
                                 }
                                 ContactInfoButton {
                                     id: infoServerButton
@@ -10735,35 +10872,225 @@ Window {
         EntryPage {
             id: sessionPage
             objectName: "sessionFingerprintPage"
+            required property string fromServer
+            required property string fromPubKey
             property string fingerprint: ""
-            property string fromServer: ""
-            property string fromPubKey: ""
+            property string contactName: ""
+            property bool verified: false
+            property bool revoked: false
+            property bool entering: false
+            property string feedback: ""
+            readonly property bool available: fingerprint.length > 0 && !revoked && !AppSession.locked
 
             heading: qsTr("Session fingerprint")
-            detail: qsTr("This code changes when a new message chain starts. Compare it with your contact after all messages have arrived.")
+            detail: revoked ? qsTr("This contact’s key was revoked.")
+                : !fingerprint ? qsTr("The fingerprint will appear after you exchange messages.")
+                : verified ? qsTr("The code may change as you chat. You don’t need to verify this contact again.")
+                : qsTr("Compare the code with your contact in person or over another trusted channel after all messages arrive.")
 
-            Timer {
-                id: sessionCopiedTimer
-                interval: 1000
+            function refresh() {
+                const row = contactsModel.findContactIndex(fromServer, fromPubKey)
+                if (row < 0) {
+                    mismatchDialog.close()
+                    fingerprint = ""
+                    verified = false
+                    if (stack.currentItem === sessionPage) stack.pop()
+                    return
+                }
+                const c = contactsModel.get(row)
+                contactName = (c.firstName + " " + c.lastName).trim()
+                const changed = fingerprint !== c.sessionFingerprint
+                const statusChanged = verified !== c.sessionVerified || revoked !== c.revoked
+                revoked = c.revoked
+                verified = c.sessionVerified && !revoked
+                if (changed || statusChanged) {
+                    const interrupted = entering || mismatchDialog.visible
+                    sessionCopiedTimer.stop()
+                    mismatchDialog.close()
+                    codeField.clear()
+                    fingerprint = c.sessionFingerprint
+                    feedback = interrupted && changed && !revoked
+                        ? qsTr("The code changed. Compare the new code.") : ""
+                    if (verified || revoked) entering = false
+                }
             }
-
+            function checkCode() {
+                if (!available || verified || !entering) return
+                const digits = codeField.text.replace(/[-\s]/g, "")
+                if (!/^[0-9]{20}$/.test(digits)) {
+                    feedback = qsTr("Enter all 20 digits.")
+                    return
+                }
+                if (!contactsModel.verifySession(fromServer, fromPubKey, fingerprint, codeField.text))
+                    feedback = digits !== fingerprint.replace(/-/g, "")
+                        ? qsTr("The codes do not match. Check the digits and try again.")
+                        : qsTr("Could not save verification")
+            }
+            Component.onCompleted: refresh()
+            Timer { id: sessionCopiedTimer; interval: 1000 }
+            Connections {
+                target: contactsModel
+                function onContactUpdated(row) {
+                    if (row === contactsModel.findContactIndex(sessionPage.fromServer, sessionPage.fromPubKey))
+                        sessionPage.refresh()
+                }
+                function onModelReset() { sessionPage.refresh() }
+            }
             Connections {
                 target: MainSignals
-                function onSessionFingerprintChanged(serverId, contactKey, newFingerprint) {
-                    if (serverId === sessionPage.fromServer && contactKey === sessionPage.fromPubKey) {
-                        sessionCopiedTimer.stop()
-                        sessionPage.fingerprint = newFingerprint
+                function onContactRemovedLocally(server, peer) {
+                    if (server === sessionPage.fromServer && peer === sessionPage.fromPubKey)
+                        sessionPage.refresh()
+                }
+            }
+            fields: [
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 7
+                    ControlsImpl.IconImage {
+                        source: sessionPage.verified ? "resources/lock.svg" : "resources/unlocked.svg"
+                        color: sessionPage.verified ? "#38ce9d" : theme.redAccent
+                        Layout.preferredHeight: 18
+                        Layout.preferredWidth: 18
+                        sourceSize: Qt.size(48, 48)
+                    }
+                    Text {
+                        objectName: "verificationStatus"
+                        text: sessionPage.revoked ? qsTr("Key revoked")
+                            : sessionPage.verified ? qsTr("Contact verified") : qsTr("Contact not verified")
+                        color: sessionPage.verified ? "#38ce9d" : theme.redAccent
+                        font.family: geologicaFont.name
+                        font.weight: Font.Medium
+                        font.pixelSize: 14
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        text: !sessionPage.verified && sessionPage.contactName ? "·  " + sessionPage.contactName : ""
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        font.family: geologicaFont.name
+                        color: Qt.alpha(theme.text, 0.8)
+                        font.pixelSize: 14
+                    }
+                },
+                SettingsInput {
+                    id: codeField
+                    objectName: "verificationCode"
+                    visible: sessionPage.entering
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    accentColor: theme.accent
+                    baseColor: mainWindow.chatPanelSurface
+                    font.pixelSize: 16
+                    horizontalAlignment: length ? TextInput.AlignHCenter : TextInput.AlignLeft
+                    maximumLength: 40
+                    inputMethodHints: Qt.ImhDigitsOnly | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+                    placeholderText: qsTr("20-digit code from your contact")
+                    placeholderTextColor: Qt.alpha(theme.text, 0.55)
+                    onTextEdited: sessionPage.feedback = ""
+                    onAccepted: sessionPage.checkCode()
+                    onActiveFocusChanged: if (activeFocus) sessionPage.revealField(codeField)
+                },
+                PrivacyNote {
+                    visible: text.length > 0
+                    color: theme.redAccent
+                    text: sessionPage.feedback
+                },
+                EntryButton {
+                    objectName: "verifySessionButton"
+                    visible: !sessionPage.verified && !sessionPage.revoked
+                    enabled: sessionPage.available
+                    text: sessionPage.entering ? qsTr("Check code") : qsTr("Verify")
+                    onClicked: {
+                        if (sessionPage.entering) sessionPage.checkCode()
+                        else {
+                            sessionPage.entering = true
+                            sessionPage.feedback = ""
+                            codeField.focusForInput()
+                        }
+                    }
+                },
+                EntryButton {
+                    objectName: "manualVerification"
+                    visible: !sessionPage.verified && !sessionPage.revoked
+                    enabled: sessionPage.available
+                    text: qsTr("Skip verification")
+                    secondary: true
+                    onClicked: {
+                        if (!contactsModel.acceptSessionManually(sessionPage.fromServer, sessionPage.fromPubKey, sessionPage.fingerprint))
+                            sessionPage.feedback = qsTr("Could not save verification")
+                    }
+                },
+                PrivacyNote {
+                    visible: !sessionPage.verified && sessionPage.available && !sessionPage.entering
+                    color: Qt.alpha(theme.text, 0.68)
+                    text: qsTr("Skip marks this session as verified. Use it after comparing the codes manually.")
+                },
+                EntryButton {
+                    objectName: "mismatchedCodes"
+                    visible: sessionPage.available
+                    text: qsTr("Codes do not match")
+                    secondary: true
+                    colors: ({ accent: theme.redAccent, background: theme.background, text: theme.text })
+                    onClicked: {
+                        mismatchDialog.code = sessionPage.fingerprint
+                        mismatchDialog.open()
+                    }
+                }
+            ]
+
+            ChatConfirmation {
+                id: mismatchDialog
+                objectName: "mismatchDialog"
+                property string code
+                contentItem: ColumnLayout {
+                    spacing: 14
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Delete contact and chat?")
+                        font.family: geologicaFont.name
+                        font.pixelSize: 19
+                        font.weight: Font.DemiBold
+                        wrapMode: Text.Wrap
+                        color: theme.text
+                    }
+                    PrivacyNote {
+                        textFormat: Text.PlainText
+                        text: qsTr("This will permanently delete the chat with %1 and its attachments from this device. Both of you will need to remove the old session before reconnecting.").arg(sessionPage.contactName)
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        EntryButton {
+                            objectName: "cancelSessionDeletion"
+                            text: qsTr("Cancel")
+                            secondary: true
+                            onClicked: mismatchDialog.close()
+                        }
+                        EntryButton {
+                            objectName: "deleteMismatchedSession"
+                            text: qsTr("Delete")
+                            fillColor: theme.redAccent
+                            onClicked: {
+                                mismatchDialog.close()
+                                if (sessionPage.available && !contactsModel.discardMismatchedSession(
+                                        sessionPage.fromServer, sessionPage.fromPubKey, mismatchDialog.code))
+                                    sessionPage.feedback = qsTr("Could not delete the chat. Reopen it and try again.")
+                            }
+                        }
                     }
                 }
             }
 
             illustration: Column {
+                visible: sessionPage.fingerprint.length > 0
                 spacing: 16
                 Grid {
                     anchors.horizontalCenter: parent.horizontalCenter
                     columns: 10
                     spacing: 2
-                    readonly property int tileSize: Math.min(20, Math.max(1, Math.floor((parent.width - 18) / 10)))
+                    readonly property int tileSize: Math.min(sessionPage.wide ? 20 : 14,
+                                                             Math.max(1, Math.floor((parent.width - 18) / 10)))
                     Repeater {
                         model: sessionPage.fingerprintToColors(sessionPage.fingerprint)
                         Rectangle {

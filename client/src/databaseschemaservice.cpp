@@ -32,7 +32,7 @@ bool DatabaseSchemaService::ensureSchema(QSqlDatabase* database,
                      "PRIMARY KEY, value INTEGER)"),
       QStringLiteral("CREATE TABLE IF NOT EXISTS contacts (serverAddress TEXT "
                      "NOT NULL, pubKey TEXT NOT NULL, firstName TEXT, lastName "
-                     "TEXT, aboutMe TEXT, avatar BLOB, doubleratchet TEXT, "
+                     "TEXT, aboutMe TEXT, avatar BLOB, doubleratchet TEXT, verifiedSessionUid BLOB, "
                      "lastOnline TEXT, timerValue "
                      "INTEGER DEFAULT 0, nameStyle TEXT DEFAULT '', revoked "
                      "INTEGER NOT NULL DEFAULT 0, isPending INTEGER NOT NULL "
@@ -149,6 +149,11 @@ bool DatabaseSchemaService::ensureSchema(QSqlDatabase* database,
   }
 
   // Keep the signed, public request only until the first authenticated reply.
+  if (!database->record("contacts").contains("verifiedSessionUid") &&
+      !query.exec("ALTER TABLE contacts ADD COLUMN verifiedSessionUid BLOB")) {
+    if (lastError) *lastError = query.lastError().text();
+    return false;
+  }
   if (!database->record("contacts").contains("pendingRequest") &&
       !query.exec("ALTER TABLE contacts ADD COLUMN pendingRequest BLOB")) {
     if (lastError) *lastError = query.lastError().text();

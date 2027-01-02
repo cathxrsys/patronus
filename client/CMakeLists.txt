@@ -887,6 +887,14 @@ if(PATRONUS_PRIVACY_TESTS)
     target_include_directories(tst_profile PRIVATE src ../coreutils ${PATRONUS_THIRD_PARTY_INCLUDE_DIRS})
     target_link_libraries(tst_profile PRIVATE profile_sql ${SODIUM_LIBRARIES} ${OPUS_LIBRARIES})
     add_test(NAME profile COMMAND tst_profile)
+    add_executable(tst_verification tests/tst_verification.cpp src/databasecontactstore.cpp
+        src/databaseschemaservice.cpp src/apppaths.cpp src/arcfile.cpp src/secretstore.cpp
+        ../doubleratchet/doubleratchet.cpp ../doubleratchet/pqdh.cpp)
+    target_include_directories(tst_verification PRIVATE src ../coreutils ../corecrypto
+        ../doubleratchet ${PATRONUS_THIRD_PARTY_INCLUDE_DIRS})
+    target_link_libraries(tst_verification PRIVATE profile_sql Qt6::Gui
+        ${PATRONUS_INTERNAL_LIBS} ${PATRONUS_THIRD_PARTY_LIBS})
+    add_test(NAME verification COMMAND tst_verification)
 endif()
 
 if(WIN32)

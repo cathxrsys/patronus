@@ -503,6 +503,36 @@ FileTransferManager::FileTransferManager(ConnectionManager* connectionManager,
           &FileTransferManager::onMessageDeleteRequested);
   connect(&MainSignals::instance(), &MainSignals::mediaMessageReceived, this,
           &FileTransferManager::onMediaMessageReceived);
+  connect(&MainSignals::instance(), &MainSignals::contactRemovedLocally, this,
+          [this](const QString& server, const QString& peer) {
+    // Late transfer callbacks must not recreate a removed chat or send
+    // an old attachment after the same account has been added again.
+    auto matches = [&](const auto& item) {
+      return item.serverId == server && item.contactPubKey == peer;
+    };
+    if (m_deferredMedia.contains(server))
+      m_deferredMedia[server].removeIf([&](const auto& item) { return item.peer == peer; });
+    for (auto it = m_pendingStatuses.begin(); it != m_pendingStatuses.end();) {
+      if (!matches(it.value())) { ++it; continue; }
+      m_pendingRetryAlbumMessageIds.remove(it->messageId);
+      it = m_pendingStatuses.erase(it);
+    }
+    for (auto* album : std::as_const(m_activeAlbums)) {
+      if (!matches(*album)) continue;
+      album->failed = true;
+      album->persisted = false;
+    }
+    for (auto* upload : m_activeUploads.values()) {
+      if (matches(*upload)) {
+        upload->canceled = true;
+        if (upload->reply) upload->reply->abort();
+      }
+    }
+    for (auto* download : m_activeDownloads.values()) {
+      if (matches(*download))
+        cancelDownload(server, peer, download->messageId, download->albumIndex);
+    }
+  });
 }
 
 bool FileTransferManager::autoDownloadEnabledFor(
@@ -2688,7 +2718,7 @@ void FileTransferManager::failDownload(PendingBlobDownload* download,
     clearTransferState(download->serverId, download->contactPubKey,
                        download->messageId);
   }
-  if (!errorText.isEmpty()) {
+  if (!download->canceled && !errorText.isEmpty()) {
     postInfoMessage(download->serverId, download->contactPubKey, errorText);
   }
 
@@ -2696,6 +2726,11 @@ void FileTransferManager::failDownload(PendingBlobDownload* download,
 }
 
 void FileTransferManager::finishDownload(PendingBlobDownload* download) {
+  if (download->canceled) {
+    QFile::remove(download->finalPath);
+    failDownload(download, {});
+    return;
+  }
   if (!arc::isSecret(download->finalPath))
     arc::remember(download->finalPath, download->fileData.fileKey,
                   download->fileData.fileSize, download->fileData.fileName);

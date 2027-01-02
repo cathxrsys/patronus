@@ -590,6 +590,8 @@ class DatabaseManager : public QObject {
                                  const QString& pubKeyFingerprint);
 
   Q_INVOKABLE void requestContactsLoad();
+  bool verifySession(const QString& server, const QString& peer, const QString& displayed);
+  bool discardMismatchedSession(const QString& server, const QString& peer, const QString& displayed);
   Q_INVOKABLE void requestMessagesLoad(const QString& serverId,
                                        const QString& contactPubKey);
   Q_INVOKABLE void requestContactRemoval(const QString& serverId,

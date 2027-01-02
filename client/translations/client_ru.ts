@@ -524,6 +524,90 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Unverified contact</source>
+        <translation>Контакт не верифицирован</translation>
+    </message>
+    <message>
+        <source>Could not save verification</source>
+        <translation>Не удалось сохранить статус</translation>
+    </message>
+    <message>
+        <source>Contact not verified</source>
+        <translation>Контакт не верифицирован</translation>
+    </message>
+    <message>
+        <source>Skip</source>
+        <translation>Пропустить</translation>
+    </message>
+    <message>
+        <source>Verify</source>
+        <translation>Верифицировать</translation>
+    </message>
+    <message>
+        <source>This contact’s key was revoked.</source>
+        <translation>Собеседник отозвал свой ключ. Верификация недоступна.</translation>
+    </message>
+    <message>
+        <source>The code may change as you chat. You don’t need to verify this contact again.</source>
+        <translation>Во время переписки код может меняться. Заново подтверждать контакт не нужно.</translation>
+    </message>
+    <message>
+        <source>Compare the code with your contact in person or over another trusted channel after all messages arrive.</source>
+        <translation>Дождитесь доставки сообщений. Сверьте код лично или по другому доверенному каналу.</translation>
+    </message>
+    <message>
+        <source>The code changed. Compare the new code.</source>
+        <translation>Код изменился. Сверьте новый код.</translation>
+    </message>
+    <message>
+        <source>Enter all 20 digits.</source>
+        <translation>Введите все 20 цифр.</translation>
+    </message>
+    <message>
+        <source>The codes do not match. Check the digits and try again.</source>
+        <translation>Коды не совпадают. Проверьте цифры и попробуйте ещё раз.</translation>
+    </message>
+    <message>
+        <source>Key revoked</source>
+        <translation>Ключ отозван</translation>
+    </message>
+    <message>
+        <source>Contact verified</source>
+        <translation>Контакт верифицирован</translation>
+    </message>
+    <message>
+        <source>20-digit code from your contact</source>
+        <translation>20 цифр от собеседника</translation>
+    </message>
+    <message>
+        <source>Check code</source>
+        <translation>Проверить код</translation>
+    </message>
+    <message>
+        <source>Skip verification</source>
+        <translation>Пропустить верификацию</translation>
+    </message>
+    <message>
+        <source>Skip marks this session as verified. Use it after comparing the codes manually.</source>
+        <translation>Пропуск делает сессию доверенной. Нажмите, если уже сверили код вручную.</translation>
+    </message>
+    <message>
+        <source>Codes do not match</source>
+        <translation>Коды не совпадают</translation>
+    </message>
+    <message>
+        <source>Delete contact and chat?</source>
+        <translation>Удалить контакт и чат?</translation>
+    </message>
+    <message>
+        <source>This will permanently delete the chat with %1 and its attachments from this device. Both of you will need to remove the old session before reconnecting.</source>
+        <translation>Контакт «%1», переписка и вложения будут удалены с этого устройства без возможности восстановления. Чтобы начать заново, собеседнику тоже нужно удалить старый чат.</translation>
+    </message>
+    <message>
+        <source>Could not delete the chat. Reopen it and try again.</source>
+        <translation>Не удалось удалить чат. Откройте его заново и повторите попытку.</translation>
+    </message>
+    <message>
         <source>Open Patronus to check your connection.</source>
         <translation>Откройте Patronus, чтобы проверить подключение.</translation>
     </message>

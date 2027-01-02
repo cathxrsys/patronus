@@ -33,6 +33,14 @@ Update both clients before comparing codes. Older profiles lack the display valu
 
 Acknowledging `FORWARD_LIVE` deletes the queued item. The client acknowledges processed frames and leaves undecryptable messages in the mailbox. It retains digests of the last 128 accepted encrypted frames per contact to acknowledge identical retries after a lost ACK. Deleting a contact removes those digests.
 
+### Local verification
+
+Each session starts unverified. Compare all 20 digits in person or over another trusted channel. Choose **Verify** to enter the other person's code. **Skip** immediately grants the same trust and is intended for users who already compared the digits manually. A typing error leaves the chat intact. If the code changes while you type, compare the new code.
+
+The profile records the verified session UID against the server and contact identity key. Normal chain changes and restarts preserve trust. A new session starts over. Key revocation clears trust and prevents verification. The status stays local to the profile, including any full copy of it.
+
+**Codes do not match** asks for confirmation before removing the local contact, history, session and queued attachments. Exports and separate copies in Saved Messages and the Secret vault remain intact. This action leaves the other device alone. The other person must also remove the old chat before reconnecting.
+
 ## Voice and video calls over separate TCP connections
 
 Protocol 5 requires a coordinated client and server update. If a reverse

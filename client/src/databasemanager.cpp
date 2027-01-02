@@ -654,6 +654,23 @@ void DatabaseManager::enrichContactsWithAvatars(QList<Contact>* contacts) {
   }
 }
 
+bool DatabaseManager::verifySession(const QString& server, const QString& peer,
+                                    const QString& displayed) {
+  return runWorkerBlocking(m_worker, [&] {
+    return m_worker->m_contactStore.verifySession(server, peer, displayed);
+  });
+}
+
+bool DatabaseManager::discardMismatchedSession(const QString& server, const QString& peer,
+                                               const QString& displayed) {
+  const bool removed = runWorkerBlocking(m_worker, [&] {
+    return m_worker->m_contactStore.discardMismatchedSession(server, peer, displayed);
+  });
+  if (removed && m_avatarProvider)
+    m_avatarProvider->removeAvatar(AccountManager::contactAvatarId(server, peer));
+  return removed;
+}
+
 bool DatabaseManager::storePendingSession(
     const QString& server, const QString& peer,
     const dr::DoubleRatchet& session, const QByteArray& pendingRequest) {
