@@ -10,6 +10,13 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QMimeDatabase>
+#include <QEventLoop>
+#include <QImageReader>
+#include <QVideoSink>
+#ifdef Q_OS_ANDROID
+#include <QJniObject>
+#include <QCoreApplication>
+#endif
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -26,6 +33,7 @@
 
 #include "apppaths.h"
 #include "vaultmedia.h"
+#include "secretstore.h"
 #include <QTemporaryDir>
 #include "connectionmanager.h"
 #include "contactsmodel.h"
@@ -381,17 +389,56 @@ void BlobDownloadWorker::cleanupOutputFile(bool commit) {
 
 namespace {
 
+// Only the colour mosaic survives an acknowledged send. Do not retain a
+// full thumbnail and rely on a reversible UI blur to hide it.
+QString mosaic(const QString& path, bool video) {
+  QImage image;
+  if (video) {
+    QEventLoop loop;
+    QMediaPlayer player;
+    QVideoSink sink;
+    QObject::connect(&sink, &QVideoSink::videoFrameChanged, &loop,
+                     [&](const QVideoFrame& frame) {
+      if (!frame.isValid() || !image.isNull()) return;
+      image = frame.toImage();
+      loop.quit();
+    });
+    QObject::connect(&player, &QMediaPlayer::errorOccurred, &loop, &QEventLoop::quit);
+    player.setVideoSink(&sink);
+    player.setSource(QUrl::fromLocalFile(path));
+    player.play();
+    QTimer::singleShot(3000, &loop, &QEventLoop::quit);
+    if (image.isNull()) loop.exec();
+    player.stop();
+    player.setVideoSink(nullptr);
+  } else {
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    reader.setScaledSize({64, 64});
+    image = reader.read();
+  }
+  if (image.isNull()) return {};
+  const auto tiny = image.scaled(8, 8, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                          .convertToFormat(QImage::Format_RGB888);
+  const QByteArray rgb(reinterpret_cast<const char*>(tiny.constBits()), tiny.sizeInBytes());
+  return QString::fromLatin1(rgb.toBase64(QByteArray::Base64UrlEncoding));
+}
+
 BlobPreparationResult prepareEncryptedBlob(
     const QString& sourcePath, const QString& encryptedPath,
-    std::shared_ptr<QIODevice> source, const BlobProgressCallback& progressCallback) {
+    std::shared_ptr<QIODevice> source, SecretMedia secret, bool video,
+    const BlobProgressCallback& progressCallback) {
   BlobPreparationResult result;
   result.encryptedPath = encryptedPath;
 
   if (!source) source = arc::reader(sourcePath);
-  if (!source || !arc::seal(*source, encryptedPath, result.fileData.fileKey, progressCallback)) {
+  if (secret.active()) secret.preview = mosaic(sourcePath, video);
+  if (!source || !arc::seal(*source, encryptedPath, result.fileData.fileKey,
+                             progressCallback, secret.active() ? &secret.digest : nullptr)) {
     result.errorText = QObject::tr("Failed to encrypt the selected file");
     return result;
   }
+  result.secret = secret;
   result.fileData.fileName = QFileInfo(sourcePath).fileName();
   result.fileData.fileSize = source->size();
   result.fileData.localPath = encryptedPath;
@@ -494,6 +541,7 @@ void FileTransferManager::onMediaMessageReceived(const QString& serverId,
     if (!filemessage::deserializeAlbum(content, &album)) {
       return;
     }
+    if (album.secret.active()) return;
     for (int i = 0; i < album.items.size(); ++i) {
       if (!filemessage::hasLocalFile(album.items[i]) &&
           autoDownloadEnabledFor(album.items[i])) {
@@ -640,6 +688,11 @@ bool FileTransferManager::downloadFile(const QString& serverId,
       return false;
     }
     fileData = album.items[itemIndex];
+    if (album.secret.active()) {
+      if (!onReady.isCallable() || itemIndex != 0 || album.items.size() != 1) return false;
+      return startDownload(serverId, contactPubKey, messageId, itemIndex, fileData,
+                           onReady, false, true);
+    }
   } else if (!filemessage::deserialize(content, &fileData)) {
     postInfoMessage(serverId, contactPubKey, tr("File metadata is corrupted"));
     return false;
@@ -651,7 +704,8 @@ bool FileTransferManager::downloadFile(const QString& serverId,
 bool FileTransferManager::startDownload(
     const QString& serverId, const QString& contactPubKey, quint64 messageId,
     int itemIndex, const FileMessageData& fileData, const QJSValue& onReady,
-    bool saveToDownloads) {
+    bool saveToDownloads, bool secret) {
+  if (secret && saveToDownloads) return false;
   if (filemessage::hasLocalFile(fileData)) {
     if (saveToDownloads)
       emit saveToDownloadsRequested(fileData.localPath, fileData.fileName);
@@ -693,7 +747,7 @@ bool FileTransferManager::startDownload(
   download->albumIndex = itemIndex;
   download->saveToDownloads = saveToDownloads;
   if (onReady.isCallable()) download->readyCallbacks.append(onReady);
-  download->finalPath = arc::target();
+  download->finalPath = secret ? arc::secretTarget() : arc::target();
   download->workerThread = new QThread();
 
   const bool ignoreSslErrors =
@@ -1004,7 +1058,7 @@ void FileTransferManager::sendBlobMessage(
   upload->timestamp =
       static_cast<quint64>(QDateTime::currentDateTimeUtc().toSecsSinceEpoch());
   upload->messageType = messageType;
-  upload->encryptedPath = arc::target();
+  upload->encryptedPath = album && album->secret.active() ? arc::secretTarget() : arc::target();
   upload->fileData = initialFileData;
   if (upload->fileData.fileName.isEmpty()) {
     upload->fileData.fileName = sourceInfo.fileName();
@@ -1071,6 +1125,7 @@ void FileTransferManager::sendBlobMessage(
 
             upload->encryptedPath = result.encryptedPath;
             upload->fileData = result.fileData;
+            if (upload->album) upload->album->secret = result.secret;
             apppaths::removeStagedFile(upload->sourcePath);
             if (upload->messageType == MessageModel::AUDIO && arc::managed(upload->sourcePath)) {
               arc::forget(upload->sourcePath);
@@ -1083,7 +1138,8 @@ void FileTransferManager::sendBlobMessage(
             if (!preferredName.isEmpty()) {
               upload->fileData.fileName = preferredName;
             }
-            arc::remember(upload->encryptedPath, upload->fileData.fileKey,
+            if (!result.secret.active())
+              arc::remember(upload->encryptedPath, upload->fileData.fileKey,
                           upload->fileData.fileSize, upload->fileData.fileName);
             if (upload->canceled) {
               arc::forget(upload->encryptedPath);
@@ -1143,10 +1199,12 @@ void FileTransferManager::sendBlobMessage(
 
   watcher->setFuture(QtConcurrent::run(
       [this, recording, filePath, encryptedPath = upload->encryptedPath,
+       secret = album ? album->secret : SecretMedia{},
+       video = filemessage::isVideoMessage(initialFileData),
        serverId = upload->serverId, contactPubKey = upload->contactPubKey,
        messageId = upload->messageId]() {
         return prepareEncryptedBlob(
-            filePath, encryptedPath, recording,
+            filePath, encryptedPath, recording, secret, video,
             [this, serverId, contactPubKey, messageId, lastPercent = -1](
                 quint64 processedBytes, quint64 totalBytes) mutable {
               const qreal progress = totalBytes == 0
@@ -1495,9 +1553,41 @@ void FileTransferManager::sendAlbum(const QString& serverId,
                                     const QString& replyPreview,
                                     const QString& replyKind, bool replyIsOwn,
                                     const QList<bool>& asDocuments) {
+  queueAlbum(serverId, contactPubKey, filePaths, caption, replyTo, replyPreview,
+             replyKind, replyIsOwn, asDocuments, {});
+}
+
+bool FileTransferManager::sendSecretMedia(const QString& server, const QString& peer,
+    const QStringList& paths, const QStringList& originals, int seconds, const QString& caption) {
+  if (!SecretMedia::valid(seconds) || server.isEmpty() || peer.isEmpty() ||
+      savedchat::matches(server, peer) || paths.isEmpty()) return false;
+  for (const auto& path : paths) {
+    const QFileInfo f(path);
+    if (!f.isFile() || !f.isReadable() || f.isSymLink() || arc::managed(path) ||
+        !classifyFile(path)["isMedia"].toBool()) return false;
+  }
+  // Each selection has its own lifecycle, even when sent in one batch.
+  for (int i = 0; i < paths.size(); ++i) {
+    SecretMedia secret;
+    secret.seconds = seconds;
+#ifdef Q_OS_ANDROID
+    secret.original = originals.value(i);
+#else
+    Q_UNUSED(originals);
+    secret.original = QFileInfo(paths[i]).canonicalFilePath();
+#endif
+    queueAlbum(server, peer, {paths[i]}, i ? QString() : caption, 0, {}, {}, false, {false}, secret);
+  }
+  return true;
+}
+
+void FileTransferManager::queueAlbum(const QString& serverId, const QString& contactPubKey,
+    const QStringList& filePaths, const QString& caption, quint64 replyTo, const QString& replyPreview,
+    const QString& replyKind, bool replyIsOwn, const QList<bool>& asDocuments, const SecretMedia& secret) {
   // The same local path can be staged twice with different send modes.
   // Classify each entry once and use it for both the bubble and the upload.
   AlbumMessageData previewAlbum;
+  previewAlbum.secret = secret;
   previewAlbum.caption = caption;
   for (int i = 0; i < filePaths.size(); ++i) {
     const QString& path = filePaths[i];
@@ -1529,6 +1619,7 @@ void FileTransferManager::sendAlbum(const QString& serverId,
   album->messageId = m_messageModel->uniqId();
   album->timestamp =
       static_cast<quint64>(QDateTime::currentDateTimeUtc().toSecsSinceEpoch());
+  album->secret = secret;
   album->caption = caption;
   album->reply = ReplyInfo{replyTo, replyPreview, replyKind, replyIsOwn};
   album->totalItems = previewAlbum.items.size();
@@ -1539,7 +1630,7 @@ void FileTransferManager::sendAlbum(const QString& serverId,
 
   m_activeAlbums.insert(album->messageId, album);
   m_messageModel->addPendingAlbumMessage(
-      album->messageId, serverId, contactPubKey, caption,
+      album->messageId, serverId, contactPubKey, secret.active() ? tr("Secret media") : caption,
       filemessage::serializeAlbum(previewAlbum), album->timestamp,
       album->reply);
   m_messageModel->setFileTransferState(
@@ -1576,7 +1667,11 @@ nlohmann::json buildAlbumMessageJson(const AlbumMessageData& albumData,
                                      quint64 messageId, quint64 timestamp,
                                      const ReplyInfo& reply) {
   nlohmann::json messageJson;
-  messageJson["type"] = "album";
+  messageJson["type"] = albumData.secret.active() ? "secret_media" : "album";
+  if (albumData.secret.active()) {
+    messageJson["view_seconds"] = albumData.secret.seconds;
+    messageJson["mosaic"] = albumData.secret.preview.toStdString();
+  }
   messageJson["timestamp"] = static_cast<uint64_t>(timestamp);
   messageJson["message_id"] = static_cast<uint64_t>(messageId);
   if (!albumData.caption.isEmpty()) {
@@ -1620,6 +1715,7 @@ void FileTransferManager::finalizeAlbum(AlbumUpload* album) {
   }
 
   AlbumMessageData albumData;
+  albumData.secret = album->secret;
   albumData.caption = album->caption;
   albumData.items = album->items;
   const QByteArray content = filemessage::serializeAlbum(albumData);
@@ -1639,6 +1735,7 @@ void FileTransferManager::finalizeAlbum(AlbumUpload* album) {
   // picks unsent/undelivered rows back up on the next reconnect, same as
   // pending text messages already do.
   const QString previewText =
+      album->secret.active() ? tr("Secret media") :
       album->caption.isEmpty() ? tr("Album") : album->caption;
   m_db->addTypedMessage(album->messageId, album->serverId, album->contactPubKey,
                         previewText, MessageModel::MESSAGE_TYPE::ALBUM,
@@ -1652,7 +1749,7 @@ void FileTransferManager::finalizeAlbum(AlbumUpload* album) {
   if (requestId != 0) {
     m_pendingStatuses.insert(
         requestId, PendingMessageStatus{album->serverId, album->contactPubKey,
-                                        album->messageId});
+                                        album->messageId, album->secret.active()});
   }
 
   // The album is now a normal (isSended=0/1) message; if it was queued offline,
@@ -1716,6 +1813,7 @@ void FileTransferManager::persistAlbumUpload(AlbumUpload* album) {
   nlohmann::json itemsJson = nlohmann::json::array();
   for (int i = 0; i < album->items.size(); ++i) {
     nlohmann::json itemJson;
+    if (album->secret.active()) itemJson["secret"] = filemessage::localSecret(album->secret);
     itemJson["index"] = i;
     itemJson["message_id"] = static_cast<uint64_t>(
         i < album->itemMessageIds.size() ? album->itemMessageIds[i] : 0);
@@ -1790,7 +1888,7 @@ void FileTransferManager::retryPendingAlbumUploads(const QString& serverId) {
     bool valid = true;
     int needing = 0;
     for (const auto& itemJson : itemsJson) {
-      if (!itemJson.is_object()) {
+      if (!itemJson.is_object() || !filemessage::restoreSecret(itemJson, album->secret)) {
         valid = false;
         break;
       }
@@ -1842,12 +1940,13 @@ void FileTransferManager::retryPendingAlbumUploads(const QString& serverId) {
     // Re-add the optimistic bubble if it was lost (e.g. app restart).
     if (!m_messageModel->hasMessage(albumMessageId)) {
       AlbumMessageData previewAlbum;
+      previewAlbum.secret = album->secret;
       previewAlbum.caption = caption;
       for (const FileMessageData& item : album->items) {
         previewAlbum.items.append(item);
       }
       m_messageModel->addPendingAlbumMessage(
-          albumMessageId, serverId, contactPubKey, caption,
+          albumMessageId, serverId, contactPubKey, album->secret.active() ? tr("Secret media") : caption,
           filemessage::serializeAlbum(previewAlbum), timestamp, reply);
     }
     m_messageModel->setFileTransferState(
@@ -1951,8 +2050,7 @@ void FileTransferManager::startUploadRequest(PendingUpload* upload) {
                << "replyError=" << reply->error()
                << "isOpen=" << reply->isOpen();
 
-    if (upload->canceled &&
-        reply->error() == QNetworkReply::OperationCanceledError) {
+    if (upload->canceled) {
       qWarning() << "[FileTransferManager] [upload finished] Handling canceled "
                     "upload cleanup"
                  << "messageId=" << upload->messageId;
@@ -1980,6 +2078,51 @@ void FileTransferManager::startUploadRequest(PendingUpload* upload) {
   });
 }
 
+void FileTransferManager::clearSentSecret(const PendingMessageStatus& pending) {
+  const QVariantList identity{pending.serverId, pending.contactPubKey, pending.messageId};
+  const auto row = m_db->selectOne("SELECT content FROM messages WHERE serverAddress=? "
+      "AND fromPubKey=? AND id=? AND isOwn=1", identity).toMap();
+  AlbumMessageData album;
+  if (!filemessage::deserializeAlbum(row["content"].toByteArray(), &album) ||
+      !album.secret.active() || album.items.size() != 1) return;
+  const auto original = album.secret.original;
+  const auto digest = album.secret.digest;
+  const auto path = album.items.first().localPath;
+  if (!arc::isSecret(path) || !arc::managed(path)) return;
+  album.items.clear();
+  album.caption.clear();
+  album.secret.original.clear();
+  album.secret.digest.clear();
+  const auto content = filemessage::serializeAlbum(album);
+  if (!m_db->execute("UPDATE messages SET content=?,isSended=1 WHERE serverAddress=? "
+                     "AND fromPubKey=? AND id=? AND isOwn=1", QVariantList{content} + identity)) {
+    emit transferError(tr("Could not clear the sent media."));
+    return;
+  }
+  m_messageModel->completePendingAlbumMessage(pending.serverId, pending.contactPubKey,
+                                              pending.messageId, content);
+  arc::forget(path);
+  QFile::remove(path);
+#ifdef Q_OS_ANDROID
+  // Camera staging files have already been removed. Android owns the decision
+  // for gallery originals and presents its own deletion confirmation.
+  if (original.startsWith("content://media/")) {
+    const auto activity = QNativeInterface::QAndroidApplication::context();
+    activity.callMethod<void>("requestSecretDeletion", "(Ljava/lang/String;Ljava/lang/String;)V",
+        QJniObject::fromString(original).object(), QJniObject::fromString(QString::fromLatin1(digest.toHex())).object());
+  }
+#else
+  auto* watcher = new QFutureWatcher<bool>(this);
+  connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
+    if (!watcher->result()) emit transferError(tr("Sent, but the original file could not be deleted."));
+    watcher->deleteLater();
+  });
+  watcher->setFuture(QtConcurrent::run([original, digest] {
+    return secretstore::removeOriginal(original, digest);
+  }));
+#endif
+}
+
 void FileTransferManager::onRequestStateChanged(uint32_t requestId,
                                                 const QString& status) {
   if (!m_pendingStatuses.contains(requestId)) {
@@ -1987,6 +2130,10 @@ void FileTransferManager::onRequestStateChanged(uint32_t requestId,
   }
 
   const PendingMessageStatus pending = m_pendingStatuses.value(requestId);
+  if (pending.secret && (status == "received" || status == "delivered")) {
+    clearSentSecret(pending);
+    m_pendingStatuses[requestId].secret = false;
+  }
 
   if (status == QLatin1String("received")) {
     m_messageModel->updateMessageSentStatus(
@@ -2104,7 +2251,7 @@ void FileTransferManager::retryPendingAlbumMessages(const QString& serverId) {
     }
 
     AlbumMessageData albumData;
-    if (!filemessage::deserializeAlbum(contentBlob, &albumData)) {
+    if (!filemessage::deserializeAlbum(contentBlob, &albumData) || albumData.items.isEmpty()) {
       continue;
     }
 
@@ -2124,7 +2271,7 @@ void FileTransferManager::retryPendingAlbumMessages(const QString& serverId) {
 
     m_pendingRetryAlbumMessageIds.insert(messageId);
     m_pendingStatuses.insert(
-        requestId, PendingMessageStatus{serverId, contactPubKey, messageId});
+        requestId, PendingMessageStatus{serverId, contactPubKey, messageId, albumData.secret.active()});
   }
 }
 
@@ -2215,6 +2362,33 @@ void FileTransferManager::onMessageDeleteRequested(
     const auto root = filesDirectory();
     if (!root.isEmpty()) QDir(root + "/saved/" + QString::number(messageId)).removeRecursively();
     return;
+  }
+  // Secret messages use a one-item album with a distinct transfer ID.
+  // Deleting an unsent bubble must cancel that transfer and its offline retry.
+  if (auto* album = m_activeAlbums.value(messageId);
+      album && album->secret.active() && album->serverId == serverId &&
+      album->contactPubKey == contactPubKey) {
+    album->failed = true;
+    album->persisted = false;
+    for (auto* upload : m_activeUploads.values()) {
+      if (upload->album != album) continue;
+      upload->canceled = true;
+      if (upload->reply) upload->reply->abort();
+      break;
+    }
+  }
+  const auto queued = m_db->selectOne(
+      "SELECT items_json FROM pending_album_uploads WHERE server_id=? "
+      "AND contact_pub_key=? AND album_message_id=?",
+      {serverId, contactPubKey, messageId}).toMap();
+  if (!queued.isEmpty()) {
+    const auto json = nlohmann::json::parse(queued["items_json"].toByteArray().toStdString(),
+                                             nullptr, false);
+    if (json.is_array() && json.size() == 1 && json[0].contains("secret")) {
+      const auto path = QString::fromStdString(json[0].value("encrypted_path", std::string()));
+      m_db->deletePendingAlbumUpload(messageId, serverId);
+      if (arc::isSecret(path) && arc::managed(path)) QFile::remove(path);
+    }
   }
   // A deleted message must never trigger a deferred open or save.
   for (auto* download : std::as_const(m_activeDownloads)) {
@@ -2345,6 +2519,7 @@ void FileTransferManager::downloadToDownloads(const QString& serverId,
 
   AlbumMessageData album;
   if (filemessage::deserializeAlbum(content, &album) && !album.items.isEmpty()) {
+    if (album.secret.active()) return;
     for (int i = 0; i < album.items.size(); ++i) {
       startDownload(serverId, contactPubKey, messageId, i, album.items[i], {}, true);
     }
@@ -2521,8 +2696,9 @@ void FileTransferManager::failDownload(PendingBlobDownload* download,
 }
 
 void FileTransferManager::finishDownload(PendingBlobDownload* download) {
-  arc::remember(download->finalPath, download->fileData.fileKey,
-                download->fileData.fileSize, download->fileData.fileName);
+  if (!arc::isSecret(download->finalPath))
+    arc::remember(download->finalPath, download->fileData.fileKey,
+                  download->fileData.fileSize, download->fileData.fileName);
   if (download->albumIndex >= 0) {
     updateAlbumItemLocalPath(download->serverId, download->contactPubKey,
                              download->messageId, download->albumIndex,
@@ -2590,6 +2766,7 @@ void FileTransferManager::lockSession(bool full) {
         apppaths::removeStagedFile(upload->sourcePath);
         if (upload->messageType == MessageModel::AUDIO && arc::managed(upload->sourcePath))
           QFile::remove(upload->sourcePath);
+        if (upload->album) upload->album->secret = prepared.secret;
         upload->fileData.fileKey = prepared.fileData.fileKey;
         upload->fileData.fileSize = prepared.fileData.fileSize;
         upload->fileData.blobSize = prepared.fileData.blobSize;

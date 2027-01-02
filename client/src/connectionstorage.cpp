@@ -196,6 +196,13 @@ void ConnectionStorage::saveDoubleRatchet(
   m_db->setDoubleRatchet(serverId, contactPubKey, doubleRatchet);
 }
 
+bool ConnectionStorage::hasSecret(const QString& server, const QString& peer, quint64 mid) const {
+  return !m_db || !m_db->select(
+      "SELECT 1 FROM secret_views WHERE server=? AND peer=? AND mid=? UNION ALL "
+      "SELECT 1 FROM messages WHERE serverAddress=? AND fromPubKey=? AND id=? LIMIT 1",
+      {server, peer, mid, server, peer, mid}).isEmpty();
+}
+
 void ConnectionStorage::addTypedMessage(
     const quint64 messageId, const QString& serverId,
     const QString& contactPubKey, const QString& text, int messageType,

@@ -325,6 +325,8 @@ qt_add_executable(patronus
     src/wheelscroller.h
     src/apppaths.cpp
     src/arcfile.cpp
+    src/secretstore.cpp
+    src/secretvault.cpp
     src/vaultmigration.cpp
     src/vaultmedia.cpp
     src/databasecontactstore.cpp
@@ -444,7 +446,7 @@ endif()
 qt_add_shaders(patronus avatar_shaders
     PREFIX "/"
     FILES shaders/videoCircle.frag shaders/avatarGradient.frag shaders/wallpaperGlass.frag shaders/glassBlur.frag
-          shaders/continuousRectangle.frag
+          shaders/continuousRectangle.frag shaders/secretPreview.frag
 )
 
 file(GLOB EMOTE_IMAGES RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS "resources/emotes/*.webp")
@@ -551,6 +553,7 @@ qt_add_qml_module(patronus
         AttachmentCamera.qml
         AttachmentCaption.qml
         MediaBubble.qml
+        SecretPreview.qml
         EmojiCaret.qml
         FieldSelection.qml
         MessageBody.qml
@@ -879,7 +882,7 @@ endif()
 option(PATRONUS_PRIVACY_TESTS "Build profile security tests" OFF)
 if(PATRONUS_PRIVACY_TESTS)
     enable_testing()
-    add_executable(tst_profile tests/tst_profile.cpp src/arcfile.cpp src/vaultmigration.cpp
+    add_executable(tst_profile tests/tst_profile.cpp src/secretstore.cpp src/arcfile.cpp src/vaultmigration.cpp
         src/apppaths.cpp src/voicecliputils.cpp src/videonotefile.cpp)
     target_include_directories(tst_profile PRIVATE src ../coreutils ${PATRONUS_THIRD_PARTY_INCLUDE_DIRS})
     target_link_libraries(tst_profile PRIVATE profile_sql ${SODIUM_LIBRARIES} ${OPUS_LIBRARIES})

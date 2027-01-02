@@ -108,6 +108,8 @@ class MessageModel : public QAbstractListModel {
     ReplyKindRole,
     ReplyIsOwnRole,
     IsAlbumRole,
+    SecretSecondsRole,
+    SecretPreviewRole,
     AlbumItemsRole,
     AlbumProgressRole,
     PinnedRole,

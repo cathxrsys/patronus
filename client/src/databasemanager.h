@@ -594,6 +594,7 @@ class DatabaseWorker : public QObject {
                       const QList<Message>& messages);
 
  private:
+  friend class DatabaseManager;
   DatabaseContactStore m_contactStore;
   DatabaseMessageStore m_messageStore;
   QString m_dbPath;
@@ -616,6 +617,10 @@ class DatabaseManager : public QObject {
   ~DatabaseManager();
 
   bool cleanupPending() const { return m_cleanupPending; }
+  void accessVault(QByteArray current, QByteArray next, bool change,
+                   std::function<void(bool, QVariantList)> done);
+  bool consumeSecret(const QString& server, const QString& peer,
+                     quint64 id, const QString& path);
   bool openUnprotected();
   void closeDatabase();
   enum class Operation { Unlock, Verify, Change };

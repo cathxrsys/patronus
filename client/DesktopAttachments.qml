@@ -25,7 +25,8 @@ Popup {
         return compact ? (item.isMedia ? 64 : 44) : mediaHeight
     }
     signal addRequested()
-    signal sendRequested(var paths, bool asFiles, string caption)
+    property bool allowSecret: false
+    signal sendRequested(var paths, bool asFiles, string caption, int seconds)
 
     function present(serverId, peer, items, media, draft) {
         if (!items.length) return
@@ -63,10 +64,10 @@ Popup {
         return n === 1 ? qsTr("1 file selected") : qsTr("%n files selected", "", n)
     }
 
-    function submit(text) {
+    function submit(text, seconds) {
         if (!visible || !entries.length) return
         playingIndex = -1
-        sendRequested(entries.map(item => item.path), compact, text)
+        sendRequested(entries.map(item => item.path), compact, text, seconds)
     }
 
     function showMissingFile() {
@@ -196,6 +197,7 @@ Popup {
                         anchors.fill: parent
                         asynchronous: true
                         autoTransform: true
+                        cache: false
                         sourceSize.width: 800
                         fillMode: !popup.compact && popup.entries.length === 1
                                   ? Image.PreserveAspectFit : Image.PreserveAspectCrop
@@ -356,7 +358,9 @@ Popup {
             backdrop: popup.background
             emojiBackdrop: body
             count: popup.entries.length
-            onSend: text => popup.submit(text)
+            hintPreview: list
+            allowSecret: popup.allowSecret && !popup.compact && popup.entries.every(item => item.isMedia)
+            onSend: (text, seconds) => popup.submit(text, seconds)
         }
 
         RowLayout {

@@ -10,7 +10,9 @@ Item {
     required property Item backdrop
     property Item emojiBackdrop: backdrop
     required property int count
-    signal send(string caption)
+    property bool allowSecret: false
+    property Item hintPreview
+    signal send(string caption, int seconds)
 
     readonly property bool emojiOpen: picker.visible
     readonly property real keyboard: AndroidSystemUi.animatedKeyboardInsets ? AndroidSystemUi.keyboardHeight : 0
@@ -32,7 +34,7 @@ Item {
         hideInput()
         captionInput.clear()
     }
-    function submit() {
+    function submit(seconds = -1) {
         // Preserve the text still under composition (including a mid-line edit).
         const pos = captionInput.cursorPosition
         const caption = captionInput.preeditText.length
@@ -40,7 +42,7 @@ Item {
                 : emotes.plainText
         Qt.inputMethod.commit()
         hideInput()
-        send(caption.trim())
+        send(caption.trim(), seconds)
     }
     function focusEditor() {
         if (Platform.isMobile && picker.visible) return
@@ -98,11 +100,56 @@ Item {
                 }
             }
         }
+        BottomButton {
+            id: secretButton
+            visible: bar.allowSecret
+            width: 38
+            height: 46
+            anchors.right: parent.right
+            anchors.rightMargin: 46
+            anchors.bottom: parent.bottom
+            icon.source: "resources/lock.svg"
+            icon.width: 21
+            icon.height: 21
+            icon.color: bar.host.theme.accent
+            focusPolicy: Qt.NoFocus
+            Accessible.name: qsTr("Send secretly")
+            ToolTip {
+                id: secretHint
+                parent: bar.hintPreview || secretButton
+                popupType: Popup.Item
+                visible: Platform.isDesktop && secretButton.visible && secretButton.hovered
+                         && !secretButton.down && bar.enabled
+                delay: 350
+                text: secretButton.Accessible.name
+                x: bar.hintPreview ? parent.width - width - 8 : (parent.width - width) / 2
+                y: bar.hintPreview ? parent.height - height - 8 : -height - 6
+                horizontalPadding: 14
+                verticalPadding: 9
+                contentItem: Text {
+                    text: secretHint.text
+                    font.family: secretButton.font.family
+                    font.pixelSize: 14
+                    color: bar.host.theme.accent
+                }
+                background: MediaBubble {
+                    host: bar.host
+                    glass: bar.glass
+                    backdrop: bar.hintPreview || bar.backdrop
+                    glassEnabled: bar.glass.glassBubbles && GraphicsInfo.api !== GraphicsInfo.Software
+                }
+            }
+            onClicked: {
+                secretHint.close()
+                bar.hideInput()
+                bar.host.confirmSecretSend(bar)
+            }
+        }
         ScrollView {
             id: scroll
             anchors.fill: parent
             anchors.leftMargin: 44
-            anchors.rightMargin: 50
+            anchors.rightMargin: secretButton.visible ? 86 : 50
             anchors.topMargin: 4
             anchors.bottomMargin: 4
             contentWidth: width

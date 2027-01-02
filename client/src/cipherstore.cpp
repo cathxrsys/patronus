@@ -39,6 +39,7 @@ static bool readable(QSqlDatabase& db, const QByteArray& pass) {
          q.value(0).toString().startsWith("4.") &&
          q.exec("PRAGMA cipher_memory_security=ON") &&
          q.exec("PRAGMA trusted_schema=OFF") &&
+         q.exec("PRAGMA secure_delete=ON") &&
          q.exec("SELECT count(*) FROM sqlite_master") && q.next();
 }
 

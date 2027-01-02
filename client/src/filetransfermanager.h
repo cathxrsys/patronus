@@ -33,6 +33,7 @@ struct BlobPreparationResult {
   QString encryptedPath;
   QString errorText;
   FileMessageData fileData;
+  SecretMedia secret;
 };
 
 using BlobProgressCallback =
@@ -124,6 +125,9 @@ class FileTransferManager : public QObject {
       const QStringList& paths, bool asDocuments, const QString& caption,
       quint64 replyTo, const QString& replyPreview, const QString& replyKind,
       bool replyIsOwn);
+  Q_INVOKABLE bool sendSecretMedia(const QString& server, const QString& peer,
+                                    const QStringList& paths, const QStringList& originals,
+                                    int seconds, const QString& caption);
   // Sends one or more staged files as a single album message with an optional
   // caption. Each file is encrypted and uploaded independently; the album
   // message is emitted once every item has uploaded.
@@ -212,6 +216,7 @@ class FileTransferManager : public QObject {
     quint64 messageId = 0;
     quint64 timestamp = 0;
     QString caption;
+    SecretMedia secret;
     ReplyInfo reply;
     int totalItems = 0;
     int completedItems = 0;
@@ -274,10 +279,17 @@ class FileTransferManager : public QObject {
     QString serverId;
     QString contactPubKey;
     quint64 messageId = 0;
+    bool secret = false;
   };
 
   void sendFile(const QString& serverId, const QString& contactPubKey,
                 const QString& filePath);
+  void queueAlbum(const QString& serverId, const QString& contactPubKey,
+                  const QStringList& filePaths, const QString& caption,
+                  quint64 replyTo, const QString& replyPreview,
+                  const QString& replyKind, bool replyIsOwn,
+                  const QList<bool>& asDocuments, const SecretMedia& secret);
+  void clearSentSecret(const PendingMessageStatus& pending);
   void finalizeAlbum(AlbumUpload* album);
   void failAlbum(AlbumUpload* album, const QString& errorText);
   void updateAlbumUploadProgress(AlbumUpload* album);
@@ -345,7 +357,7 @@ class FileTransferManager : public QObject {
 
   bool startDownload(const QString& serverId, const QString& contactPubKey,
                      quint64 messageId, int itemIndex, const FileMessageData& file,
-                     const QJSValue& onReady, bool saveToDownloads);
+                     const QJSValue& onReady, bool saveToDownloads, bool secret = false);
   void updateDownloadProgress(PendingBlobDownload* download, qreal progress);
   void cleanupDownload(PendingBlobDownload* download);
   void failDownload(PendingBlobDownload* download, const QString& errorText);

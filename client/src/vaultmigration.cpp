@@ -24,7 +24,7 @@ bool owned(const QString& path) {
   if (base.isEmpty() || path != QDir::cleanPath(path) ||
       (!path.startsWith(base + "/files/") &&
        !path.startsWith(base + "/tmp/")) ||
-      path.startsWith(base + "/files/vault/") || QFileInfo(path).isSymLink())
+      isSecret(path) || path.startsWith(base + "/files/vault/") || QFileInfo(path).isSymLink())
     return false;
   const auto canonical = QFileInfo(base).canonicalFilePath();
   return !canonical.isEmpty() && QFileInfo(path).canonicalFilePath() ==

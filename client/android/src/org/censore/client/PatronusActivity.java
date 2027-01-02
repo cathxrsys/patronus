@@ -925,6 +925,53 @@ public class PatronusActivity extends QtActivity {
         }
     }
 
+    private final java.util.ArrayDeque<Uri> secretDeletes = new java.util.ArrayDeque<>();
+    private static final int DELETE_SECRET = 1004;
+
+    public void requestSecretDeletion(String source, String expected) {
+        final Uri uri = Uri.parse(source);
+        if (!"media".equals(uri.getAuthority()) || !"content".equals(uri.getScheme())) return;
+        new Thread(() -> {
+            try (java.io.InputStream stream = getContentResolver().openInputStream(uri)) {
+                java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+                byte[] chunk = new byte[65536];
+                int n;
+                while ((n = stream.read(chunk)) > 0) digest.update(chunk, 0, n);
+                String actual = String.format("%064x", new java.math.BigInteger(1, digest.digest()));
+                if (!actual.equals(expected)) throw new IOException("Media changed");
+                runOnUiThread(() -> {
+                    secretDeletes.add(uri);
+                    if (secretDeletes.size() == 1) confirmSecretDeletion();
+                });
+            } catch (Exception e) {
+                runOnUiThread(this::originalRetained);
+            }
+        }).start();
+    }
+
+    private void originalRetained() {
+        android.widget.Toast.makeText(this, "Original media was not deleted",
+                android.widget.Toast.LENGTH_LONG).show();
+    }
+
+    private void confirmSecretDeletion() {
+        if (secretDeletes.isEmpty()) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.app.PendingIntent prompt = MediaStore.createDeleteRequest(
+                        getContentResolver(), java.util.Collections.singletonList(secretDeletes.peek()));
+                startIntentSenderForResult(prompt.getIntentSender(), DELETE_SECRET, null, 0, 0, 0);
+                return;
+            }
+            if (getContentResolver().delete(secretDeletes.peek(), null, null) != 1)
+                originalRetained();
+        } catch (Exception e) {
+            originalRetained();
+        }
+        secretDeletes.poll();
+        confirmSecretDeletion();
+    }
+
     public void setScreenPrivacy(boolean secure) {
         runOnUiThread(() -> {
             if (secure) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -1206,6 +1253,12 @@ public class PatronusActivity extends QtActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == DELETE_SECRET) {
+            if (resultCode != RESULT_OK) originalRetained();
+            secretDeletes.poll();
+            confirmSecretDeletion();
+            return;
+        }
 
         if (requestCode == OPEN_FILES_REQUEST_CODE) {
             handleMultiFileResult(resultCode, data);

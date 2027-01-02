@@ -351,6 +351,7 @@ void DatabaseMessageStore::deleteMessage(const QString& serverId,
     return;
   }
 
+  const auto raw = loadMessageContentValue(serverId, contactPubKey, id);
   QSqlQuery query(*m_database);
   query.prepare(
       "DELETE FROM messages WHERE serverAddress = :serverAddress "
@@ -363,6 +364,18 @@ void DatabaseMessageStore::deleteMessage(const QString& serverId,
   if (!query.exec()) {
     qCritical() << "MessageStore deleteMessage failed:"
                 << query.lastError().text() << "\nQuery:" << query.lastQuery();
+    return;
+  }
+  // A consumed message has already moved out of this table. Only discard
+  // a still-pending encrypted download when manually deleting the message.
+  AlbumMessageData album;
+  if (raw.contains("\"secret\":") && filemessage::deserializeAlbum(raw, &album) &&
+      album.secret.active() && album.items.size() == 1) {
+    const auto path = album.items.first().localPath;
+    if (arc::isSecret(path) && arc::managed(path)) {
+      arc::forget(path);
+      QFile::remove(path);
+    }
   }
 }
 

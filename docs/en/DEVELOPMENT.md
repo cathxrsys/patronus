@@ -27,6 +27,15 @@ To place the two windows side by side, pass `--env PATRONUS_PREVIEW_X=120` to `o
 
 Quit the preview with **⌘Q**. Launch the app normally to return to the desktop layout. Release builds ignore the preview flag and position override.
 
+To run two Debug clients side by side, pass `--side-by-side` to both instances and use separate profile directories. The desktop window opens on the left and the phone preview on the right. Both `--mobile-preview` and `--mobile_preview` enable the preview.
+
+```sh
+profiles="$HOME/Library/Application Support/PatronusDebug"
+mkdir -p "$profiles/1" "$profiles/2"
+open -n --env "APPIMAGE=$profiles/1/Patronus" client/build/patronus.app --args --side-by-side
+open -n --env "APPIMAGE=$profiles/2/Patronus" client/build/patronus.app --args --side-by-side --mobile-preview
+```
+
 ## Bundled emoji artwork
 
 The client loads its emoji family from `client/resources/fonts/Emoji.ttf`. To switch artwork, replace that file with a compatible color OpenType font and update `Emoji-LICENSE.md` alongside it. The picker, message layout and composer use the family name embedded in the font. Regenerate the picker catalog with `python3 client/tools/gen_emoji.py /path/to/emoji-test.txt` using the Unicode emoji data version supported by the font.
@@ -141,6 +150,42 @@ open the same profile concurrently with an older client.
    resume. Restart while locked. Both modes must require the password on launch.
 5. Change the password, verify rejection of the old one and check media seeking
    and explicit export. Remove the password and check access on the next launch.
+
+### Secret media and Secret vault
+
+Use two disposable profiles with updated clients and **copies of test media**.
+The lock in the photo/video caption bar opens a separate send confirmation.
+On desktop an acknowledged secret send removes the original if its contents
+still match the upload. A gallery item on Android may require OS confirmation.
+A document picker can supply a copy without granting deletion of its source.
+
+Each photo or video uses its own encrypted `secret_media` payload. Older
+clients do not understand this type. The chat timer does not govern it.
+The sender retains an 8 × 8 colour preview after acknowledgement. On the first
+decoded frame the receiver atomically consumes the message in the profile.
+Closing the viewer removes the bubble and sends the deletion request to the
+sender. Pending requests are retried after reconnect. A forced quit counts as
+closing the viewer, so it cannot reset a timer.
+
+The vault uses the existing ARCFILE1 reader. Its separate key pair lets the
+receiver seal an untimed attachment's metadata and file key while the gallery
+is locked. The private key is wrapped with libsodium secretbox using an
+Argon2id key derived from the vault password. Removing the vault password
+leaves this key inside the profile without independent password protection.
+Unopened messages and unsent items still rely on normal profile protection.
+
+1. Enable a short chat timer, send one item in each viewing mode, and read
+   the chat without opening the attachments. All three should remain.
+2. Check that viewing starts the 3 or 10 second timer. Closing early should
+   also consume the item. Neither timed item should appear in the vault.
+3. Close the untimed photo offline. Verify sender removal after reconnect.
+   Check the square gallery, swipe, zoom, video playback and Delete in the
+   viewer menu. Verify that save actions are absent.
+4. Set a local password, change the vault password, and remove the local
+   password. Relaunch and verify only the new vault password opens the gallery.
+   Test leaving the section, minimizing the window and both client lock modes.
+5. Check Android and Windows capture protection on real devices. Capture
+   protection depends on the platform and cannot constrain a modified client.
 
 ### Two-client regression checks
 

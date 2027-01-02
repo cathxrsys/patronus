@@ -367,7 +367,31 @@ Window {
     // swipe between them. Each entry: { path, isVideo, title }. Used by albums
     // (all downloaded photos/videos) and, via openMediaViewer, by single media
     // messages (a one-item list).
-    function openMediaViewerList(items, startIndex) {
+    function requestSecret(server, peer, mid) {
+        if (mediaViewerPopup.visible || SecretVault.sensitive) return
+        fileTransferManager.downloadFile(server, peer, mid, 0, function() {
+            if (mediaViewerPopup.visible || AppSession.locked || stack.currentItem?.objectName !== "mainPage"
+                    || !messageModel.isCurrentChat(server, peer) || !mainWindow.active) return
+            const item = SecretVault.beginView(server, peer, mid)
+            if (item.path) mainWindow.openMediaViewerList([item], 0, "secret")
+        })
+    }
+
+    Connections {
+        target: fileTransferManager
+        function onTransferError(errorText) { AppNotifier.showNotification(qsTr("Secret media"), errorText) }
+    }
+    Connections {
+        target: SecretVault
+        function onDismiss() {
+            if (mediaViewerPopup.privateMode) {
+                mediaMenu.close()
+                mediaViewerPopup.close()
+            }
+        }
+    }
+
+    function openMediaViewerList(items, startIndex, mode = "") {
         if (!items || items.length === 0)
             return
 
@@ -389,6 +413,8 @@ Window {
         if (mediaViewerPopup.opened)
             mediaViewerPopup.close()
 
+        mediaViewerPopup.privateMode = mode
+        mediaViewerPopup.seconds = mode === "secret" ? items[0].seconds : 0
         mediaViewerPopup.mediaItems = list
         mediaViewerPopup.startIndex = idx
         mediaViewerPopup.open()
@@ -595,6 +621,7 @@ Window {
             mediaMenu.close()
             return true
         }
+        if (secretSendDialog.visible) { secretSendDialog.close(); return true }
         if (mediaViewerPopup.opened) {
             clearPendingExitBack()
             if (viewerCaption.visible && (viewerCaption.emojiOpen || viewerCaption.inset > 0))
@@ -784,6 +811,38 @@ Window {
     }
 
     readonly property alias codePixelSize: codePreferences.pixelSize
+
+    QtObject {
+        id: secretPreviewPreferences
+        readonly property var range: [0, 100]
+        readonly property int defaultDensity: 2
+        readonly property int defaultSmoothness: 33
+        property real position: 50
+        property int smoothness: defaultSmoothness
+        // Fine linear control up to the midpoint, then a quadratic ramp to 100%.
+        readonly property real density: position <= 50
+            ? defaultDensity * position / 50
+            : defaultDensity + (100 - defaultDensity) * Math.pow((position - 50) / 50, 2)
+        readonly property string densityLabel: String(Math.round(density * 100) / 100)
+            .replace(".", Qt.locale(languageChanger.currentLocale).decimalPoint) + "%"
+
+        function restore() {
+            // Store the actual percentage so existing settings retain their density.
+            const saved = Number(Settings.getTextSetting("secretDotDensity", "") || defaultDensity)
+            const value = Number.isFinite(saved) && saved >= 0 && saved <= 100 ? saved : defaultDensity
+            position = value <= defaultDensity
+                ? 50 * value / defaultDensity
+                : 50 + 50 * Math.sqrt((value - defaultDensity) / (100 - defaultDensity))
+            const fade = Number(Settings.getTextSetting("secretDotSmoothness", "") || defaultSmoothness)
+            smoothness = Number.isInteger(fade) && fade >= 0 && fade <= 100 ? fade : defaultSmoothness
+        }
+
+        function save() {
+            Settings.setTextSetting("secretDotDensity", String(density))
+            Settings.setTextSetting("secretDotSmoothness", String(smoothness))
+        }
+    }
+
     property bool smoothChatScrolling: false
     property bool accentIncomingMessages: false
     property bool useThemeCodeBackground: true
@@ -1018,6 +1077,84 @@ Window {
         }
     }
 
+    component ChatConfirmation: Popup {
+        parent: Overlay.overlay
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(390, mainWindow.width - 40)
+        padding: 20
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
+        background: ContinuousRectangle {
+            radius: 16
+            color: theme.background
+            PanelBorder { edgeColor: mainWindow.messageBubbleRim }
+        }
+    }
+
+    function confirmSecretSend(bar) {
+        secretSendDialog.bar = bar
+        secretInterval.currentIndex = 0
+        secretSendDialog.open()
+    }
+
+    ChatConfirmation {
+        id: secretSendDialog
+        property var bar: null
+        onClosed: bar = null
+        contentItem: ColumnLayout {
+            spacing: 12
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("Send secretly")
+                color: theme.accent
+                font.family: geologicaFont.name
+                font.pixelSize: 17
+                font.weight: Font.Medium
+            }
+            PrivacyNote { text: qsTr("Viewing timer") }
+            SettingsComboBox {
+                id: secretInterval
+                host: mainWindow
+                Accessible.name: qsTr("Viewing timer")
+                Layout.fillWidth: true
+                font.family: geologicaFont.name
+                accentColor: theme.accent
+                baseColor: theme.background
+                model: [qsTr("Off"), qsTr("3 seconds"), qsTr("10 seconds")]
+            }
+            PrivacyNote {
+                text: secretInterval.currentIndex === 0
+                    ? qsTr("After viewing, each item moves to the recipient’s Secret vault.")
+                    : qsTr("Each item disappears when time runs out or the viewer closes. It won’t go to the vault.")
+            }
+            PrivacyNote {
+                color: theme.redAccent
+                text: Platform.isAndroid
+                    ? qsTr("After sending, Android may ask to delete the originals. Files imported from other apps may remain there.")
+                    : qsTr("After sending, the selected originals will be deleted from this device. Only blurred previews will remain in chat.")
+            }
+            PrivacyNote { text: qsTr("Both clients must support secret media. Screen capture cannot always be blocked.") }
+            EntryButton {
+                text: qsTr("Send secretly")
+                enabled: !!secretSendDialog.bar?.visible && !AppSession.locked
+                onClicked: {
+                    const bar = secretSendDialog.bar
+                    const seconds = [0, 3, 10][secretInterval.currentIndex]
+                    secretSendDialog.close()
+                    if (bar?.allowSecret && bar.visible && bar.enabled && seconds !== undefined)
+                        bar.submit(seconds)
+                }
+            }
+            EntryButton {
+                secondary: true
+                text: qsTr("Cancel")
+                onClicked: secretSendDialog.close()
+            }
+        }
+    }
+
     Popup {
         id: openDocumentDialog
         property var document: null
@@ -1123,6 +1260,25 @@ Window {
         //   { path: <local path>, url: <file or avatar URL>, isVideo: bool, title: string }
         // A single media message opens a one-item list; an album opens with all
         // of its downloaded photos/videos so they can be swiped between.
+        property string privateMode: ""
+        property bool revealed: false
+        property int seconds: 0
+        function reveal() {
+            if (privateMode !== "secret" || revealed) return
+            if (!SecretVault.firstFrame()) {
+                close()
+                AppNotifier.showNotification(qsTr("Secret media"), qsTr("Could not open this media."))
+                return
+            }
+            revealed = true
+            if (seconds > 0) countdown.start()
+        }
+        Timer {
+            id: countdown
+            interval: 1000
+            repeat: true
+            onTriggered: if (mediaViewerPopup.seconds > 0) --mediaViewerPopup.seconds
+        }
         property var mediaItems: []
         property int startIndex: 0
 
@@ -1138,6 +1294,7 @@ Window {
         }
 
         function saveCurrent(gallery) {
+            if (privateMode) return
             const item = attachmentSource ? { path: attachmentSource.previewPath,
                                               title: currentTitle, isVideo: currentPage.isVideo }
                                           : mediaItems[mediaViewerSwipe.currentIndex]
@@ -1192,18 +1349,33 @@ Window {
             } else mediaViewerSwipe.setCurrentIndex(startIndex)
         }
 
+        // The popup has an exit animation. Drop decoded frames and stop audio
+        // synchronously at the deadline, before the animation can run.
+        onAboutToHide: {
+            if (privateMode) {
+                mediaItems = []
+                revealed = false
+                countdown.stop()
+            }
+        }
         onClosed: {
             if (attachmentSource) {
                 viewerCaption.clear()
                 attachmentSource.previewAt(-1)
             }
+            mediaMenu.close()
+            const viewingSecret = privateMode === "secret"
             attachmentSource = null
             mediaItems = []
+            countdown.stop()
+            revealed = false
+            privateMode = ""
+            if (viewingSecret) SecretVault.closeView()
             startIndex = 0
         }
 
         Overlay.modal: Rectangle {
-            color: mediaViewerPopup.attachmentSource ? "black" : Qt.rgba(0, 0, 0, 0.92)
+            color: mediaViewerPopup.attachmentSource || mediaViewerPopup.privateMode ? "black" : Qt.rgba(0, 0, 0, 0.92)
         }
 
         background: Item {}
@@ -1224,12 +1396,15 @@ Window {
                 bottomInset: 0
                 padding: 0
                 margins: 8
-                width: Math.max(saveMediaAction.implicitWidth,
+                width: deleteMediaAction.visible ? deleteMediaAction.implicitWidth : Math.max(saveMediaAction.implicitWidth,
                                 downloadMediaAction.visible ? downloadMediaAction.implicitWidth : 0)
                 background: GlassMenuBackground { menu: mediaMenu }
 
                 MyMenuItem {
                     id: saveMediaAction
+                    visible: !mediaViewerPopup.privateMode
+                    enabled: visible
+                    height: visible ? implicitHeight : 0
                     text: Platform.isMobile ? qsTr("Save to Gallery") : qsTr("Save as…")
                     iconSource: Platform.isMobile ? "resources/photo.svg" : "resources/save.svg"
                     leftAlign: true
@@ -1240,7 +1415,8 @@ Window {
                 }
                 MyMenuItem {
                     id: downloadMediaAction
-                    visible: Platform.isMobile
+                    visible: Platform.isMobile && !mediaViewerPopup.privateMode
+                    enabled: visible
                     height: visible ? implicitHeight : 0
                     text: qsTr("Save to Downloads")
                     iconSource: "resources/download.svg"
@@ -1250,10 +1426,29 @@ Window {
                     colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
                     onTriggered: mediaViewerPopup.saveCurrent(false)
                 }
+                MyMenuItem {
+                    id: deleteMediaAction
+                    visible: mediaViewerPopup.privateMode === "vault"
+                    enabled: visible
+                    height: visible ? implicitHeight : 0
+                    text: qsTr("Delete")
+                    iconSource: "resources/remove.svg"
+                    isRed: true
+                    leftAlign: true
+                    colorRedAccent: theme.redAccent
+                    colorBackground: theme.background
+                    colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
+                    onTriggered: {
+                        const index = mediaViewerSwipe.currentIndex
+                        mediaViewerPopup.close()
+                        if (!SecretVault.remove(index))
+                            AppNotifier.showNotification(qsTr("Secret vault"), qsTr("Could not delete this item."))
+                    }
+                }
             }
 
             TapHandler {
-                enabled: Platform.isDesktop
+                enabled: Platform.isDesktop && mediaViewerPopup.privateMode !== "secret"
                 acceptedButtons: Qt.RightButton
                 onTapped: function(point) {
                     mediaMenu.popup(point.position.x, point.position.y)
@@ -1333,10 +1528,11 @@ Window {
                 glass: glassPreferences
                 backdrop: galleryPages
                 count: 1
-                onSend: text => {
+                allowSecret: !!mediaViewerPopup.attachmentSource?.allowSecret && !mediaViewerPopup.attachmentSource.documents
+                onSend: (text, seconds) => {
                     const item = mediaViewerPopup.currentAttachment
                     if (item && !galleryPages.moving)
-                        mediaViewerPopup.attachmentSource.attach(text, item)
+                        mediaViewerPopup.attachmentSource.attach(text, item, seconds)
                 }
             }
             Text {
@@ -1380,7 +1576,11 @@ Window {
                             anchors.leftMargin: 14
                             anchors.rightMargin: 14
                             verticalAlignment: Text.AlignVCenter
-                            text: mediaViewerPopup.currentTitle || qsTr("Media")
+                            text: mediaViewerPopup.privateMode === "secret"
+                                ? (mediaViewerPopup.seconds ? qsTr("%1 s").arg(mediaViewerPopup.seconds) + " · " : "")
+                                  + (mediaViewerPopup.revealed && mediaViewerPopup.currentTitle || qsTr("Secret media"))
+                                : mediaViewerPopup.privateMode === "vault" ? qsTr("Secret vault")
+                                : mediaViewerPopup.currentTitle || qsTr("Media")
                             textFormat: Text.PlainText
                             color: mainWindow.theme.accent
                             font.pixelSize: 14
@@ -1416,7 +1616,8 @@ Window {
                     }
 
                     BottomButton {
-                        visible: Platform.isMobile
+                        visible: mediaViewerPopup.privateMode === "vault"
+                                 || (Platform.isMobile && mediaViewerPopup.privateMode !== "secret")
                         Layout.preferredWidth: 44
                         Layout.preferredHeight: 44
                         background: MediaBubble {
@@ -1461,6 +1662,8 @@ Window {
             Item {
                 id: page
 
+                readonly property bool canShow: mediaViewerPopup.privateMode !== "secret" || mediaViewerPopup.revealed
+                readonly property bool loadPage: mediaViewerPopup.privateMode !== "vault" || isCurrentPage
                 readonly property var picker: mediaViewerPopup.attachmentSource
                 readonly property var entry: picker ? picker.previewItem(index) : null
                 readonly property bool isVideo: picker ? !!entry && entry.video : modelData.isVideo === true
@@ -1483,7 +1686,7 @@ Window {
                 Loader {
                     id: imageLoader
                     anchors.fill: parent
-                    active: !page.isVideo && (!page.picker || !!page.mediaUrl.toString())
+                    active: page.loadPage && !page.isVideo && (!page.picker || !!page.mediaUrl.toString())
                     visible: active
                     sourceComponent: Item {
                         id: zoomer
@@ -1532,6 +1735,12 @@ Window {
                             smooth: true
                             mipmap: !Platform.isAndroid
                             source: page.mediaUrl
+                            visible: page.canShow
+                            onStatusChanged: {
+                                if (status === Image.Ready) mediaViewerPopup.reveal()
+                                else if (status === Image.Error && mediaViewerPopup.privateMode === "secret")
+                                    mediaViewerPopup.close()
+                            }
                             autoTransform: true
                             sourceSize: page.picker ? Qt.size(3072, 3072) : Qt.size(-1, -1)
 
@@ -1626,18 +1835,26 @@ Window {
                 Loader {
                     id: videoLoader
                     anchors.fill: parent
-                    active: page.isVideo && (!page.picker || !!page.mediaUrl.toString())
+                    active: page.loadPage && page.isVideo && (!page.picker || !!page.mediaUrl.toString())
                     visible: active
                     sourceComponent: Item {
                         anchors.fill: parent
 
-                        AudioOutput { id: pageAudio; volume: 1.0 }
+                        AudioOutput { id: pageAudio; volume: 1.0; muted: !page.canShow }
+                        Connections {
+                            target: pageVideo.videoSink
+                            enabled: mediaViewerPopup.privateMode === "secret" && !mediaViewerPopup.revealed
+                            function onVideoFrameChanged() {
+                                if (pageVideo.videoSink.videoSize.width > 0) mediaViewerPopup.reveal()
+                            }
+                        }
                         MediaPlayer {
                             id: pagePlayer
                             property url inputUrl: page.mediaUrl
                             onInputUrlChanged: fileTransferManager.loadVideo(this, inputUrl)
                             audioOutput: pageAudio
                             videoOutput: pageVideo
+                            onErrorOccurred: if (mediaViewerPopup.privateMode === "secret") mediaViewerPopup.close()
                         }
 
                         Connections {
@@ -1656,6 +1873,7 @@ Window {
 
                         VideoOutput {
                             id: pageVideo
+                            visible: page.canShow
                             anchors.fill: parent
                             anchors.topMargin: 72
                             anchors.bottomMargin: 92
@@ -1815,7 +2033,8 @@ Window {
 
         Qt.callLater(updateSystemBarStyle)
     }
-    onVisibilityChanged: {
+    onVisibilityChanged: function(visibility) {
+        if (visibility === Window.Minimized || visibility === Window.Hidden) SecretVault.lock()
         isWindowMaximized = visibility === Window.Maximized || visibility === Window.FullScreen
     }
     // A modal popup can swallow Back before it reaches the root item.
@@ -3750,6 +3969,50 @@ Window {
         backdrop: theme.background
     }
 
+    // The update action and vault header share the same glass surface and label.
+    component GlassPill: T.Button {
+        id: pill
+        required property Item backdropItem
+        property Component leading
+        implicitWidth: Math.max(148, implicitContentWidth + 40)
+        implicitHeight: 44
+        HoverHandler {
+            enabled: pill.enabled
+            cursorShape: Qt.PointingHandCursor
+        }
+        background: ContinuousRectangle {
+            radius: height / 2
+            color: glassPreferences.active ? "transparent" : mainWindow.messageBubbleFill
+            NavGlass {
+                panel: parent
+                backdropItem: pill.backdropItem
+            }
+            PanelBorder { edgeColor: mainWindow.messageBubbleRim }
+        }
+        contentItem: Item {
+            implicitWidth: label.implicitWidth + (iconLoader.visible ? iconLoader.width + 8 : 0)
+            Row {
+                anchors.centerIn: parent
+                spacing: 8
+                Loader {
+                    id: iconLoader
+                    visible: !!sourceComponent
+                    anchors.verticalCenter: parent.verticalCenter
+                    sourceComponent: pill.leading
+                }
+                Text {
+                    id: label
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: pill.text
+                    color: theme.accent
+                    font.family: geologicaFont.name
+                    font.pixelSize: 15
+                    font.weight: Font.Medium
+                }
+            }
+        }
+    }
+
     // Each bubble refracts the same wallpaper texture, including while scrolling.
     component BubbleGlass: ShaderEffect {
         anchors.fill: parent
@@ -4570,6 +4833,7 @@ Window {
         target: AppSession
         function onLocking(full) {
             if (topPanel.openMenu) topPanel.openMenu.dismiss()
+            secretSendDialog.close()
             mediaViewerPopup.close()
             mediaViewerPopup.mediaItems = []
             mediaSaveDialog.close()
@@ -4905,22 +5169,6 @@ Window {
                 }
             }
 
-            component ChatConfirmation: Popup {
-                parent: Overlay.overlay
-                anchors.centerIn: Overlay.overlay
-                width: Math.min(390, mainWindow.width - 40)
-                padding: 20
-                modal: true
-                focus: true
-                closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-                Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
-                background: ContinuousRectangle {
-                    radius: 16
-                    color: theme.background
-                    PanelBorder { edgeColor: mainWindow.messageBubbleRim }
-                }
-            }
-
             ChatConfirmation {
                 id: chatActionDialog
                 property string server
@@ -5021,6 +5269,7 @@ Window {
                 glassPreferences.restore()
                 chatScrollPreferences.restore()
                 codePreferences.restore()
+                secretPreviewPreferences.restore()
                 voicePreferences.restore()
                 mainWindow.smoothChatScrolling = Settings.getBoolSetting("smoothChatScrolling", false)
                 mainWindow.accentIncomingMessages = Settings.getBoolSetting("accentIncomingMessages", false)
@@ -7012,6 +7261,7 @@ Window {
                                 property string messageKind: ""
                                 property string messagePreview: ""
                                 property bool messageReplyable: true
+                                property bool secret: false
                                 property bool messageDownloadable: false
                                 property var document: null
                                 property bool canAnnotate: false
@@ -7103,6 +7353,7 @@ Window {
                                 }
                                 BubbleMenu.Entry {
                                     text: qsTr("Copy")
+                                    offered: !sharedMessageMenu.secret
                                     onTriggered: ClipboardHelper.setText(sharedMessageMenu.messageText)
                                     iconSource: "resources/copy.svg"
                                 }
@@ -7352,13 +7603,14 @@ Window {
                                         sharedMessageMenu.messageIsOwn = isOwn
                                         sharedMessageMenu.messageKind = mainWindow.replyKindFor(model)
                                         sharedMessageMenu.messagePreview = mainWindow.replyPreviewFor(model)
-                                        sharedMessageMenu.canAnnotate = !isInfo && !(isOwn && model.fileTransferPending)
+                                        sharedMessageMenu.secret = model.secretSeconds >= 0
+                                        sharedMessageMenu.canAnnotate = !sharedMessageMenu.secret && !isInfo && !(isOwn && model.fileTransferPending)
                                         sharedMessageMenu.pinNotice = dateText.pinNotice
                                         if (dateText.pinNotice) sharedMessageMenu.messageText = dateText.text
                                         sharedMessageMenu.pinned = model.messagePinned
                                         sharedMessageMenu.reaction = model.ownReaction
                                         sharedMessageMenu.messageReplyable = !isInfo
-                                        sharedMessageMenu.messageDownloadable = isFile || isImage || isVideo || isAudio || isAlbum
+                                        sharedMessageMenu.messageDownloadable = !sharedMessageMenu.secret && (isFile || isImage || isVideo || isAudio || isAlbum)
                                         sharedMessageMenu.open()
                                     }
                                     // Behind the bubble so interactive media, links, text and
@@ -7706,6 +7958,55 @@ Window {
                                                         }
                                                     }
 
+                                                    Item {
+                                                        width: parent.width
+                                                        height: visible ? Math.min(width * 0.66, 220) : 0
+                                                        visible: model.secretSeconds >= 0
+                                                        Loader {
+                                                            anchors.fill: parent
+                                                            active: parent.visible
+                                                            sourceComponent: SecretPreview {
+                                                                mosaic: model.secretPreview || ""
+                                                                dotDensity: secretPreviewPreferences.density
+                                                                dotSmoothness: secretPreviewPreferences.smoothness
+                                                                fallbackColor: mainWindow.chatPanelSurface
+                                                                animate: delegateItem.isInViewport && !messagesList.covered
+                                                                         && !mediaViewerPopup.visible && !AppSession.locked
+                                                            }
+                                                        }
+                                                        Column {
+                                                            anchors.centerIn: parent
+                                                            spacing: 8
+                                                            ColorImage {
+                                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                                width: 28
+                                                                height: 28
+                                                                accentColor: "white"
+                                                                source: "resources/lock.svg"
+                                                            }
+                                                            Text {
+                                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                                color: "white"
+                                                                font.family: geologicaFont.name
+                                                                font.pixelSize: 14
+                                                                text: albumRoot.itemDownloading(0) ? qsTr("Downloading…")
+                                                                    : model.fileTransferPending ? model.fileTransferStatusText
+                                                                    : qsTr("Secret media") + (model.secretSeconds > 0 ? " · " + qsTr("%1 s").arg(model.secretSeconds) : "")
+                                                            }
+                                                        }
+                                                        MouseArea {
+                                                            id: secretArea
+                                                            anchors.fill: parent
+                                                            pressAndHoldInterval: mainPagePage.menuHoldMs
+                                                            cursorShape: isOwn ? Qt.ArrowCursor : Qt.PointingHandCursor
+                                                            onPressAndHold: mouse => delegateItem.holdMedia(secretArea, mouse)
+                                                            onClicked: mouse => {
+                                                                if (!mouse.wasHeld && !isOwn && !albumRoot.itemDownloading(0))
+                                                                    mainWindow.requestSecret(albumRoot.albumServer(), albumRoot.albumPubKey(), model.mid)
+                                                            }
+                                                        }
+                                                    }
+
                                                     // ---- Media grid ----
                                                     Item {
                                                         id: mediaGrid
@@ -7898,7 +8199,7 @@ Window {
                                                     MessageBody {
                                                         id: caption
                                                         width: parent.width
-                                                        visible: !!model.text
+                                                        visible: model.secretSeconds < 0 && !!model.text
                                                         host: mainWindow
                                                         backdrop: messagesContainer
                                                         mobile: Platform.isMobile
@@ -8533,7 +8834,8 @@ Window {
                             glass: glassPreferences
                             font.family: geologicaFont.name
                             onAddRequested: chatInputBar.pickAttachments(mediaMode)
-                            onSendRequested: (paths, asFiles, caption) => {
+                            allowSecret: !mainPagePage.savedChatOpen
+                            onSendRequested: (paths, asFiles, caption, seconds) => {
                                 if (chats.currentIndex < 0 || mainChatContainer.currentContactRevoked
                                         || server !== contactsModel.getServer(chats.currentIndex)
                                         || contact !== contactsModel.getPubKeyFingerprint(chats.currentIndex)) {
@@ -8541,9 +8843,12 @@ Window {
                                     return
                                 }
                                 const reply = replyDraft.active
-                                if (!fileTransferManager.sendFilesSeparately(server, contact, paths, asFiles, caption,
+                                const sent = seconds >= 0
+                                    ? fileTransferManager.sendSecretMedia(server, contact, paths, [], seconds, caption)
+                                    : fileTransferManager.sendFilesSeparately(server, contact, paths, asFiles, caption,
                                         reply ? replyDraft.replyToId : 0, reply ? replyDraft.preview : "",
-                                        reply ? replyDraft.kind : "", reply && replyDraft.isOwn)) {
+                                        reply ? replyDraft.kind : "", reply && replyDraft.isOwn)
+                                if (!sent) {
                                     showMissingFile()
                                     return
                                 }
@@ -9355,10 +9660,11 @@ Window {
                                 property string contact
                                 function onAboutToShow() {
                                     if (target.avatarMode) return
+                                    target.allowSecret = !mainPagePage.savedChatOpen
                                     server = contactsModel.getServer(chats.currentIndex)
                                     contact = contactsModel.getPubKeyFingerprint(chats.currentIndex)
                                 }
-                                function onSendRequested(paths, asFiles, caption) {
+                                function onSendRequested(paths, asFiles, caption, seconds, uris) {
                                     if (target.avatarMode) return
                                     if (chats.currentIndex < 0 || server !== contactsModel.getServer(chats.currentIndex)
                                             || contact !== contactsModel.getPubKeyFingerprint(chats.currentIndex)
@@ -9367,7 +9673,12 @@ Window {
                                         return
                                     }
                                     const reply = replyDraft.active
-                                    fileTransferManager.sendAlbum(server, contact, paths, caption,
+                                    if (seconds >= 0) {
+                                        if (!fileTransferManager.sendSecretMedia(server, contact, paths, uris, seconds, caption)) {
+                                            target.warning = qsTr("Cannot send this media secretly.")
+                                            return
+                                        }
+                                    } else fileTransferManager.sendAlbum(server, contact, paths, caption,
                                         reply ? replyDraft.replyToId : 0, reply ? replyDraft.preview : "",
                                         reply ? replyDraft.kind : "", reply && replyDraft.isOwn,
                                         paths.map(() => asFiles))
@@ -9397,12 +9708,16 @@ Window {
                                         messageInput.focus = false
                                         Qt.inputMethod.hide()
                                         attachmentSheet.item.openGallery(false, draft)
+                                    } else if (Platform.mobilePreview) {
+                                        // The preview has neither the Android gallery nor desktop hover.
+                                        if (attachOptionsPopup.visible) attachOptionsPopup.close()
+                                        else attachOptionsPopup.open()
                                     } else {
                                         chatInputBar.pickAttachments(false)
                                     }
                                 }
 
-                                // Hover exposes both send modes. A direct click picks documents.
+                                // On desktop, hover exposes both modes and a click picks documents.
                                 HoverHandler {
                                     id: attachButtonHover
                                     enabled: !Platform.isMobile
@@ -10165,12 +10480,9 @@ Window {
                         } // scrollArea
                     }
                 }
-                NavGlass {
-                    panel: updatePill
-                    backdropItem: chatColumns
-                }
-                T.Button {
+                GlassPill {
                     id: updatePill
+                    backdropItem: chatColumns
                     property bool installPressed: false
                     property real ringProgress: UpdateManager.downloadReady ? 1 : UpdateManager.downloadProgress
                     readonly property bool showingProgress: UpdateManager.downloadInProgress
@@ -10181,10 +10493,6 @@ Window {
                     }
                     visible: sideBar.visible && UpdateManager.updateAvailable
                     enabled: !showingProgress && !downloadClickGuard.running
-                    HoverHandler {
-                        enabled: updatePill.enabled
-                        cursorShape: Qt.PointingHandCursor
-                    }
                     Timer {
                         id: downloadClickGuard
                         interval: Qt.styleHints.mouseDoubleClickInterval
@@ -10192,8 +10500,8 @@ Window {
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: mainPagePage.isMobileLayout ? bottomNavBar.occupiedHeight + 8 : 12
                     x: sideBar.x + (sideBar.width - width) / 2
-                    width: Math.min(sideBar.width - 24, Math.max(148, implicitContentWidth + 40))
-                    height: 44
+                    width: Math.min(sideBar.width - 24, implicitWidth)
+                    height: implicitHeight
                     text: showingProgress ? qsTr("Downloading...")
                         : UpdateManager.downloadReady ? qsTr("Install update") : qsTr("Update")
                     onPressed: installPressed = UpdateManager.downloadReady
@@ -10206,54 +10514,35 @@ Window {
                         }
                         installPressed = false
                     }
-                    background: ContinuousRectangle {
-                        radius: height / 2
-                        color: glassPreferences.active ? "transparent" : mainWindow.messageBubbleFill
-                        PanelBorder { edgeColor: mainWindow.messageBubbleRim }
-                    }
-                    contentItem: Item {
-                        implicitWidth: updateLabel.implicitWidth
-                        Row {
-                            id: updateLabel
-                            anchors.centerIn: parent
-                            spacing: 8
-                            Shape {
-                                visible: updatePill.showingProgress
-                                preferredRendererType: Shape.CurveRenderer
-                                antialiasing: true
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 18
-                                height: 18
-                                ShapePath {
-                                    strokeColor: theme.accent
-                                    strokeWidth: 2
-                                    fillColor: "transparent"
-                                    capStyle: ShapePath.RoundCap
-                                    PathAngleArc {
-                                        centerX: 9
-                                        centerY: 9
-                                        radiusX: 7
-                                        radiusY: 7
-                                        startAngle: -90
-                                        sweepAngle: UpdateManager.downloadBytesTotal > 0 || UpdateManager.downloadReady
-                                            ? 360 * updatePill.ringProgress : 90
-                                    }
-                                }
-                                RotationAnimator on rotation {
-                                    running: UpdateManager.downloadInProgress && UpdateManager.downloadBytesTotal <= 0
-                                    from: 0
-                                    to: 360
-                                    duration: 900
-                                    loops: Animation.Infinite
+                    leading: showingProgress ? progressRing : null
+                    Component {
+                        id: progressRing
+                        Shape {
+                            preferredRendererType: Shape.CurveRenderer
+                            antialiasing: true
+                            width: 18
+                            height: 18
+                            ShapePath {
+                                strokeColor: theme.accent
+                                strokeWidth: 2
+                                fillColor: "transparent"
+                                capStyle: ShapePath.RoundCap
+                                PathAngleArc {
+                                    centerX: 9
+                                    centerY: 9
+                                    radiusX: 7
+                                    radiusY: 7
+                                    startAngle: -90
+                                    sweepAngle: UpdateManager.downloadBytesTotal > 0 || UpdateManager.downloadReady
+                                        ? 360 * updatePill.ringProgress : 90
                                 }
                             }
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: updatePill.text
-                                color: theme.accent
-                                font.family: geologicaFont.name
-                                font.pixelSize: 15
-                                font.weight: Font.Medium
+                            RotationAnimator on rotation {
+                                running: UpdateManager.downloadInProgress && UpdateManager.downloadBytesTotal <= 0
+                                from: 0
+                                to: 360
+                                duration: 900
+                                loops: Animation.Infinite
                             }
                         }
                     }
@@ -10377,6 +10666,8 @@ Window {
         Page {
             id: settingsPageRoot
             objectName: "settingsPage"
+            onSectionChanged: if (section !== "vault" && SecretVault.unlocked) SecretVault.lock()
+            StackView.onDeactivating: if (section === "vault") SecretVault.lock()
 
             // True while any account/server text field differs from what is
             // persisted. Bool toggles, theme and language save themselves the
@@ -10438,7 +10729,9 @@ Window {
                 { key: "behavior", title: qsTr("Behavior"), icon: "resources/sliders.svg",
                   description: qsTr("Auto-downloads, calls, previews") },
                 { key: "io", title: "IO", icon: "resources/mic.svg",
-                  description: qsTr("Microphone selection") }
+                  description: qsTr("Microphone selection") },
+                { key: "vault", title: qsTr("Secret vault"), icon: "resources/lock.svg",
+                  description: qsTr("Private photos and videos") }
             ]
             property string section: Platform.isMobile ? "" : "general"
             readonly property var currentSection: sections.find(item => item.key === section)
@@ -10643,6 +10936,15 @@ Window {
                             font.weight: Font.Medium
                             wrapMode: Text.Wrap
                         }
+                        GlassPill {
+                            objectName: "vaultPasswordAction"
+                            backdropItem: settingsPageRoot.background
+                            visible: vaultSection.selected && SecretVault.unlocked
+                                && !!vaultSection.item && !vaultSection.item.editing
+                            enabled: !SecretVault.busy && !AppSession.busy
+                            text: SecretVault.protectedVault ? qsTr("Change password") : qsTr("Set password")
+                            onClicked: vaultSection.item.editPassword(false)
+                        }
                         SettingsEntryButton {
                             visible: settingsPageRoot.section === "profile" || settingsPageRoot.section === "general"
                             text: qsTr("Save")
@@ -10714,6 +11016,12 @@ Window {
                         SettingsSection {
                             selected: settingsPageRoot.section === "io"
                             sourceComponent: ioContent
+                        }
+                        SettingsSection {
+                            id: vaultSection
+                            selected: settingsPageRoot.section === "vault"
+                            active: selected
+                            sourceComponent: vaultContent
                         }
                         Rectangle {
                             Layout.fillWidth: true
@@ -11118,6 +11426,57 @@ Window {
                             }
                         }
                         SettingsPanel {
+                            id: secretMediaPanel
+                            heading: qsTr("Secret media")
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: Platform.isDesktop && width >= 500 ? 2 : 1
+                                uniformCellWidths: true
+                                columnSpacing: 20
+                                rowSpacing: 4
+                                SettingsAdjustment {
+                                    label: qsTr("Dot density") + "\u00a0\u00a0" + secretPreviewPreferences.densityLabel
+                                    key: "position"
+                                    preferences: secretPreviewPreferences
+                                    range: secretPreviewPreferences.range
+                                    accentColor: theme.accent
+                                    settingsFontFamily: geologicaFont.name
+                                }
+                                SettingsAdjustment {
+                                    label: qsTr("Smoothness") + "\u00a0\u00a0" + secretPreviewPreferences.smoothness + "%"
+                                    key: "smoothness"
+                                    preferences: secretPreviewPreferences
+                                    range: secretPreviewPreferences.range
+                                    accentColor: theme.accent
+                                    settingsFontFamily: geologicaFont.name
+                                }
+                            }
+                            SecretPreview {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: Platform.isMobile ? 112 : 136
+                                // Synthetic sunset swatch. Never load a private message in settings.
+                                mosaic: "KENcOGiHSY-YRn-SNWCHRVCHdE-FmGGI".repeat(2)
+                                      + "JVBdQoaCdLOWsr-iwJeapWaJtGeN2YqB".repeat(2)
+                                      + "JUBJQmhntJp9_8GC_JdlzlZhdz9pVEJz".repeat(2)
+                                      + "FSxDJjJRUkBhdkRgcj5ZQipSLilLGylE".repeat(2)
+                                dotDensity: secretPreviewPreferences.density
+                                dotSmoothness: secretPreviewPreferences.smoothness
+                                fallbackColor: mainWindow.chatPanelSurface
+                                animate: visible && !AppSession.locked && inViewport
+                                readonly property bool inViewport: {
+                                    const viewport = scrollArea1.contentItem
+                                    const top = secretMediaPanel.y - viewport.contentY
+                                    return top < viewport.height && top + secretMediaPanel.height > 0
+                                }
+                                ColorImage {
+                                    anchors.centerIn: parent
+                                    width: 28
+                                    height: 28
+                                    source: "resources/lock.svg"
+                                }
+                            }
+                        }
+                        SettingsPanel {
                             heading: qsTr("Chat wallpaper")
                             WallpaperControls {
                                 id: wallpaperControls
@@ -11282,6 +11641,206 @@ Window {
                 }
 
                 Component {
+                    id: vaultContent
+                    ColumnLayout {
+                        id: vault
+                        spacing: 14
+                        property bool editing: false
+                        property bool removing: false
+                        property string notice: ""
+                        property bool problem: false
+
+                        function reset() {
+                            vaultPass.editor.clear()
+                            vaultNew.editor.clear()
+                            vaultConfirm.editor.clear()
+                            editing = removing = problem = false
+                            notice = ""
+                        }
+                        function editPassword(remove) {
+                            reset()
+                            editing = true
+                            removing = remove
+                            if (SecretVault.protectedVault) vaultPass.editor.forceActiveFocus()
+                            else vaultNew.editor.forceActiveFocus()
+                        }
+                        function enter() {
+                            if (!visible || SecretVault.unlocked || SecretVault.busy) return
+                            if (!SecretVault.protectedVault)
+                                SecretVault.unlock("")
+                            else vaultPass.editor.forceActiveFocus()
+                        }
+                        Component.onCompleted: Qt.callLater(enter)
+                        Component.onDestruction: SecretVault.lock()
+                        Connections {
+                            target: Qt.application
+                            function onStateChanged() {
+                                if (Qt.application.state === Qt.ApplicationActive) Qt.callLater(vault.enter)
+                                else vault.reset()
+                            }
+                        }
+                        Connections {
+                            target: SecretVault
+                            function onFailed() {
+                                vault.problem = true
+                                vault.notice = qsTr("Could not open the vault. Check the password and try again.")
+                            }
+                            function onPasswordSaved() {
+                                vault.reset()
+                                vault.notice = SecretVault.protectedVault ? qsTr("Password saved.") : qsTr("Password removed.")
+                            }
+                        }
+                        SettingsPanel {
+                            implicitWidth: 340
+                            visible: !SecretVault.unlocked || vault.editing
+                            heading: qsTr("Vault password")
+                            enabled: !SecretVault.busy && !AppSession.busy
+                            PrivacyNote {
+                                text: vault.removing ? qsTr("Anyone with access to this profile will be able to open the vault.")
+                                    : qsTr("Initially the vault uses your local password. You can change it independently.")
+                            }
+                            PasswordSetting {
+                                id: vaultPass
+                                editor.objectName: "vaultPassword"
+                                visible: SecretVault.protectedVault
+                                settingText: SecretVault.unlocked ? qsTr("Current password") : qsTr("Password")
+                                onAccepted: {
+                                    if (vaultNew.visible) vaultNew.editor.forceActiveFocus()
+                                    else if (vaultSave.enabled) vaultSave.clicked()
+                                }
+                            }
+                            PasswordSetting {
+                                id: vaultNew
+                                visible: vault.editing && !vault.removing
+                                settingText: qsTr("New password")
+                                onAccepted: vaultConfirm.editor.forceActiveFocus()
+                            }
+                            PasswordSetting {
+                                id: vaultConfirm
+                                visible: vaultNew.visible
+                                settingText: qsTr("Repeat password")
+                                onAccepted: if (vaultSave.enabled) vaultSave.clicked()
+                            }
+                            PrivacyNote {
+                                visible: vaultConfirm.visible && !!vaultConfirm.inputText && vaultNew.inputText !== vaultConfirm.inputText
+                                color: theme.redAccent
+                                text: qsTr("Passwords do not match.")
+                            }
+                            EntryButton {
+                                id: vaultSave
+                                objectName: "openOrSaveVault"
+                                text: !SecretVault.unlocked ? qsTr("Open vault")
+                                    : vault.removing ? qsTr("Remove password") : qsTr("Save")
+                                fillColor: vault.removing ? theme.redAccent : theme.accent
+                                enabled: (!vaultPass.visible || !!vaultPass.inputText)
+                                    && (!vaultNew.visible || (!!vaultNew.inputText.trim() && vaultNew.inputText === vaultConfirm.inputText))
+                                onClicked: {
+                                    vault.notice = ""
+                                    Qt.inputMethod.hide()
+                                    if (SecretVault.unlocked)
+                                        SecretVault.changePassword(vaultPass.inputText, vault.removing ? "" : vaultNew.inputText)
+                                    else SecretVault.unlock(vaultPass.inputText)
+                                    vaultPass.editor.clear()
+                                    vaultNew.editor.clear()
+                                    vaultConfirm.editor.clear()
+                                }
+                            }
+                            RowLayout {
+                                visible: vault.editing
+                                Layout.fillWidth: true
+                                EntryButton {
+                                    visible: SecretVault.protectedVault && !vault.removing
+                                    Layout.preferredWidth: 1
+                                    Layout.minimumWidth: 0
+                                    secondary: true
+                                    text: qsTr("Remove password")
+                                    onClicked: vault.editPassword(true)
+                                }
+                                EntryButton {
+                                    Layout.preferredWidth: 1
+                                    Layout.minimumWidth: 0
+                                    secondary: true
+                                    text: qsTr("Cancel")
+                                    onClicked: vault.reset()
+                                }
+                            }
+                        }
+                        PrivacyNote {
+                            visible: !!vault.notice
+                            color: vault.problem ? theme.redAccent : theme.accent
+                            text: vault.notice
+                        }
+                        PrivacyNote {
+                            visible: SecretVault.unlocked && !vault.editing && !SecretVault.items.length
+                            text: qsTr("Secret photos and videos without a timer appear here after viewing.")
+                        }
+                        GridView {
+                            id: vaultGrid
+                            objectName: "vaultGallery"
+                            visible: SecretVault.unlocked && !vault.editing && count > 0
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: Math.min(Math.ceil(count / columns) * cellHeight,
+                                Math.max(cellHeight * 2, scrollArea1.availableHeight - 14))
+                            clip: true
+                            readonly property int columns: Math.max(3, Math.floor(width / 128))
+                            cellWidth: Math.max(1, Math.floor(width / columns))
+                            cellHeight: cellWidth
+                            model: SecretVault.items
+                            ScrollBar.vertical: PatronusScrollBar { thumbColor: theme.accent }
+                            delegate: Item {
+                                id: tile
+                                required property int index
+                                required property var modelData
+                                width: vaultGrid.cellWidth - 3
+                                height: width
+                                clip: true
+                                readonly property url media: mainWindow.toLocalFileUrl(modelData.path)
+                                Image {
+                                    anchors.fill: parent
+                                    visible: !tile.modelData.isVideo
+                                    source: visible ? tile.media : ""
+                                    fillMode: Image.PreserveAspectCrop
+                                    autoTransform: true
+                                    sourceSize: Qt.size(384, 384)
+                                    cache: false
+                                    asynchronous: true
+                                }
+                                Loader {
+                                    anchors.fill: parent
+                                    active: tile.modelData.isVideo
+                                    sourceComponent: Item {
+                                        ChatPreviewPlayer {
+                                            inputUrl: tile.media
+                                            videoOutput: tileVideo
+                                            livePreview: false
+                                            keyboardInMotion: false
+                                        }
+                                        VideoOutput {
+                                            id: tileVideo
+                                            anchors.fill: parent
+                                            fillMode: VideoOutput.PreserveAspectCrop
+                                        }
+                                        ColorImage {
+                                            anchors.centerIn: parent
+                                            width: 24
+                                            height: 24
+                                            source: "resources/play.svg"
+                                            accentColor: "white"
+                                        }
+                                    }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: if (SecretVault.unlocked)
+                                        mainWindow.openMediaViewerList(SecretVault.items, tile.index, "vault")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Component {
                     id: securityContent
                     ColumnLayout {
                         id: security
@@ -11319,6 +11878,14 @@ Window {
                                     : security.removing ? qsTr("Removing the password will leave your local data unprotected.")
                                     : AppSession.protectedProfile && !security.editing ? qsTr("Your database and local attachments are protected. Original files and exported copies remain outside this protection.")
                                     : qsTr("Use a long, unique password. Your recovery phrase cannot unlock local history.")
+                            }
+                            PrivacyNote {
+                                visible: !AppSession.protectedProfile && !SecretVault.protectedVault
+                                text: qsTr("This also sets the initial password for your Secret vault.")
+                            }
+                            PrivacyNote {
+                                visible: security.removing && SecretVault.protectedVault
+                                text: qsTr("Your vault password will stay in place.")
                             }
                             PasswordSetting {
                                 id: current
