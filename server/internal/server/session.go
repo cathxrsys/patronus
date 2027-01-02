@@ -46,6 +46,7 @@ type Session struct {
 	conn                     *websocket.Conn
 	remoteAddr               string
 	clientProtocolVersion    string
+	inventory                bool
 	logger                   *slog.Logger
 	identity                 []byte
 	identityHex              string
@@ -108,6 +109,11 @@ func (s *Session) Run(ctx context.Context) {
 		return
 	}
 
+	if !s.server.sessions.Claim(s.identityHex, s) {
+		_ = s.send([]byte{byte(protocol.ResponseIdentityBusy)}, true)
+		return
+	}
+
 	// Membership gate: a valid signature only proves key ownership. Whitelisted
 	// identities are full members; anyone else runs a provisional session (see
 	// the field doc) so a brand-new person can bootstrap in by scanning a
@@ -121,6 +127,13 @@ func (s *Session) Run(ctx context.Context) {
 	s.provisional.Store(!whitelisted)
 	if !whitelisted {
 		s.logger.Info("provisional (non-member) session", slog.String("identity", s.identityHex))
+	}
+
+	if s.inventory {
+		if err := s.reconcilePrekeys(ctx); err != nil {
+			s.logger.Warn("prekey inventory failed", slog.Any("error", err))
+			return
+		}
 	}
 
 	// Keepalive has to be live BEFORE we start draining the backlog. The offline
@@ -191,8 +204,11 @@ func (s *Session) Run(ctx context.Context) {
 		s.mu.Unlock()
 		return
 	}
-	s.server.sessions.Add(s.identityHex, s)
+	active := s.server.sessions.Add(s.identityHex, s)
 	s.mu.Unlock()
+	if !active {
+		return
+	}
 	s.logger.Info("sending auth success",
 		slog.String("identity", s.identityHex),
 		slog.Int("token_length", len(s.accessToken)),
@@ -335,15 +351,8 @@ func (s *Session) syncOfflineMessages(ctx context.Context) error {
 
 	// Messages: stream the backlog oldest-first via an id cursor and do NOT
 	// delete here. Each message goes out as a live-style frame carrying its db
-	// id; the client ACKs on receipt and that ACK — handled concurrently in
-	// readLoop — is what deletes it (see handleMessageAck). Making deletion
-	// contingent on a real client ACK means an interrupted sync can never drop a
-	// message that was sent but not yet confirmed: it stays in the backlog and
-	// re-delivers next time, and the client dedupes by message id. A big/slow or
-	// undecryptable message therefore can't wedge sync — whatever the client
-	// actually received is removed, so every reconnect makes forward progress
-	// instead of restarting from the head. The cursor (id strictly increasing)
-	// keeps the loop terminating even though nothing is deleted inside it.
+	// id. A client ACKs accepted frames only. The cursor advances independently
+	// of ACKs, so an unavailable local session cannot wedge this sync pass.
 	var afterID int64
 	for {
 		rows, err := s.server.repo.FetchMessagesAfter(ctx, s.identityHex, afterID, protocol.SyncBatchSize)
@@ -1013,7 +1022,14 @@ func (s *Session) handleGetPrekey(ctx context.Context, requestID uint32, body []
 		return
 	}
 
-	record, err := s.server.repo.GetAnyPrekey(ctx, body)
+	// Do not hand out keys while a restored client is checking its inventory.
+	if s.server.sessions.Syncing(targetHex) {
+		_ = s.send(protocol.PrekeyResponse(requestID, mustJSON(map[string]any{
+			"error_code": 503, "error_message": "contact synchronizing",
+		})), false)
+		return
+	}
+	count, err := s.server.repo.CountPrekeys(ctx, body)
 	if err != nil {
 		s.logger.Error("failed to fetch prekey", slog.Any("error", err))
 		return
@@ -1022,7 +1038,7 @@ func (s *Session) handleGetPrekey(ctx context.Context, requestID uint32, body []
 	// Rate-limit actual dispensing per target identity so a peer cannot drain a
 	// member's prekey pool. Checked only when a prekey exists, which keeps the
 	// limiter map bounded by real members and does not penalise 404s.
-	if record != nil && !s.server.allowPrekeyDispense(targetHex) {
+	if count > 0 && !s.server.allowPrekeyDispense(targetHex) {
 		s.logger.Warn("prekey request rate-limited",
 			slog.String("target", targetHex), slog.String("requester", s.identityHex))
 		payload := mustJSON(map[string]any{
@@ -1035,8 +1051,21 @@ func (s *Session) handleGetPrekey(ctx context.Context, requestID uint32, body []
 		return
 	}
 
+	var record *storage.PrekeyRecord
+	if count > 0 {
+		record, err = s.server.repo.TakePrekey(ctx, body)
+		if err != nil {
+			s.logger.Error("failed to reserve prekey", slog.Any("error", err))
+			return
+		}
+	}
 	var payload []byte
-	if record == nil {
+	if record == nil && s.server.sessions.Find(targetHex) != nil {
+		// After a restore the client generates replacements after AUTH_SUCCESS.
+		payload = mustJSON(map[string]any{
+			"error_code": 503, "error_message": "contact replenishing prekeys",
+		})
+	} else if record == nil {
 		payload = mustJSON(map[string]any{
 			"error_code":    404,
 			"error_message": "not found",
@@ -1056,12 +1085,6 @@ func (s *Session) handleGetPrekey(ctx context.Context, requestID uint32, body []
 	if err := s.send(protocol.PrekeyResponse(requestID, payload), false); err != nil {
 		s.logger.Warn("failed to send prekey response", slog.Any("error", err))
 		return
-	}
-
-	if record != nil {
-		if err := s.server.repo.DeletePrekey(ctx, record.ID); err != nil {
-			s.logger.Error("failed to delete dispensed prekey", slog.Any("error", err))
-		}
 	}
 }
 
@@ -1204,7 +1227,6 @@ func (s *Session) shutdown(cause error) {
 		if cause != nil {
 			s.logger.Debug("session closed", slog.Any("error", cause))
 		}
-		zeroBytes(s.identity)
 	})
 }
 

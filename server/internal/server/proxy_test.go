@@ -31,6 +31,7 @@ func TestFallbackRouting(t *testing.T) {
 	for _, token := range []string{"member", "provisional"} {
 		session := &Session{accessToken: token, identityHex: token}
 		session.provisional.Store(token == "provisional")
+		s.sessions.Claim(token, session)
 		s.sessions.Add(token, session)
 	}
 	handler := s.handler()

@@ -1,6 +1,7 @@
 #include "connectionpayloadprocessor.h"
 
 #include <QByteArray>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDebug>
 #include <QObject>
@@ -17,6 +18,7 @@
 #include "messagemodel.h"
 #include "namestylevalidator.h"
 #include "pqdh.h"
+#include "qutils.h"
 #include "prekeys.h"
 #include "textformat.h"
 #include "wireprotocol.h"
@@ -106,7 +108,7 @@ quint64 ConnectionPayloadProcessor::parseMessageTimestamp(
       QDateTime::currentDateTimeUtc().toSecsSinceEpoch());
 }
 
-void ConnectionPayloadProcessor::handleForwardFrame(const QString& serverId,
+bool ConnectionPayloadProcessor::handleForwardFrame(const QString& serverId,
                                                     const QByteArray& data) {
   // Defense-in-depth: the dispatcher already length-checks FORWARD frames, but
   // this handler also runs on reconstructed FORWARD_LIVE frames, so it must not
@@ -115,7 +117,7 @@ void ConnectionPayloadProcessor::handleForwardFrame(const QString& serverId,
   if (data.size() < wire::kForwardMinSize) {
     qWarning() << "[ConnectionManager] [FORWARD] frame too short from"
                << serverId << "size=" << data.size();
-    return;
+    return false;
   }
   try {
     // messageData is the frame with the leading type byte stripped, so offsets
@@ -140,7 +142,7 @@ void ConnectionPayloadProcessor::handleForwardFrame(const QString& serverId,
         qWarning() << "[ConnectionManager] [FORWARD] [NOT_ENCRYPTED_JSON] Failed "
                       "to parse plaintext JSON from"
                    << fromPubKey;
-        return;
+        return false;
       }
 
       if (!(msg.contains("type") &&
@@ -148,7 +150,7 @@ void ConnectionPayloadProcessor::handleForwardFrame(const QString& serverId,
         qWarning() << "[ConnectionManager] [FORWARD] [NOT_ENCRYPTED_JSON] "
                       "Unknown message type in plaintext JSON from"
                    << fromPubKey;
-        return;
+        return false;
       }
 
       std::vector<uint8_t> prekeyId;
@@ -171,7 +173,7 @@ void ConnectionPayloadProcessor::handleForwardFrame(const QString& serverId,
             << "[ConnectionManager] [FORWARD] [NOT_ENCRYPTED_JSON] "
                "[session_request] Error parsing session request fields from"
             << fromPubKey << ":" << e.what();
-        return;
+        return false;
       }
 
       QByteArray myEdPub = m_accountManager->getPublicKeyRaw();
@@ -185,13 +187,17 @@ void ConnectionPayloadProcessor::handleForwardFrame(const QString& serverId,
       toVerify.insert(toVerify.end(), encapsulatedCiphertext.begin(),
                       encapsulatedCiphertext.end());
 
-      if (!CoreCrypto::verify(edPub, toVerify, signature)) {
+      if (edPub != from || !CoreCrypto::verify(edPub, toVerify, signature)) {
         qWarning()
             << "[ConnectionManager] [FORWARD] [NOT_ENCRYPTED_JSON] "
                "[session_request] Invalid signature in session request from"
             << fromPubKey;
-        return;
+        return false;
       }
+
+      // Crossed invitations must choose the same initiator at both ends.
+      if (myPubVec < from && !m_storage->pendingRequest(serverId, fromPubKey).isEmpty())
+        return true;
 
       dr::DoubleRatchet doubleRatchet;
       if (!m_storage->hasPrekey(prekeyId)) {
@@ -199,7 +205,7 @@ void ConnectionPayloadProcessor::handleForwardFrame(const QString& serverId,
             << "[ConnectionManager] [FORWARD] [NOT_ENCRYPTED_JSON] "
                "[session_request] Prekey ID not found for session request from"
             << fromPubKey;
-        return;
+        return false;
       }
 
       if (!m_callbacks.getOwnInviteSecret) {
@@ -207,7 +213,7 @@ void ConnectionPayloadProcessor::handleForwardFrame(const QString& serverId,
                       "[session_request] No invite secret provider, dropping "
                       "session request from"
                    << fromPubKey;
-        return;
+        return false;
       }
 
       // Seed the ratchet with our invite secret instead of the old zero key:
@@ -218,17 +224,17 @@ void ConnectionPayloadProcessor::handleForwardFrame(const QString& serverId,
       const dr::Key32 initialRootKey = inviteutils::deriveRootKey(ownInvite);
 
       pqdh::KeyPairs pqdhKeys = m_storage->loadPrekey(prekeyId);
+      if (pqdhKeys.dh_pub.size() != dr::KEY_LEN ||
+          pqdhKeys.dh_priv.size() != dr::KEY_LEN) return false;
       doubleRatchet.pq_init(initialRootKey, pqdhKeys, dhPub,
                             encapsulatedCiphertext, false);
-      spdlog::set_level(spdlog::level::debug);
-      doubleRatchet.debug_print();
-
-      // Deferred materialization: store the session as a pending row only. The
-      // contact appears in the list when the first message from this peer
-      // decrypts successfully (see the decrypt path below).
-      m_storage->storePendingContactSession(serverId, fromPubKey,
-                                            doubleRatchet);
-      return;
+      const auto result = m_storage->storePendingContactSession(
+          serverId, fromPubKey, doubleRatchet);
+      if (result == ConnectionStorage::SessionResult::Conflict &&
+          m_callbacks.sessionConflict)
+        m_callbacks.sessionConflict(serverId, fromPubKey);
+      // An already handled request must never rewind a working session.
+      return result != ConnectionStorage::SessionResult::Failed;
     }
 
     std::vector<uint8_t> ciphertext(
@@ -237,55 +243,68 @@ void ConnectionPayloadProcessor::handleForwardFrame(const QString& serverId,
     dr::EncryptedMessage message = dr::EncryptedMessage::deserialize(ciphertext);
     dr::DoubleRatchet doubleRatchet =
         m_storage->loadDoubleRatchet(serverId, fromPubKey);
+    if (message.error_code != 0 || doubleRatchet.error_code != 0)
+      return false;
+    const auto previousStep = doubleRatchet.get_dh_ratchet_step();
+    const auto digest = QCryptographicHash::hash(data, QCryptographicHash::Sha256);
     bool ok = false;
     std::vector<uint8_t> decrypted = doubleRatchet.decrypt(message, &ok);
     if (!ok) {
+      // Only a byte-identical frame previously processed by this profile
+      // can be acknowledged again after a lost ACK.
+      if (m_storage->acceptedFrame(serverId, fromPubKey, digest)) return true;
       qWarning() << "[ConnectionManager] [FORWARD] AEAD failed, dropping frame, "
                     "ratchet left unchanged from"
                  << fromPubKey;
-      return;
+      return false;
     }
-    m_storage->saveDoubleRatchet(serverId, fromPubKey, doubleRatchet);
 
-    // First successful decrypt from a peer we don't list yet: they proved
-    // knowledge of our invite secret (the session was seeded with it), so
-    // promote the pending session to a visible contact before dispatching the
-    // message (handlers like accountInfo update the contact record). They
-    // scanned our QR, so also admit them to the server whitelist — the server
-    // ignores this unless we are ourselves a member.
-    if (!m_contactsModel->hasContact(serverId, fromPubKey)) {
-      m_storage->materializePendingContact(serverId, fromPubKey);
+    const auto format = static_cast<dr::EncryptedMessageFormat>(responseFormat);
+    nlohmann::json msg;
+    if (format == dr::EncryptedMessageFormat::JSON) {
+      msg = nlohmann::json::parse(decrypted.begin(), decrypted.end(), nullptr, false);
+      if (!msg.is_object() || !msg.contains("type") || !msg["type"].is_string())
+        return false;
+    } else if (format != dr::EncryptedMessageFormat::BINARY) {
+      return false;
+    }
+
+    // Persist the advanced state and make a pending session visible together,
+    // before handlers can send a reply using this state.
+    const bool newContact = !m_contactsModel->hasContact(serverId, fromPubKey);
+    const bool outgoing = newContact &&
+        !m_storage->pendingRequest(serverId, fromPubKey).isEmpty();
+    if (!m_storage->saveDoubleRatchet(serverId, fromPubKey, doubleRatchet, true))
+      return false;
+    QString code;
+    const bool changed = previousStep != doubleRatchet.get_dh_ratchet_step();
+    if (newContact || changed) {
+      code = QString::fromStdString(doubleRatchet.get_session_key_fingerprint(
+          qutils::to_vector(m_accountManager->getPublicKeyRaw()), from));
+    }
+    if (newContact) {
       m_contactsModel->addAnonymousContact(
-          serverId, fromPubKey,
-          QString::fromStdString(doubleRatchet.get_session_key_fingerprint()),
+          serverId, fromPubKey, code,
           QObject::tr("Session established. You can start messaging."));
-      if (m_callbacks.enrollMember) {
+      if (!outgoing && m_callbacks.enrollMember)
         m_callbacks.enrollMember(serverId, fromPubKey);
-      }
+      if (outgoing && m_callbacks.sessionEstablished)
+        m_callbacks.sessionEstablished(serverId, fromPubKey);
     }
 
-    if (responseFormat ==
-        static_cast<uint8_t>(dr::EncryptedMessageFormat::JSON)) {
-      nlohmann::json msg = nlohmann::json::parse(
-          std::string(decrypted.begin(), decrypted.end()), nullptr, false);
-      if (msg.is_discarded()) {
-        qWarning() << "[ConnectionManager] [FORWARD] [EncryptedMessageFormat] "
-                      "[JSON] Failed to parse decrypted JSON from"
-                   << fromPubKey;
-        return;
-      }
+    if (newContact || changed)
+      MainSignals::instance().emitSessionFingerprintChanged(serverId, fromPubKey, code);
+
+    if (format == dr::EncryptedMessageFormat::JSON) {
       handleJsonMessage(serverId, fromPubKey, msg);
-    } else if (responseFormat ==
-               static_cast<uint8_t>(dr::EncryptedMessageFormat::BINARY)) {
+    } else {
       handleBinaryMessage(
           serverId, fromPubKey,
           QByteArray(reinterpret_cast<const char*>(decrypted.data()),
                      static_cast<int>(decrypted.size())));
-    } else {
-      qWarning() << "[ConnectionManager] [FORWARD] [EncryptedMessageFormat] "
-                    "Unknown response format from"
-                 << fromPubKey << ":" << static_cast<int>(responseFormat);
     }
+    m_storage->rememberFrame(serverId, fromPubKey, digest);
+    return true;
   } catch (const std::exception& e) {
     qWarning() << "[ConnectionManager] [FORWARD] dropped malformed frame from"
                << serverId << "err=" << e.what();
@@ -294,6 +313,7 @@ void ConnectionPayloadProcessor::handleForwardFrame(const QString& serverId,
                   "(unknown exc) from"
                << serverId;
   }
+  return false;
 }
 
 void ConnectionPayloadProcessor::handleAccountInfoMessage(

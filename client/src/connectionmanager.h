@@ -60,7 +60,8 @@ class ConnectionManager : public QObject {
     CHUNK_BEGIN = 20,  // start of a chunked large frame: [type][transferId][total]
     CHUNK_DATA = 21,   // a chunk body: [type][transferId][bytes]
     CHUNK_END = 22,     // end of a chunked frame -> reassemble + dispatch
-    AUDIO_TICKET = 23, VIDEO_TICKET = 24
+    AUDIO_TICKET = 23, VIDEO_TICKET = 24,
+    PREKEY_INVENTORY = 25, IDENTITY_BUSY = 26
   };
 
   enum class RequestType : uint8_t {  // client request types
@@ -77,7 +78,7 @@ class ConnectionManager : public QObject {
     MESSAGE_ACK = 10,  // acknowledge receipt of a live-forwarded message
     REVOKE_IDENTITY = 11,  // publish a signed "my key is compromised" certificate
     ENROLL_MEMBER = 12,  // admit a contact's pubkey to this server's whitelist
-    AUDIO_TICKET = 13, VIDEO_TICKET = 14
+    AUDIO_TICKET = 13, VIDEO_TICKET = 14, PREKEY_INVENTORY = 15
   };
 
   // Non-sensitive routing hint sent as the first byte of a SEND_MESSAGE body so
@@ -117,11 +118,11 @@ class ConnectionManager : public QObject {
   // this check, a malicious/compromised server could hand back a bundle for
   // its own attacker-held identity instead of the intended contact's, and the
   // client would establish E2E with the attacker without any indication.
+  // Returns whether the request was queued. Only sessionEstablished confirms it.
   Q_INVOKABLE bool startSessionWithPreKey(
       const QString& serverId, const QString& prekeyId, const QString& dh_pub,
       const QString& pq_pub, const QString& ed_pub, const QString& signature,
-      const QString& expectedPubKey, const QString& inviteHex,
-      QJSValue callback = QJSValue());
+      const QString& expectedPubKey, const QString& inviteHex);
   Q_INVOKABLE void e2eCallRequest(const QString& serverId,
                                   const QString& contactPubKey, quint64 callId);
 
@@ -144,10 +145,6 @@ class ConnectionManager : public QObject {
                                      const QByteArray& data);
   Q_INVOKABLE uint32_t request(const QString& serverId, RequestType requestType,
                                const QByteArray& data = QByteArray());
-  Q_INVOKABLE void e2eSendSessionRequest(
-      const QString& serverId, const QString& toPubKey,
-      const pqdh::KeyPairs& ephemeralKeys, const std::vector<uint8_t>& prekeyId,
-      const std::vector<uint8_t>& encapsulatedCiphertext);
   Q_INVOKABLE uint32_t e2eSendMessage(
       const QString& serverId, const QString& toPubKey,
       const QByteArray& plaintext,
@@ -242,6 +239,9 @@ class ConnectionManager : public QObject {
   // Handshake confirmed by the server (ResponseAuthenticated), fired before
   // sync. authChanged(true) still fires later, after sync, when fully ready.
   void authenticated(const QString& serverId);
+  void identityBusy(const QString& serverId);
+  void sessionConflict(const QString& serverId, const QString& peer);
+  void sessionEstablished(const QString& serverId, const QString& peer);
   void authChanged(const QString& serverId, bool success);
   void pongReceived(const QString& serverId, uint64_t elapsedTime);
   void textMessageReceived(const QString& serverId, const QString& fromPubKey,
@@ -305,6 +305,11 @@ class ConnectionManager : public QObject {
     QString text;
     quint64 timestamp = 0;
   };
+
+  QByteArray buildSessionRequest(
+      const QString& toPubKey, const pqdh::KeyPairs& ephemeralKeys,
+      const std::vector<uint8_t>& prekeyId,
+      const std::vector<uint8_t>& encapsulatedCiphertext);
 
   // Shared send path that prepends the push-kind hint byte; the public
   // e2eSendMessage/e2eSendJSON forward here with PushKind::Default.
@@ -387,6 +392,7 @@ class ConnectionManager : public QObject {
   QString m_currentContactPubKey;
   QThread* m_transportThread;
   ConnectionTransport* m_transport;
+  QSet<QString> m_busyServers;
   QHash<QString, ConnectionServerRuntimeState> m_serverState;
   struct MessageUpdate {
     QString server;

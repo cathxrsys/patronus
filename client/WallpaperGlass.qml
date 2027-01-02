@@ -11,13 +11,14 @@ ShaderEffect {
     readonly property real dispersionDistance: preferences.dispersionDistance ?? 0
     readonly property real highlightStrength: preferences.highlightBrightness / 100
     property real tint: preferences.tint / 100
-    readonly property real sampleMargin: Math.ceil(refraction + preferences.blur * 3 + 2)
+    property real blurRadius: preferences.blur
+    readonly property real sampleMargin: Math.ceil(refraction + blurRadius * 3 + 2)
     property point sampleOrigin: parent.mapToItem(backdropItem, x, y)
     // Keep fine text in the captured patch even at the largest blur setting.
     readonly property real samplingScale: Math.min(2, Screen.devicePixelRatio)
     readonly property size patchPixels: Qt.size(Math.max(1, Math.ceil((width + 2 * sampleMargin) * samplingScale)),
                                                 Math.max(1, Math.ceil((height + 2 * sampleMargin) * samplingScale)))
-    readonly property real sigma: preferences.blur * samplingScale
+    readonly property real sigma: blurRadius * samplingScale
     property vector2d panelSize: Qt.vector2d(width, height)
     readonly property vector2d sourceOrigin: sigma > 0 ? Qt.vector2d(0, 0) : Qt.vector2d(sampleMargin, sampleMargin)
     readonly property vector2d sourceSize: sigma > 0 ? panelSize : Qt.vector2d(scenePatch.sourceRect.width, scenePatch.sourceRect.height)

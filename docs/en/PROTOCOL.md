@@ -8,12 +8,37 @@ The chat WebSocket connects over TLS at `/`. The server compares `X-Protocol-Ver
 
 [Request types](../../server/internal/protocol/protocol.go) · [Routes](../../server/internal/server/routes.go) · [Configuration](SERVER_CONFIG.md)
 
+## Login and profile recovery
+
+After signature validation the first connection reserves the identity in this relay process. A second connection receives response 26 and closes before it can synchronize the mailbox, reconcile prekeys or use a token. Disconnecting during sync releases the reservation.
+
+Update both endpoints and forward `X-Prekey-Inventory: 1` through the proxy to enable reconciliation. Without this extension version 5 retains the count-only exchange.
+
+1. Before mailbox sync the relay sends byte 25 followed by the authenticated account's outstanding 32-byte prekey IDs. It skips this step for an empty inventory.
+2. The client replies with byte 15 and one byte per ID in the same order. A value of 1 indicates that the local record contains keys of the expected lengths. A value of 0 marks a missing record. This handshake frame has no request ID.
+3. The server validates the entire response before deleting only the missing IDs of this account in a single statement. An invalid reply or timeout leaves the inventory intact.
+4. After `AUTH_SUCCESS` the client replenishes the configured target. Prekey lookups return 503 while the recipient is synchronizing or connected with an empty inventory. Each lookup consumes a single bundle atomically.
+
+Mnemonic recovery restores the account identity. Previous invitations and ratchet state live in the profile. Share the new invitation after recovery. Reconciliation cannot recover history or recall previously dispensed bundles.
+
+## Chat sessions
+
+Both endpoints show a contact after the first authenticated decryption. Retrying the same invitation while awaiting a response keeps the original pending session. A different signed request for an established chat raises a warning and leaves that chat intact.
+
+The session fingerprint changes with the first message of each new DH chain. The sender updates the code after encryption and the recipient after successful authenticated decryption. Codes can differ in transit. Further messages in the same chain and delayed messages from older chains leave the code unchanged.
+
+Both clients derive a display value at the point where their root keys match. On receipt, this is the intermediate DH result before generating the next sending chain. The client stores only the display value derived with `HKDF-Expand` using the label `PatronusDisplayCheckpoint|v1` and the session UID. The version 3 fingerprint binds that value to the UID and the two Ed25519 public keys in initiator and responder order.
+
+Update both clients before comparing codes. Older profiles lack the display value. Exchange messages in both directions and wait for delivery. Matching codes alone do not mark a contact as trusted.
+
+Acknowledging `FORWARD_LIVE` deletes the queued item. The client acknowledges processed frames and leaves undecryptable messages in the mailbox. It retains digests of the last 128 accepted encrypted frames per contact to acknowledge identical retries after a lost ACK. Deleting a contact removes those digests.
+
 ## Voice and video calls over separate TCP connections
 
 Protocol 5 requires a coordinated client and server update. If a reverse
 proxy terminates TLS, forward WebSocket upgrades for the chat route,
 `/media/audio` and `/media/video` to the same server process. Preserve the
-`Authorization`, `X-Protocol-Version` and `X-Call-Video` headers. The relay
+`Authorization`, `X-Protocol-Version`, `X-Prekey-Inventory` and `X-Call-Video` headers. The relay
 keeps tickets and active media connections in memory. Keep credentials out of proxy logs.
 
 Chat carries invitations, acceptance, key exchange, hang-up and ticket

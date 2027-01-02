@@ -177,14 +177,6 @@ class MainSignals : public QObject {
     emit contactRemovedLocally(serverId, contactPubKey);
   }
 
-  Q_INVOKABLE void emitDoubleRatchetUpdate(
-      const QString& serverId, const QString& pubKeyFingerprint,
-      const nlohmann::json& doubleRatchetJson) {
-    qDebug() << "Emitting doubleRatchetUpdate signal for contact:" << serverId
-             << pubKeyFingerprint;
-    emit doubleRatchetUpdate(serverId, pubKeyFingerprint, doubleRatchetJson);
-  }
-
   Q_INVOKABLE void emitUpdateMessageDeliveredStatus(
       const QString& serverId, const QString& contactPubKey,
       const quint64 messageId) {
@@ -246,9 +238,6 @@ class MainSignals : public QObject {
   Q_INVOKABLE void emitSessionFingerprintChanged(
       const QString& serverId, const QString& fromPubKey,
       const QString& pubKeyFingerprint) {
-    qDebug() << "Emitting sessionFingerprintChanged signal from contact:"
-             << serverId << fromPubKey
-             << "with new fingerprint:" << pubKeyFingerprint;
     emit sessionFingerprintChanged(serverId, fromPubKey, pubKeyFingerprint);
   }
 
@@ -272,9 +261,6 @@ class MainSignals : public QObject {
   void updateMessageDeliveredStatus(const QString& serverId,
                                     const QString& contactPubKey,
                                     quint64 messageId);
-  void doubleRatchetUpdate(const QString& serverId,
-                           const QString& pubKeyFingerprint,
-                           const nlohmann::json& doubleRatchetJson);
   void sessionRemoveReceived(const QString& serverId,
                              const QString& contactPubKey);
   // A peer (or the server, on their behalf) announced that this identity key is

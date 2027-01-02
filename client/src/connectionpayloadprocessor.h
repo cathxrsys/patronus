@@ -44,6 +44,8 @@ class ConnectionPayloadProcessor {
     // root key for incoming session_requests, so only initiators who hold the
     // invite can produce messages we can decrypt.
     std::function<QByteArray()> getOwnInviteSecret;
+    std::function<void(const QString&, const QString&)> sessionConflict;
+    std::function<void(const QString&, const QString&)> sessionEstablished;
     // Admits a peer (serverId, pubKey) to the server whitelist. Called once when
     // a peer that scanned our QR proves the invite (first successful decrypt);
     // the server honours it only if we are a member.
@@ -58,7 +60,7 @@ class ConnectionPayloadProcessor {
   // be destroyed where the type is complete.
   ~ConnectionPayloadProcessor();
 
-  void handleForwardFrame(const QString& serverId, const QByteArray& data);
+  bool handleForwardFrame(const QString& serverId, const QByteArray& data);
   void handleJsonMessage(const QString& serverId, const QString& fromPubKey,
                          const nlohmann::json& msg);
   void handleBinaryMessage(const QString& serverId, const QString& fromPubKey,

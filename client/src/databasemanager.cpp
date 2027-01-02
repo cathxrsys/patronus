@@ -12,10 +12,6 @@
 
 namespace {
 
-QString identityKey(const QString& serverId, const QString& pubKey) {
-  return serverId + QLatin1Char('\x1f') + pubKey;
-}
-
 void restoreAudioWaveformIfNeeded(FileMessageData* fileData) {
   if (fileData == nullptr || !filemessage::isAudioMessage(*fileData) ||
       !fileData->waveform.isEmpty() || fileData->localPath.isEmpty()) {
@@ -84,6 +80,7 @@ bool DatabaseWorker::executeQuery(const QString& query,
 }
 
 bool DatabaseWorker::wipeAllData() {
+  m_contactStore.clearRatchetCache();
   if (!m_database.isOpen()) {
     qCritical() << "Worker: DB not open, cannot wipe!";
     return false;
@@ -212,10 +209,10 @@ dr::DoubleRatchet DatabaseWorker::loadDoubleRatchetValue(
   return m_contactStore.loadDoubleRatchet(serverId, pubKeyFingerprint);
 }
 
-void DatabaseWorker::saveDoubleRatchetValue(
+bool DatabaseWorker::saveDoubleRatchetValue(
     const QString& serverId, const QString& pubKeyFingerprint,
-    const dr::DoubleRatchet& doubleRatchet) {
-  m_contactStore.saveDoubleRatchet(serverId, pubKeyFingerprint, doubleRatchet);
+    const dr::DoubleRatchet& doubleRatchet, bool confirmed) {
+  return m_contactStore.saveDoubleRatchet(serverId, pubKeyFingerprint, doubleRatchet, confirmed);
 }
 
 QByteArray DatabaseWorker::loadMessageContentValue(const QString& serverId,
@@ -248,13 +245,6 @@ QStringList DatabaseWorker::loadKnownServerAddressesValue() {
 }
 
 #include "apppaths.h"
-
-bool DatabaseWorker::storeAnonymousContactSessionValue(
-    const QString& serverId, const QString& contactPubKey,
-    const QString& doubleRatchetJson) {
-  return m_contactStore.storeAnonymousContactSession(serverId, contactPubKey,
-                                                     doubleRatchetJson);
-}
 
 bool DatabaseWorker::contactExistsValue(const QString& serverId,
                                         const QString& pubKeyFingerprint) {
@@ -343,8 +333,6 @@ DatabaseManager::DatabaseManager(QObject* parent,
           m_worker, &DatabaseWorker::onContactRemove);
   connect(&MainSignals::instance(), &MainSignals::identityRevocationReceived,
           m_worker, &DatabaseWorker::onIdentityRevoked);
-  connect(&MainSignals::instance(), &MainSignals::doubleRatchetUpdate, m_worker,
-          &DatabaseWorker::onDoubleRatchetUpdate);
   connect(&MainSignals::instance(), &MainSignals::updateMessageDeliveredStatus,
           m_worker, &DatabaseWorker::onUpdateMessageDeliveredStatus);
   connect(&MainSignals::instance(), &MainSignals::messageReaded, m_worker,
@@ -393,9 +381,13 @@ bool DatabaseWorker::initialize(const QByteArray& pass, bool create) {
   return false;
 }
 
-void DatabaseWorker::closeDatabase() { cipherstore::close(m_database); }
+void DatabaseWorker::closeDatabase() {
+  m_contactStore.clearRatchetCache();
+  cipherstore::close(m_database);
+}
 
 bool DatabaseWorker::changePassword(const QByteArray& current, const QByteArray& next) {
+  m_contactStore.clearRatchetCache();
   if (!current.isEmpty()) return cipherstore::replace(m_database, current, next);
   QStringList created;
   const bool ok = cipherstore::replace(m_database, current, next,
@@ -571,7 +563,6 @@ void DatabaseManager::closeDatabase() {
   const bool wasOpen = m_open;
   m_open = false;
   runWorkerBlockingVoid(m_worker, [this] { m_worker->closeDatabase(); });
-  m_doubleRatchetCache.clear();
   if (wasOpen) {
     emit isOpenChanged();
     emit databaseClosed();
@@ -598,7 +589,6 @@ bool DatabaseManager::wipeAllData() {
   // as each call site's hardcoded fallback (often false/off) until the app is
   // fully restarted and ensureSchema() reseeds them on the next open.
   if (!runWorkerBlocking(m_worker, [this] { return m_worker->ensureSchema(); })) return false;
-  m_doubleRatchetCache.clear();
   emit defaultsReseeded();
   return true;
 }
@@ -664,39 +654,33 @@ void DatabaseManager::enrichContactsWithAvatars(QList<Contact>* contacts) {
   }
 }
 
-dr::DoubleRatchet DatabaseManager::getDoubleRatchet(
-    const QString& serverId, const QString& pubKeyFingerprint) {
-  const QString cacheKey = identityKey(serverId, pubKeyFingerprint);
-  if (m_doubleRatchetCache.contains(cacheKey)) {
-    return m_doubleRatchetCache.value(cacheKey);
-  }
-
-  qDebug() << "[DatabaseManager] [getDoubleRatchet] Loading DoubleRatchet for "
-              "contact"
-           << pubKeyFingerprint;
-  const dr::DoubleRatchet doubleRatchet =
-      runWorkerBlocking(m_worker, [this, serverId, pubKeyFingerprint]() {
-        return m_worker->loadDoubleRatchetValue(serverId, pubKeyFingerprint);
-      });
-
-  m_doubleRatchetCache.insert(cacheKey, doubleRatchet);
-  return doubleRatchet;
+bool DatabaseManager::storePendingSession(
+    const QString& server, const QString& peer,
+    const dr::DoubleRatchet& session, const QByteArray& pendingRequest) {
+  return runWorkerBlocking(m_worker, [&] {
+    return m_worker->m_contactStore.storePendingSession(
+        server, peer, session, pendingRequest);
+  });
 }
 
-void DatabaseManager::setDoubleRatchet(const QString& serverId,
+dr::DoubleRatchet DatabaseManager::getDoubleRatchet(
+    const QString& serverId, const QString& pubKeyFingerprint) {
+  // The worker is the single source of truth, including immediately after
+  // a local/remote delete, a pending handshake replacement or an unlock.
+  return runWorkerBlocking(m_worker, [this, serverId, pubKeyFingerprint]() {
+    return m_worker->loadDoubleRatchetValue(serverId, pubKeyFingerprint);
+  });
+}
+
+bool DatabaseManager::setDoubleRatchet(const QString& serverId,
                                        const QString& pubKeyFingerprint,
-                                       const dr::DoubleRatchet& doubleRatchet) {
-  const QString cacheKey = identityKey(serverId, pubKeyFingerprint);
-  m_doubleRatchetCache.insert(cacheKey, doubleRatchet);
-
-  runWorkerBlockingVoid(m_worker,
-                        [this, serverId, pubKeyFingerprint, doubleRatchet]() {
-                          m_worker->saveDoubleRatchetValue(
-                              serverId, pubKeyFingerprint, doubleRatchet);
-                        });
-
-  MainSignals::instance().emitDoubleRatchetUpdate(serverId, pubKeyFingerprint,
-                                                  doubleRatchet.to_json());
+                                       const dr::DoubleRatchet& doubleRatchet,
+                                       bool confirmed) {
+  return runWorkerBlocking(m_worker, [this, serverId, pubKeyFingerprint,
+                                      &doubleRatchet, confirmed]() {
+    return m_worker->saveDoubleRatchetValue(
+        serverId, pubKeyFingerprint, doubleRatchet, confirmed);
+  });
 }
 
 Message DatabaseManager::getLastMessage(const QString& serverId,

@@ -45,6 +45,7 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 
 	clientProtocolVersion := strings.TrimSpace(r.Header.Get("X-Protocol-Version"))
 	session := NewSession(s, conn, r.RemoteAddr, clientProtocolVersion)
+	session.inventory = r.Header.Get("X-Prekey-Inventory") == "1"
 	stop := context.AfterFunc(s.baseCtx, func() { _ = conn.Close() })
 	defer stop()
 	session.Run(s.baseCtx)

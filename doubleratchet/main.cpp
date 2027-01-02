@@ -163,9 +163,11 @@ int main() {
   assert(decrypted_data_bob == test_data &&
          "Decrypted data by Bob must match original test data");
 
+  const std::vector<uint8_t> alice_id(32, 1), bob_id(32, 2);
   std::string session_key_fingerprint_alice =
-      alice.get_session_key_fingerprint();
-  std::string session_key_fingerprint_bob = bob.get_session_key_fingerprint();
+      alice.get_session_key_fingerprint(alice_id, bob_id);
+  std::string session_key_fingerprint_bob =
+      bob.get_session_key_fingerprint(bob_id, alice_id);
 
   spdlog::info("Alice session key fingerprint: {}",
                session_key_fingerprint_alice);
@@ -441,6 +443,51 @@ int main() {
       return std::string(v.begin(), v.end());
     };
 
+    // A chain's fingerprint follows actual wire traffic, including when a
+    // delayed message arrives after a turn or the receiver restarts mid-turn.
+    {
+      DoubleRatchet a = alice2, b = bob2;
+      auto codeA = [&] { return a.get_session_key_fingerprint(alice_id, bob_id); };
+      auto codeB = [&] { return b.get_session_key_fingerprint(bob_id, alice_id); };
+      const auto initial = codeA();
+      assert(!initial.empty() && initial == codeB());
+      for (int i = 0; i < 10; ++i) {
+        const auto msg = a.encrypt(test_data);
+        assert(b.decrypt(msg) == test_data);
+        assert(codeA() == initial && codeB() == initial);
+      }
+      const auto late = a.encrypt(test_data);
+      const auto reply = b.encrypt(test_data);
+      const auto second = codeB();
+      assert(second != initial && codeA() == initial);
+      auto invalid = reply;
+      invalid.ciphertext.back() ^= 1;
+      bool ok = false;
+      a.decrypt(invalid, &ok);
+      assert(!ok && codeA() == initial);
+      assert(a.decrypt(reply) == test_data && codeA() == second);
+      const auto saved = a.to_json();
+      DoubleRatchet restored;
+      assert(restored.from_json(saved));
+      assert(restored.get_session_key_fingerprint(alice_id, bob_id) == second);
+      const auto back = a.encrypt(test_data);
+      const auto third = codeA();
+      assert(third != second && b.decrypt(back) == test_data && codeB() == third);
+      assert(b.decrypt(late) == test_data && codeB() == third);
+      b.decrypt(late, &ok);
+      assert(!ok && codeB() == third);
+
+      auto legacyA = a.to_json(), legacyB = b.to_json();
+      legacyA.erase("display_checkpoint_v1");
+      legacyB.erase("display_checkpoint_v1");
+      assert(a.from_json(legacyA) && b.from_json(legacyB));
+      assert(codeA().empty() && codeB().empty());
+      const auto next = b.encrypt(test_data);
+      const auto following = b.encrypt(test_data);
+      assert(a.decrypt(following) == test_data && !codeA().empty() && codeA() == codeB());
+      assert(a.decrypt(next) == test_data && codeA() == codeB());
+    }
+
     // ---- 1. Alice sends several messages in a row (same direction) ----
     spdlog::info("--- Phase 1: Alice -> Bob (3 messages, same direction) ---");
 
@@ -624,6 +671,10 @@ int main() {
     spdlog::info(
         "--- Phase 6: Session JSON save/restore and continue chat ---");
 
+    const auto before = alice2.get_session_key_fingerprint(alice_id, bob_id);
+    assert(!before.empty() && before == bob2.get_session_key_fingerprint(bob_id, alice_id));
+    assert(before != alice2.get_session_key_fingerprint(alice_id, alice_id));
+    assert(alice2.get_session_key_fingerprint({}, bob_id).empty());
     nlohmann::json alice2_json = alice2.to_json();
     nlohmann::json bob2_json = bob2.to_json();
 
@@ -647,6 +698,8 @@ int main() {
     assert(alice3.get_dh_ratchet_step() == bob3.get_dh_ratchet_step() &&
            "DH steps must match after restore");
 
+    const auto after = alice3.get_session_key_fingerprint(alice_id, bob_id);
+    assert(after != before && after == bob3.get_session_key_fingerprint(bob_id, alice_id));
     spdlog::info("Phase 6 OK: Session restore and continued chat works.");
 
     // ---- 7. CRITICAL: Offline queue scenario (root cause of the bug) ----

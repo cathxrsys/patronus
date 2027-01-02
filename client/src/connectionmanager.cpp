@@ -7,6 +7,7 @@
 #include <corecrypto.h>
 
 #include <QByteArray>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDebug>
 #include <QGuiApplication>
@@ -24,6 +25,7 @@
 #include "inviteutils.h"
 #include "pq.h"
 #include "pqdh.h"
+#include "qutils.h"
 #include "prekeys.h"
 #include "settingsmanager.h"
 
@@ -197,6 +199,12 @@ ConnectionManager::ConnectionManager(QObject* parent,
   payloadCallbacks.getOwnInviteSecret = [this]() {
     return m_accountManager->getOrCreateInviteSecret();
   };
+  payloadCallbacks.sessionConflict = [this](const QString& server, const QString& peer) {
+    emit sessionConflict(server, peer);
+  };
+  payloadCallbacks.sessionEstablished = [this](const QString& server, const QString& peer) {
+    emit sessionEstablished(server, peer);
+  };
   // When a peer that scanned our QR establishes a session, admit them to the
   // server whitelist (server enforces that we must be a member ourselves).
   payloadCallbacks.enrollMember = [this](const QString& serverId,
@@ -205,8 +213,15 @@ ConnectionManager::ConnectionManager(QObject* parent,
   };
 
   ConnectionProtocolHandler::Callbacks protocolCallbacks;
+  protocolCallbacks.identityBusy = [this](const QString& server) {
+    if (!m_busyServers.contains(server)) {
+      m_busyServers.insert(server);
+      emit identityBusy(server);
+    }
+  };
   protocolCallbacks.authChanged = [this](const QString& serverId,
                                          bool success) {
+    if (success) m_busyServers.remove(serverId);
     emit authChanged(serverId, success);
   };
   protocolCallbacks.protocolVersionMismatch = [this](const QString& serverId,
@@ -258,7 +273,7 @@ ConnectionManager::ConnectionManager(QObject* parent,
       };
   protocolCallbacks.handleForwardFrame = [this](const QString& serverId,
                                                 const QByteArray& data) {
-    m_payloadProcessor->handleForwardFrame(serverId, data);
+    return m_payloadProcessor->handleForwardFrame(serverId, data);
   };
   protocolCallbacks.sendMessageAck = [this](const QString& serverId,
                                             quint64 dbId) {
@@ -375,7 +390,7 @@ void ConnectionManager::requestPrekeysSync(const QString& serverId) {
 
   ConnectionServerRuntimeState& runtimeState = stateForServer(serverId);
 
-  if (!runtimeState.authCompleted && !runtimeState.authResponseSent) {
+  if (!runtimeState.authCompleted) {
     qDebug() << "[ConnectionManager] [requestPrekeysSync] Auth handshake has "
                 "not started yet for"
              << serverId;
@@ -802,7 +817,7 @@ int ConnectionManager::prekeyTargetCount() const {
     return PREKEYS_MAX_SIZE;
   }
 
-  return qBound(1, value, 1000);
+  return qBound(1, value, int(PREKEYS_MAX_SIZE));
 }
 
 int ConnectionManager::prekeySyncIntervalMinutes() const {
@@ -911,6 +926,7 @@ QString ConnectionManager::generateServerId(const QString& serverUrl) {
 
 void ConnectionManager::suspendProfile() {
   m_profileClosed = true;
+  m_busyServers.clear();
   m_protocolHandler->stopGeneration();
   removeAllServers();
   m_periodicPrekeySyncTimer.stop();
@@ -1056,6 +1072,10 @@ bool ConnectionManager::requestPreKey(const QString& serverId,
 
   uint32_t requestId = request(
       serverId, ConnectionManager::RequestType::GET_PREKEY, prekeysRequest);
+  if (!requestId) {
+    if (callback.isCallable()) callback.call(QJSValueList() << false);
+    return false;
+  }
   qDebug()
       << "[ConnectionManager] [requestPreKey] Storing callback for requestId"
       << requestId;
@@ -1086,34 +1106,8 @@ void ConnectionManager::isOnline(const QString& serverId,
 bool ConnectionManager::startSessionWithPreKey(
     const QString& serverId, const QString& prekeyId, const QString& dh_pub,
     const QString& pq_pub, const QString& ed_pub, const QString& signature,
-    const QString& expectedPubKey, const QString& inviteHex,
-    QJSValue callback) {
-  qDebug() << "[ConnectionManager] [startSessionWithPreKey] Starting session "
-              "with prekey on server"
-           << serverId;
-  if (!this->isConnected(serverId)) {
-    qDebug() << "[ConnectionManager] [startSessionWithPreKey] Not connected to "
-                "server"
-             << serverId;
-    if (callback.isCallable()) {
-      qDebug() << "[ConnectionManager] [startSessionWithPreKey] Invoking "
-                  "callback with false for server"
-               << serverId;
-      callback.call(QJSValueList() << false);
-    } else {
-      qDebug() << "[ConnectionManager] [startSessionWithPreKey] No valid "
-                  "callback provided for server"
-               << serverId;
-    }
-    qDebug() << "[ConnectionManager] [startSessionWithPreKey] Session start "
-                "failed for server"
-             << serverId;
-    return false;
-  }
-
-  qDebug() << "[ConnectionManager] [startSessionWithPreKey] Starting session "
-              "on server"
-           << serverId << "with" << ed_pub;
+    const QString& expectedPubKey, const QString& inviteHex) {
+  if (!isAuthenticated(serverId)) return false;
 
   std::vector<uint8_t> prekeyIdVec =
       coreutils::hex_to_bytes(prekeyId.toStdString());
@@ -1135,9 +1129,6 @@ bool ConnectionManager::startSessionWithPreKey(
                   "identity mismatch: expected"
                << expectedPubKey << "got" << ed_pub
                << "— refusing to establish session for server" << serverId;
-    if (callback.isCallable()) {
-      callback.call(QJSValueList() << false);
-    }
     return false;
   }
 
@@ -1152,9 +1143,6 @@ bool ConnectionManager::startSessionWithPreKey(
     qWarning() << "[ConnectionManager] [startSessionWithPreKey] Prekey "
                   "verification failed for server"
                << serverId;
-    if (callback.isCallable()) {
-      callback.call(QJSValueList() << false);
-    }
     return false;
   }
 
@@ -1167,63 +1155,40 @@ bool ConnectionManager::startSessionWithPreKey(
     qWarning() << "[ConnectionManager] [startSessionWithPreKey] Invalid "
                   "invite secret, aborting session start for server"
                << serverId;
-    if (callback.isCallable()) {
-      callback.call(QJSValueList() << false);
-    }
     return false;
   }
 
-  dr::DoubleRatchet doubleRatchet;
-  pqdh::KeyPairs pqdhLocal = pqdh::generate_keypairs();
-
-  const dr::Key32 initial_root_key = inviteutils::deriveRootKey(inviteSecret);
-  std::vector<uint8_t> encapsulatedCiphertext;
-  encapsulatedCiphertext = doubleRatchet.pq_init(initial_root_key, pqdhLocal,
-                                                 dhPubVec, pqPubVec, true);
-
-  qDebug() << "[ConnectionManager] [startSessionWithPreKey] Encapsulated "
-              "ciphertext size:"
-           << encapsulatedCiphertext.size();
-
-  spdlog::set_level(spdlog::level::debug);
-  doubleRatchet.debug_print();
-
-  qDebug() << "[ConnectionManager] [startSessionWithPreKey] Session start "
-              "requested from server"
-           << serverId;
-
-  m_storage->storeAnonymousContactSession(serverId, ed_pub, doubleRatchet);
-
-  this->e2eSendSessionRequest(serverId, ed_pub, pqdhLocal, prekey.id,
-                              encapsulatedCiphertext);
-
-  m_contactsModel->addAnonymousContact(
-      serverId, ed_pub,
-      QString::fromStdString(doubleRatchet.get_session_key_fingerprint()),
-      QString());
-
-  if (callback.isCallable()) {
-    callback.call(QJSValueList() << true);
+  // A retry can race a delayed response (including after a restart). Reuse
+  // the original signed request and advance the same sending chain. A new
+  // invitation must instead start a new pending session. The tag stays local.
+  const auto tag = QCryptographicHash::hash(inviteSecret, QCryptographicHash::Sha256);
+  const auto pending = m_storage->pendingRequest(serverId, ed_pub);
+  QByteArray packet;
+  if (pending.size() > tag.size() && pending.startsWith(tag)) {
+    packet = pending.mid(tag.size());
+  } else {
+    dr::DoubleRatchet doubleRatchet;
+    const auto pqdhLocal = pqdh::generate_keypairs();
+    const auto root = inviteutils::deriveRootKey(inviteSecret);
+    const auto ciphertext = doubleRatchet.pq_init(root, pqdhLocal, dhPubVec,
+                                                   pqPubVec, true);
+    if (ciphertext.empty()) return false;
+    packet = buildSessionRequest(ed_pub, pqdhLocal, prekey.id, ciphertext);
+    if (m_storage->storePendingContactSession(serverId, ed_pub, doubleRatchet,
+                                               tag + packet) !=
+        ConnectionStorage::SessionResult::Stored)
+      return false;
   }
 
-  return true;
+  if (!request(serverId, RequestType::SEND_MESSAGE, packet)) return false;
+  return e2eSendJsonWithPush(serverId, ed_pub, buildOwnAccountInfoJson(false),
+                             PushKind::Silent) != 0;
 }
 
-void ConnectionManager::e2eSendSessionRequest(
-    const QString& serverId, const QString& toPubKey,
-    const pqdh::KeyPairs& ephemeralKeys, const std::vector<uint8_t>& prekeyId,
+QByteArray ConnectionManager::buildSessionRequest(
+    const QString& toPubKey, const pqdh::KeyPairs& ephemeralKeys,
+    const std::vector<uint8_t>& prekeyId,
     const std::vector<uint8_t>& encapsulatedCiphertext) {
-  qDebug() << "[ConnectionManager] [e2eSendSessionRequest] Sending session "
-              "request to server"
-           << serverId << "for pubkey" << toPubKey;
-
-  if (!this->isConnected(serverId)) {
-    qDebug()
-        << "[ConnectionManager] [e2eSendSessionRequest] Not connected to server"
-        << serverId;
-    return;
-  }
-
   std::vector<uint8_t> plaintext;
 
   std::vector<uint8_t> toPubKeyVec =
@@ -1279,15 +1244,8 @@ void ConnectionManager::e2eSendSessionRequest(
   plaintext.insert(plaintext.end(), sessionRequestVec.begin(),
                    sessionRequestVec.end());
 
-  this->request(serverId, ConnectionManager::RequestType::SEND_MESSAGE,
-                QByteArray(reinterpret_cast<const char*>(plaintext.data()),
-                           static_cast<int>(plaintext.size())));
-
-  qDebug() << "[ConnectionManager] [e2eSendSessionRequest] ended session "
-              "request method"
-           << serverId;
-
-  return;
+  return QByteArray(reinterpret_cast<const char*>(plaintext.data()),
+                    static_cast<int>(plaintext.size()));
 }
 
 uint32_t ConnectionManager::e2eSendMessage(const QString& serverId,
@@ -1332,8 +1290,17 @@ uint32_t ConnectionManager::e2eSendMessageWithPush(
     message = doubleRatchet.encrypt(
         std::vector<uint8_t>(plaintext.begin(), plaintext.end()));
 
-    m_storage->saveDoubleRatchet(serverId, toPubKey, doubleRatchet);
+    if (message.error_code != 0 ||
+        !m_storage->saveDoubleRatchet(serverId, toPubKey, doubleRatchet))
+      return 0;
 
+    if (message.seq_num == 0 && m_contactsModel->hasContact(serverId, toPubKey)) {
+      const auto code = doubleRatchet.get_session_key_fingerprint(
+          qutils::to_vector(m_accountManager->getPublicKeyRaw()),
+          qutils::to_vector(toPubKey));
+      MainSignals::instance().emitSessionFingerprintChanged(
+          serverId, toPubKey, QString::fromStdString(code));
+    }
     std::vector<uint8_t> messageVec = message.serialize();
 
     std::vector<uint8_t> data;

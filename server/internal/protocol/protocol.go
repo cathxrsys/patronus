@@ -62,8 +62,9 @@ const (
 	// Body: [32-byte target identity].
 	RequestEnrollMember RequestType = 12
 	// [peer public key][big-endian call ID], only over authenticated chat.
-	RequestAudioTicket RequestType = 13
-	RequestVideoTicket RequestType = 14
+	RequestAudioTicket     RequestType = 13
+	RequestVideoTicket     RequestType = 14
+	RequestPrekeyInventory RequestType = 15
 )
 
 // RevocationContext is the domain-separation prefix that is signed together with
@@ -152,8 +153,10 @@ const (
 	ResponseChunkData  ResponseType = 21
 	ResponseChunkEnd   ResponseType = 22
 	// [request ID][32 random bytes] for one /media/audio or /media/video upgrade.
-	ResponseAudioTicket ResponseType = 23
-	ResponseVideoTicket ResponseType = 24
+	ResponseAudioTicket     ResponseType = 23
+	ResponseVideoTicket     ResponseType = 24
+	ResponsePrekeyInventory ResponseType = 25
+	ResponseIdentityBusy    ResponseType = 26
 )
 
 var ErrFrameTooShort = errors.New("frame too short")

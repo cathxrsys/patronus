@@ -509,7 +509,7 @@ Q_INVOKABLE QString ContactsModel::getPubKeyFingerprint(int index) const {
 
 Q_INVOKABLE QString ContactsModel::getSessionFingerprint(int index) const {
   if (index < 0 || index >= m_contacts.count())
-    return "0000-0000-0000-0000-0000";
+    return {};
   return m_contacts[index].sessionFingerprint;
 }
 

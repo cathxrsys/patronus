@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QCache>
+#include <QPair>
 #include <QSqlDatabase>
 #include <QStringList>
 
@@ -20,15 +22,16 @@ class DatabaseContactStore {
                            const QByteArray& avatarBlob) const;
   bool contactExists(const QString& serverId,
                      const QString& pubKeyFingerprint) const;
+  void clearRatchetCache() { ratchets_.clear(); }
+  bool storePendingSession(const QString& server, const QString& peer,
+                           const dr::DoubleRatchet& session,
+                           const QByteArray& pendingRequest);
   dr::DoubleRatchet loadDoubleRatchet(const QString& serverId,
                                       const QString& pubKeyFingerprint) const;
-  void saveDoubleRatchet(const QString& serverId,
+  bool saveDoubleRatchet(const QString& serverId,
                          const QString& pubKeyFingerprint,
-                         const dr::DoubleRatchet& doubleRatchet) const;
+                         const dr::DoubleRatchet& doubleRatchet, bool confirmed = false) const;
   QStringList loadKnownServerAddresses() const;
-  bool storeAnonymousContactSession(const QString& serverId,
-                                    const QString& contactPubKey,
-                                    const QString& doubleRatchetJson) const;
   int contactTimerValue(const QString& serverId,
                         const QString& contactPubKey) const;
   void deleteContactByPubKey(const QString& serverId,
@@ -42,5 +45,8 @@ class DatabaseContactStore {
  private:
   bool ensureOpen() const;
 
+  // Confined to DatabaseWorker. Entries are owned by QCache and destroyed
+  // on replacement, eviction, contact removal and profile close.
+  mutable QCache<QPair<QString, QString>, dr::DoubleRatchet> ratchets_{64};
   QSqlDatabase* m_database = nullptr;
 };

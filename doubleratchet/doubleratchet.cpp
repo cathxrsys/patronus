@@ -154,6 +154,9 @@ void DoubleRatchet::advance_to_new_remote_key(const PubKey& new_dh_remote) {
     chain_key_receive_ = is_initiator_ ? ck_b : ck_a;
 
     root_key_ = new_root_key;
+    // This receive root matches the peer's sending root. We are still on
+    // decrypt's trial copy: an unauthenticated frame cannot publish it.
+    update_display_checkpoint();
 
     CoreCrypto::secure_memory_zero(new_root_key.data(), new_root_key.size());
     CoreCrypto::secure_memory_zero(ck_a.data(), ck_a.size());
@@ -380,6 +383,7 @@ DoubleRatchet& DoubleRatchet::init(const Key32& initial_root_key,
 
   uid_ = generate_uid(root_key_, dh_local.pub, dh_pub_remote);
   dh_ratchet(dh_local, dh_pub_remote);
+  update_display_checkpoint();
 
   pending_initial_send_ratchet_ = !is_initiator_;
   error_code = 0;
@@ -417,13 +421,15 @@ std::vector<uint8_t> DoubleRatchet::pq_init(
   pending_initial_send_ratchet_ = !is_initiator_;
   error_code = 0;
 
+  std::vector<uint8_t> ciphertext;
   if (is_initiator_) {
-    return pqdh_ratchet_alice(pqdh_local, dh_pub_remote,
-                              pq_pub_remote_or_ciphertext);
+    ciphertext = pqdh_ratchet_alice(pqdh_local, dh_pub_remote,
+                                    pq_pub_remote_or_ciphertext);
   } else {
     pqdh_ratchet_bob(pqdh_local, dh_pub_remote, pq_pub_remote_or_ciphertext);
-    return std::vector<uint8_t>{};
   }
+  update_display_checkpoint();
+  return ciphertext;
 }
 
 void DoubleRatchet::ratchet_send(Key32& message_key_send) {
@@ -456,21 +462,35 @@ MessageUID DoubleRatchet::get_send_message_uid() const {
   return uid;
 }
 
-const std::string DoubleRatchet::get_session_key_fingerprint() const {
-  std::vector<uint8_t> data;
+void DoubleRatchet::update_display_checkpoint() {
+  // Use a dedicated HKDF label. Never retain the intermediate receive root
+  // or use this value to derive encryption keys.
+  constexpr char label[] = "PatronusDisplayCheckpoint|v1";
+  std::vector<uint8_t> info(label, label + sizeof(label) - 1);
+  info.insert(info.end(), uid_.begin(), uid_.end());
+  auto output = crypto::hkdf_expand(root_key_, info, KEY_LEN);
+  if (output.size() != KEY_LEN)
+    throw std::runtime_error("invalid display checkpoint length");
+  auto& value = display_checkpoint_.emplace();
+  std::copy(output.begin(), output.end(), value.begin());
+  CoreCrypto::secure_memory_zero(output);
+}
 
-  const std::string context = "DoubleRatchetSessionKeyFingerprint|v1.0.0";
-  data.insert(data.end(), context.begin(), context.end());
+std::string DoubleRatchet::get_session_key_fingerprint(
+    const std::vector<uint8_t>& own_identity,
+    const std::vector<uint8_t>& peer_identity) const {
+  if (error_code != 0 || !display_checkpoint_ ||
+      own_identity.size() != 32 || peer_identity.size() != 32)
+    return {};
 
-  data.insert(data.end(), root_key_.begin(), root_key_.end());
-
-  if (is_initiator_) {
-    data.insert(data.end(), dh_local_.pub.begin(), dh_local_.pub.end());
-    data.insert(data.end(), dh_remote_.begin(), dh_remote_.end());
-  } else {
-    data.insert(data.end(), dh_remote_.begin(), dh_remote_.end());
-    data.insert(data.end(), dh_local_.pub.begin(), dh_local_.pub.end());
-  }
+  const std::string context = "PatronusSessionFingerprint|v3";
+  std::vector<uint8_t> data(context.begin(), context.end());
+  const auto& initiator = is_initiator_ ? own_identity : peer_identity;
+  const auto& responder = is_initiator_ ? peer_identity : own_identity;
+  data.insert(data.end(), initiator.begin(), initiator.end());
+  data.insert(data.end(), responder.begin(), responder.end());
+  data.insert(data.end(), uid_.begin(), uid_.end());
+  data.insert(data.end(), display_checkpoint_->begin(), display_checkpoint_->end());
 
   std::array<uint8_t, 32> fingerprint;
   SHA256(data.data(), data.size(), fingerprint.data());
@@ -484,12 +504,10 @@ const std::string DoubleRatchet::get_session_key_fingerprint() const {
     hash_value = (hash_value << 8) | fingerprint[i];
   }
 
-  // Keep only the first 20 decimal digits
+  // Pad to the existing five groups of four digits.
   std::string digits = std::to_string(hash_value);
   if (digits.length() < 20) {
     digits = std::string(20 - digits.length(), '0') + digits;
-  } else if (digits.length() > 20) {
-    digits = digits.substr(0, 20);
   }
 
   // Format into groups of 4 digits separated by dashes
@@ -506,6 +524,8 @@ const std::string DoubleRatchet::get_session_key_fingerprint() const {
 }
 
 DoubleRatchet::~DoubleRatchet() {
+  if (display_checkpoint_)
+    CoreCrypto::secure_memory_zero(display_checkpoint_->data(), KEY_LEN);
   CoreCrypto::secure_memory_zero(root_key_.data(), root_key_.size());
   CoreCrypto::secure_memory_zero(chain_key_send_.data(),
                                  chain_key_send_.size());
@@ -574,6 +594,7 @@ nlohmann::json DoubleRatchet::to_json() const {
   j["prev_chain_len"] = prev_chain_len_;
   j["recv_chain_label"] = recv_chain_label_;
   j["uid"] = std::vector<uint8_t>(uid_.begin(), uid_.end());
+  if (display_checkpoint_) j["display_checkpoint_v1"] = *display_checkpoint_;
   j["is_initiator"] = is_initiator_;
   j["pending_initial_send_ratchet"] = pending_initial_send_ratchet_;
   j["error_code"] = error_code;
@@ -624,6 +645,13 @@ bool DoubleRatchet::from_json(const nlohmann::json& j) {
       return false;
     if (!vec_to_arr16(j.at("uid").get<std::vector<uint8_t>>(), uid_))
       return false;
+    // Older profiles lack the intermediate root. Wait for a new DH chain
+    // instead of displaying the local, possibly unsent, root as shared.
+    display_checkpoint_.reset();
+    if (j.contains("display_checkpoint_v1")) {
+      const auto bytes = j.at("display_checkpoint_v1").get<std::vector<uint8_t>>();
+      if (!vec_to_arr(bytes, display_checkpoint_.emplace())) return false;
+    }
     seq_num_send_ = j.at("seq_num_send").get<uint32_t>();
     seq_num_recv_ = j.at("seq_num_recv").get<uint32_t>();
     dh_ratchet_step_ = j.at("dh_ratchet_step").get<uint32_t>();
@@ -821,6 +849,9 @@ EncryptedMessage DoubleRatchet::encrypt(const std::vector<uint8_t>& plaintext) {
 
   if (msg.ciphertext.empty()) {
     msg.error_code = EncryptedMessageError::ENCRYPTION_FAILED;
+  } else if (msg.seq_num == 0) {
+    // The local send half becomes visible only with its first message.
+    update_display_checkpoint();
   }
 
   return msg;

@@ -39,6 +39,20 @@ bool DatabaseSchemaService::ensureSchema(QSqlDatabase* database,
                      "DEFAULT 0, memberEnrolled INTEGER NOT NULL DEFAULT 0, "
                      "PRIMARY KEY "
                      "(serverAddress, pubKey))"),
+      // A lost ACK can cause a second delivery after the ratchet has
+      // advanced. Retain only recent encrypted frame digests per contact.
+      QStringLiteral(
+          "CREATE TABLE IF NOT EXISTS accepted_frames (server TEXT NOT NULL, "
+          "peer TEXT NOT NULL, digest BLOB NOT NULL, PRIMARY KEY(server,peer,digest))"),
+      QStringLiteral(
+          "CREATE TRIGGER IF NOT EXISTS forget_contact_frames AFTER DELETE ON contacts "
+          "BEGIN DELETE FROM accepted_frames WHERE server=OLD.serverAddress "
+          "AND peer=OLD.pubKey; END"),
+      QStringLiteral(
+          "CREATE TRIGGER IF NOT EXISTS trim_accepted_frames AFTER INSERT ON accepted_frames "
+          "BEGIN DELETE FROM accepted_frames WHERE server=NEW.server AND peer=NEW.peer "
+          "AND rowid <= (SELECT rowid FROM accepted_frames WHERE server=NEW.server "
+          "AND peer=NEW.peer ORDER BY rowid DESC LIMIT 1 OFFSET 128); END"),
       QStringLiteral("CREATE TABLE IF NOT EXISTS prekeys (id BLOB PRIMARY KEY, "
                      "dh_pub BLOB, pq_pub BLOB, ed25519_pub BLOB, signature "
                      "BLOB, dh_priv BLOB, pq_priv BLOB)"),
@@ -134,6 +148,13 @@ bool DatabaseSchemaService::ensureSchema(QSqlDatabase* database,
     }
   }
 
+  // Keep the signed, public request only until the first authenticated reply.
+  if (!database->record("contacts").contains("pendingRequest") &&
+      !query.exec("ALTER TABLE contacts ADD COLUMN pendingRequest BLOB")) {
+    if (lastError) *lastError = query.lastError().text();
+    return false;
+  }
+
   if (!database->record("contacts").contains("notificationsMuted") &&
       !query.exec("ALTER TABLE contacts ADD COLUMN notificationsMuted INTEGER NOT NULL DEFAULT 0")) {
     if (lastError) *lastError = query.lastError().text();
@@ -184,9 +205,7 @@ bool DatabaseSchemaService::ensureSchema(QSqlDatabase* database,
   }
 
   // Migration for databases created before the `isPending` column existed.
-  // Pending rows hold a Double Ratchet session created by an incoming
-  // session_request that has not yet proven knowledge of our invite secret
-  // (first successful decrypt); they are invisible to the contacts list.
+  // Pending rows in either direction remain hidden until the first decrypt.
   {
     bool hasIsPending = false;
     QSqlQuery pragma(*database);

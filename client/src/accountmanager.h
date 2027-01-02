@@ -44,6 +44,7 @@ class AccountManager : public QObject {
   // Current invite secret, lazily generated on first access. C++ side of the
   // receiver's session gate; QML never needs the raw secret.
   QByteArray getOrCreateInviteSecret();
+  QByteArray prekeyInventory(const QByteArray& ids) const;
   Q_INVOKABLE prekeys::PreKey generatePreKey(bool _commit = true);
   Q_INVOKABLE void commit() { m_db->commitTransaction(); }
   Q_INVOKABLE bool hasAvatar(const QString& contactPubKey) {

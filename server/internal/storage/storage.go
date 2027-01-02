@@ -463,11 +463,16 @@ func (r *Repository) StorePrekey(ctx context.Context, record PrekeyRecord) error
 	return nil
 }
 
-func (r *Repository) GetAnyPrekey(ctx context.Context, ed25519PubKey []byte) (*PrekeyRecord, error) {
+// TakePrekey removes a single bundle before returning it. Concurrent contact
+// requests must never receive the same one-time prekey.
+func (r *Repository) TakePrekey(ctx context.Context, ed25519PubKey []byte) (*PrekeyRecord, error) {
 	var record PrekeyRecord
 	err := r.pool.QueryRow(
 		ctx,
-		`SELECT id, dh_pubkey, pq_pubkey, ed25519_pubkey, signature FROM prekeys WHERE ed25519_pubkey = $1 LIMIT 1`,
+		`DELETE FROM prekeys WHERE ed25519_pubkey = $1 AND id = (
+			SELECT id FROM prekeys WHERE ed25519_pubkey = $1
+			ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED
+		) RETURNING id, dh_pubkey, pq_pubkey, ed25519_pubkey, signature`,
 		ed25519PubKey,
 	).Scan(&record.ID, &record.DHPubKey, &record.PQPubKey, &record.Ed25519PubKey, &record.Signature)
 	if err != nil {
@@ -477,14 +482,6 @@ func (r *Repository) GetAnyPrekey(ctx context.Context, ed25519PubKey []byte) (*P
 		return nil, fmt.Errorf("query prekey: %w", err)
 	}
 	return &record, nil
-}
-
-func (r *Repository) DeletePrekey(ctx context.Context, id []byte) error {
-	_, err := r.pool.Exec(ctx, `DELETE FROM prekeys WHERE id = $1`, id)
-	if err != nil {
-		return fmt.Errorf("delete prekey: %w", err)
-	}
-	return nil
 }
 
 func (r *Repository) DeletePrekeysForIdentity(ctx context.Context, ed25519PubKey []byte) error {
@@ -574,4 +571,21 @@ func (r *Repository) CountWhitelist(ctx context.Context) (int, error) {
 		return 0, fmt.Errorf("count whitelist: %w", err)
 	}
 	return count, nil
+}
+
+// PrekeyIDs returns only the authenticated identity's outstanding public IDs.
+func (r *Repository) PrekeyIDs(ctx context.Context, identity []byte) ([][]byte, error) {
+	rows, err := r.pool.Query(ctx, "SELECT id FROM prekeys WHERE ed25519_pubkey = $1 ORDER BY id", identity)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[[]byte])
+}
+
+func (r *Repository) RemoveMissingPrekeys(ctx context.Context, identity []byte, missing [][]byte) error {
+	if len(missing) == 0 {
+		return nil
+	}
+	_, err := r.pool.Exec(ctx, "DELETE FROM prekeys WHERE ed25519_pubkey = $1 AND id = ANY($2::bytea[])", identity, missing)
+	return err
 }

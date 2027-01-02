@@ -54,64 +54,33 @@ pqdh::KeyPairs ConnectionStorage::loadPrekey(
   return m_db != nullptr ? m_db->getPrekey(prekeyId) : pqdh::KeyPairs{};
 }
 
-void ConnectionStorage::storeAnonymousContactSession(
-    const QString& serverId, const QString& contactPubKey,
-    const dr::DoubleRatchet& doubleRatchet) const {
-  if (m_db == nullptr) {
-    return;
-  }
-
-  const QString serializedDoubleRatchet =
-      QString::fromStdString(doubleRatchet.to_json().dump());
-  m_db->execute(
-      "INSERT INTO contacts (pubKey, firstName, lastName, aboutMe, avatar, "
-      "serverAddress, doubleratchet) VALUES (?, '', '', '', '', ?, ?)",
-      {contactPubKey, serverId, serializedDoubleRatchet});
+QByteArray ConnectionStorage::pendingRequest(const QString& server,
+                                               const QString& peer) const {
+  if (!m_db) return {};
+  const auto rows = m_db->select(
+      "SELECT pendingRequest FROM contacts WHERE serverAddress = ? AND "
+      "pubKey = ? AND isPending = 1", {server, peer});
+  return rows.isEmpty() ? QByteArray{} :
+      rows.first().toMap().value("pendingRequest").toByteArray();
 }
 
-void ConnectionStorage::storePendingContactSession(
-    const QString& serverId, const QString& contactPubKey,
-    const dr::DoubleRatchet& doubleRatchet) const {
-  if (m_db == nullptr) {
-    return;
-  }
-
-  const QString serializedDoubleRatchet =
-      QString::fromStdString(doubleRatchet.to_json().dump());
-
-  const QVariantList rows = m_db->select(
+ConnectionStorage::SessionResult ConnectionStorage::storePendingContactSession(
+    const QString& serverId, const QString& peer,
+    const dr::DoubleRatchet& session, const QByteArray& pendingRequest) const {
+  if (!m_db || session.error_code != 0) return SessionResult::Failed;
+  const auto rows = m_db->select(
       "SELECT isPending FROM contacts WHERE serverAddress = ? AND pubKey = ?",
-      {serverId, contactPubKey});
-  if (rows.isEmpty()) {
-    m_db->execute(
-        "INSERT INTO contacts (pubKey, firstName, lastName, aboutMe, avatar, "
-        "serverAddress, doubleratchet, isPending) VALUES (?, '', '', '', '', "
-        "?, ?, 1)",
-        {contactPubKey, serverId, serializedDoubleRatchet});
-    return;
+      {serverId, peer});
+  if (!rows.isEmpty()) {
+    const auto previous = loadDoubleRatchet(serverId, peer);
+    if (previous.error_code == 0 && previous.get_uid() == session.get_uid())
+      return SessionResult::Duplicate;
+    if (rows.first().toMap()["isPending"].toInt() == 0)
+      return SessionResult::Conflict;
   }
 
-  // Materialized contact: keep the established session (same semantics as the
-  // old plain-INSERT path, which failed silently on the PK conflict). Only a
-  // still-pending row is refreshed, so a legit initiator can retry.
-  if (rows.first().toMap().value("isPending").toInt() == 1) {
-    m_db->execute(
-        "UPDATE contacts SET doubleratchet = ? WHERE serverAddress = ? AND "
-        "pubKey = ? AND isPending = 1",
-        {serializedDoubleRatchet, serverId, contactPubKey});
-  }
-}
-
-void ConnectionStorage::materializePendingContact(
-    const QString& serverId, const QString& contactPubKey) const {
-  if (m_db == nullptr) {
-    return;
-  }
-
-  m_db->execute(
-      "UPDATE contacts SET isPending = 0 WHERE serverAddress = ? AND pubKey = "
-      "?",
-      {serverId, contactPubKey});
+  const bool saved = m_db->storePendingSession(serverId, peer, session, pendingRequest);
+  return saved ? SessionResult::Stored : SessionResult::Failed;
 }
 
 QStringList ConnectionStorage::loadUnenrolledContactPubKeys(
@@ -186,14 +155,26 @@ QList<PendingTextMessage> ConnectionStorage::loadPendingTextMessages(
   return pendingMessages;
 }
 
-void ConnectionStorage::saveDoubleRatchet(
+bool ConnectionStorage::saveDoubleRatchet(
     const QString& serverId, const QString& contactPubKey,
-    const dr::DoubleRatchet& doubleRatchet) const {
-  if (m_db == nullptr) {
-    return;
-  }
+    const dr::DoubleRatchet& doubleRatchet, bool confirmed) const {
+  return m_db && m_db->setDoubleRatchet(serverId, contactPubKey, doubleRatchet, confirmed);
+}
 
-  m_db->setDoubleRatchet(serverId, contactPubKey, doubleRatchet);
+bool ConnectionStorage::acceptedFrame(const QString& server, const QString& peer,
+                                      const QByteArray& digest) const {
+  return m_db && !m_db->select(
+      "SELECT 1 FROM accepted_frames WHERE server=? AND peer=? AND digest=?",
+      {server, peer, digest}).isEmpty();
+}
+
+void ConnectionStorage::rememberFrame(const QString& server, const QString& peer,
+                                      const QByteArray& digest) const {
+  if (!m_db) return;
+  m_db->execute(
+      "INSERT OR IGNORE INTO accepted_frames(server,peer,digest) "
+      "SELECT serverAddress,pubKey,? FROM contacts WHERE serverAddress=? AND pubKey=?",
+      {digest, server, peer});
 }
 
 bool ConnectionStorage::hasSecret(const QString& server, const QString& peer, quint64 mid) const {

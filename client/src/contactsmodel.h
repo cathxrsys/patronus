@@ -46,7 +46,7 @@ struct Contact {
   int sended = 0;
   bool readed = false;
   QString pubkeyFingerprint = "";
-  QString sessionFingerprint = "0000-0000-0000-0000-0000";
+  QString sessionFingerprint;
   QString lastOnline;
   qint64 lastSeenAge = 0;
   QElapsedTimer presenceReceived;
@@ -114,6 +114,8 @@ class ContactsModel : public QAbstractListModel {
   void setContacts(const QList<Contact>& contacts);
 
   Q_INVOKABLE QVariantMap get(int index) const;
+  Q_INVOKABLE int findContactIndex(const QString& serverId,
+                                   const QString& pubkeyFingerprint) const;
   Q_INVOKABLE std::optional<Contact> getContact(const QString& serverId,
                                                 const QString& pubkey) const;
   std::optional<ContactCallInfo> getCallContactInfo(
@@ -198,8 +200,6 @@ class ContactsModel : public QAbstractListModel {
   void contactMoved(int from, int to);
 
  private:
-  int findContactIndex(const QString& serverId,
-                       const QString& pubkeyFingerprint) const;
   void moveContact(int from, int to);
   QList<Contact> m_contacts;
   DatabaseManager* m_db;

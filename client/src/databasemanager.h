@@ -56,9 +56,9 @@ class DatabaseWorker : public QObject {
   pqdh::KeyPairs loadPrekeyRaw(const QByteArray& prekeyId);
   dr::DoubleRatchet loadDoubleRatchetValue(const QString& serverId,
                                            const QString& pubKeyFingerprint);
-  void saveDoubleRatchetValue(const QString& serverId,
+  bool saveDoubleRatchetValue(const QString& serverId,
                               const QString& pubKeyFingerprint,
-                              const dr::DoubleRatchet& doubleRatchet);
+                              const dr::DoubleRatchet& doubleRatchet, bool confirmed = false);
   QByteArray loadMessageContentValue(const QString& serverId,
                                      const QString& contactPubKey,
                                      quint64 messageId);
@@ -73,9 +73,6 @@ class DatabaseWorker : public QObject {
                                   const QByteArray& content = QByteArray(),
                                   const ReplyInfo& reply = {});
   QStringList loadKnownServerAddressesValue();
-  bool storeAnonymousContactSessionValue(const QString& serverId,
-                                         const QString& contactPubKey,
-                                         const QString& doubleRatchetJson);
   bool contactExistsValue(const QString& serverId,
                           const QString& pubKeyFingerprint);
 
@@ -343,56 +340,6 @@ class DatabaseWorker : public QObject {
     qDebug() << "[DatabaseWorker] onIdentityRevoked called with contactPubKey:"
              << contactPubKey << "on server:" << serverId;
     m_contactStore.markContactRevoked(serverId, contactPubKey);
-  }
-
-  // qDebug() << "[DatabaseManager] [setDoubleRatchet] Saving DoubleRatchet for
-  // contact" << pubKeyFingerprint;
-
-  // if (!m_database.isOpen()) {
-  //     setLastError(tr("Database is not open"));
-  //     return;
-  // }
-
-  // nlohmann::json doubleRatchetJson = doubleRatchet.to_json();
-  // QString doubleRatchetJsonString =
-  // QString::fromStdString(doubleRatchetJson.dump());
-
-  // QSqlQuery q(m_database);
-  // q.prepare("UPDATE contacts SET doubleratchet = ? WHERE pubKey = ?");
-  // q.bindValue(0, doubleRatchetJsonString);
-  // q.bindValue(1, pubKeyFingerprint);
-
-  // if (!q.exec()) {
-  //     setLastError(q.lastError().text());
-  //     return;
-  // }
-
-  // this->commitTransaction();
-
-  void onDoubleRatchetUpdate(const QString& serverId,
-                             const QString& pubKeyFingerprint,
-                             const nlohmann::json& doubleRatchetJson) {
-    qDebug() << "[DatabaseWorker] onDoubleRatchetUpdate called with serverId:"
-             << serverId << "pubKeyFingerprint:" << pubKeyFingerprint;
-
-    if (!m_database.isOpen()) return;
-
-    QSqlQuery q(m_database);
-    q.prepare(
-        "UPDATE contacts SET doubleratchet = ? WHERE serverAddress = ? AND "
-        "pubKey = ?");
-    q.bindValue(0, QString::fromStdString(doubleRatchetJson.dump()));
-    q.bindValue(1, serverId);
-    q.bindValue(2, pubKeyFingerprint);
-
-    if (!q.exec()) {
-      qCritical() << "Worker onDoubleRatchetUpdate failed:"
-                  << q.lastError().text() << "\nQuery:" << q.lastQuery();
-      return;
-    }
-    qDebug() << "[DatabaseWorker] onDoubleRatchetUpdate succeeded for "
-                "pubKeyFingerprint:"
-             << pubKeyFingerprint;
   }
 
   void onUpdateMessageDeliveredStatus(const QString& serverId,
@@ -675,11 +622,14 @@ class DatabaseManager : public QObject {
       const QString& text, quint64 timestamp, bool isOwn, bool isMsg,
       bool isSended, bool isReaded, bool isReceived, bool isCall);
 
+  bool storePendingSession(const QString& server, const QString& peer,
+                           const dr::DoubleRatchet& session,
+                           const QByteArray& pendingRequest);
   dr::DoubleRatchet getDoubleRatchet(const QString& serverId,
                                      const QString& pubKeyFingerprint);
-  void setDoubleRatchet(const QString& serverId,
+  bool setDoubleRatchet(const QString& serverId,
                         const QString& pubKeyFingerprint,
-                        const dr::DoubleRatchet& doubleRatchet);
+                        const dr::DoubleRatchet& doubleRatchet, bool confirmed = false);
   bool prekeyExists(const QByteArray& prekeyId);
   bool prekeyExists(const QString& prekeyId);
   bool prekeyExists(const std::vector<uint8_t>& prekeyId);
@@ -793,8 +743,6 @@ class DatabaseManager : public QObject {
                         const QByteArray& avatarBlob);
 
  private:
-  QHash<QString, dr::DoubleRatchet> m_doubleRatchetCache;
-
   void setLastError(const QString& error);
   void publishOpen(bool encrypted);
   void enrichContactsWithAvatars(QList<Contact>* contacts);

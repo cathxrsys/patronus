@@ -470,6 +470,7 @@ void ConnectionProtocolHandler::processAuthedBinaryFrame(
               for (int index = 0; index < prekeysToGenerate; ++index) {
                 if (cancel->load()) return;
                 prekeys::PreKey prekey = accountManager->generatePreKey(false);
+                if (prekey.id.empty()) break;
                 preKeysJsonArray += prekeys::prekey_to_json(prekey) + ",";
               }
               if (preKeysJsonArray.back() == ',') {
@@ -524,10 +525,11 @@ void ConnectionProtocolHandler::processAuthedBinaryFrame(
             static_cast<char>(static_cast<uint8_t>(ConnectionManager::ResponseType::FORWARD)));
         forwardFrame.append(data.mid(wire::kTypeSize, wire::kPubKeySize));
         forwardFrame.append(data.mid(wire::kForwardLiveHeader));
-        if (m_callbacks.handleForwardFrame) {
-          m_callbacks.handleForwardFrame(serverId, forwardFrame);
-        }
-        if (m_callbacks.sendMessageAck) {
+        // An ACK deletes this mailbox entry. A restored profile may have
+        // authenticated to the server without possessing this ratchet.
+        if (m_callbacks.handleForwardFrame &&
+            m_callbacks.handleForwardFrame(serverId, forwardFrame) &&
+            m_callbacks.sendMessageAck) {
           m_callbacks.sendMessageAck(serverId, dbId);
         }
         break;
@@ -595,7 +597,7 @@ void ConnectionProtocolHandler::handleBinaryFrame(
     const QString& serverId, const QByteArray& data,
     ConnectionServerRuntimeState* runtimeState, QByteArray* responseToSend,
     QString* prekeysSyncServerId) const {
-  if (runtimeState == nullptr || responseToSend == nullptr ||
+  if (data.isEmpty() || runtimeState == nullptr || responseToSend == nullptr ||
       m_accountManager == nullptr) {
     return;
   }
@@ -609,6 +611,7 @@ void ConnectionProtocolHandler::handleBinaryFrame(
       return;
     }
 
+    if (data.size() != wire::kChallengeSize) return;
     const QByteArray challenge = data;
     const std::vector<uint8_t> challengeVec(challenge.begin(), challenge.end());
 
@@ -632,5 +635,21 @@ void ConnectionProtocolHandler::handleBinaryFrame(
     return;
   }
 
+  if (!runtimeState->authenticated && !runtimeState->authCompleted) {
+    const auto type = static_cast<ConnectionManager::ResponseType>(quint8(data[0]));
+    if (type == ConnectionManager::ResponseType::IDENTITY_BUSY) {
+      if (m_callbacks.identityBusy) m_callbacks.identityBusy(serverId);
+      return;
+    }
+    if (type == ConnectionManager::ResponseType::PREKEY_INVENTORY) {
+      if (runtimeState->inventoryAnswered) return;
+      runtimeState->inventoryAnswered = true;
+      const auto flags = m_accountManager->prekeyInventory(data.mid(1));
+      if (flags.isEmpty()) return;
+      responseToSend->append(char(ConnectionManager::RequestType::PREKEY_INVENTORY));
+      responseToSend->append(flags);
+      return;
+    }
+  }
   processAuthedBinaryFrame(serverId, data, runtimeState, prekeysSyncServerId);
 }

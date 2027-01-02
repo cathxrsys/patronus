@@ -30,22 +30,13 @@ class ConnectionStorage {
   pqdh::KeyPairs loadPrekey(const QString& prekeyId) const;
   pqdh::KeyPairs loadPrekey(const std::vector<uint8_t>& prekeyId) const;
 
-  void storeAnonymousContactSession(
-      const QString& serverId, const QString& contactPubKey,
-      const dr::DoubleRatchet& doubleRatchet) const;
-
-  // Stores an invite-gated session created by an incoming session_request as a
-  // PENDING contact row (invisible to the contacts list) until the peer proves
-  // knowledge of our invite secret with a first successfully decrypted
-  // message. An existing pending row is replaced (the initiator may retry with
-  // a fresh session); an existing materialized contact is left untouched.
-  void storePendingContactSession(const QString& serverId,
-                                  const QString& contactPubKey,
-                                  const dr::DoubleRatchet& doubleRatchet) const;
-  // Promotes a pending row to a real contact after the first successful
-  // decrypt. No-op for rows that are already materialized.
-  void materializePendingContact(const QString& serverId,
-                                 const QString& contactPubKey) const;
+  // Both inbound and outbound handshakes remain invisible until the
+  // first authenticated response is persisted. Never replace a live chat.
+  enum class SessionResult { Stored, Duplicate, Conflict, Failed };
+  SessionResult storePendingContactSession(
+      const QString& serverId, const QString& peer,
+      const dr::DoubleRatchet& session, const QByteArray& pendingRequest = {}) const;
+  QByteArray pendingRequest(const QString& server, const QString& peer) const;
 
   // Materialized (non-pending) contacts the server has not yet confirmed as
   // enrolled (see ResponseEnrollAck) - candidates for
@@ -56,10 +47,15 @@ class ConnectionStorage {
 
   dr::DoubleRatchet loadDoubleRatchet(const QString& serverId,
                                       const QString& contactPubKey) const;
-  void saveDoubleRatchet(const QString& serverId, const QString& contactPubKey,
-                         const dr::DoubleRatchet& doubleRatchet) const;
+  bool saveDoubleRatchet(const QString& serverId, const QString& contactPubKey,
+                         const dr::DoubleRatchet& doubleRatchet, bool confirmed = false) const;
   QList<PendingTextMessage> loadPendingTextMessages(
       const QString& serverId) const;
+
+  bool acceptedFrame(const QString& server, const QString& peer,
+                     const QByteArray& digest) const;
+  void rememberFrame(const QString& server, const QString& peer,
+                     const QByteArray& digest) const;
 
   bool hasSecret(const QString& server, const QString& peer, quint64 mid) const;
   void addTypedMessage(const quint64 messageId, const QString& serverId,

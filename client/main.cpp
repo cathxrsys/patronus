@@ -344,19 +344,6 @@ int main(int argc, char* argv[]) {
   qmlRegisterSingletonInstance("App.Signals", 1, 0, "MainSignals",
                                &MainSignals::instance());
 
-  QObject::connect(&MainSignals::instance(), &MainSignals::doubleRatchetUpdate,
-                   [](const QString& serverId, const QString& fromPubKey,
-                      const nlohmann::json& doubleRatchetData) {
-                     dr::DoubleRatchet td;
-                     td.from_json(doubleRatchetData);
-                     QString newSessionFingerprint = QString::fromStdString(
-                         td.get_session_key_fingerprint());
-                     // qDebug() << "Received new session fingerprint:" <<
-                     // newSessionFingerprint;
-                     MainSignals::instance().emitSessionFingerprintChanged(
-                         serverId, fromPubKey, newSessionFingerprint);
-                   });
-
   const QString dbPath = apppaths::databasePath();
   QLockFile profileLock(dbPath + ".lock");
   profileLock.setStaleLockTime(0);

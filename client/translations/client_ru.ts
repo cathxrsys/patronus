@@ -524,6 +524,50 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Open Patronus to check your connection.</source>
+        <translation>Откройте Patronus, чтобы проверить подключение.</translation>
+    </message>
+    <message>
+        <source>Account already online</source>
+        <translation>Аккаунт уже в сети</translation>
+    </message>
+    <message>
+        <source>Close the other client to connect to %1.</source>
+        <translation>Чтобы подключиться к %1, закройте другой клиент.</translation>
+    </message>
+    <message>
+        <source>New session request</source>
+        <translation>Запрос новой сессии</translation>
+    </message>
+    <message>
+        <source>Your current session is unchanged. Check with your contact through another channel to confirm they sent this request.</source>
+        <translation>Текущая сессия сохранена. Свяжитесь с собеседником другим способом и уточните, отправлял ли он запрос.</translation>
+    </message>
+    <message>
+        <source>Got it</source>
+        <translation>Понятно</translation>
+    </message>
+    <message>
+        <source>The fingerprint will appear after you exchange messages.</source>
+        <translation>Отпечаток появится после обмена сообщениями.</translation>
+    </message>
+    <message>
+        <source>Connection timed out</source>
+        <translation>Время ожидания подключения истекло</translation>
+    </message>
+    <message>
+        <source>No reply yet. The contact will appear when they respond.</source>
+        <translation>Ответа пока нет. Контакт появится, когда его устройство ответит.</translation>
+    </message>
+    <message>
+        <source>Contact is synchronizing. Try again shortly.</source>
+        <translation>У собеседника идёт синхронизация. Попробуйте чуть позже.</translation>
+    </message>
+    <message>
+        <source>Waiting for a reply…</source>
+        <translation>Ждём ответа собеседника…</translation>
+    </message>
+    <message>
         <source>Screenshots</source>
         <translation>Скриншоты</translation>
     </message>
@@ -1028,15 +1072,13 @@
     </message>
     <message>
         <location line="+127"/>
-        <source>Session id copied to clipboard</source>
-        <translation>ID сессии скопирован в буфер обмена</translation>
+        <source>Fingerprint copied</source>
+        <translation>Отпечаток скопирован</translation>
     </message>
     <message>
         <location line="+6"/>
-        <source>Use this fingerprint to verify the session with your contact.
-You can compare it with the fingerprint shown on their device.</source>
-        <translation>Используйте этот отпечаток для верификации сессии.
-Вы можете сравнить его с отпечатком, отображаемым на устройстве собеседника.</translation>
+        <source>This code changes when a new message chain starts. Compare it with your contact after all messages have arrived.</source>
+        <translation>Код меняется при переходе на новую цепочку сообщений. Сверьте его с собеседником, когда все сообщения будут доставлены.</translation>
     </message>
     <message>
         <location line="-6256"/>

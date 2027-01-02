@@ -7,11 +7,13 @@
 #include <QSqlQuery>
 
 #include "nlohmann/json.hpp"
+#include "qutils.h"
 
 DatabaseContactStore::DatabaseContactStore(QSqlDatabase* database)
     : m_database(database) {}
 
 void DatabaseContactStore::setDatabase(QSqlDatabase* database) {
+  clearRatchetCache();
   m_database = database;
 }
 
@@ -26,6 +28,10 @@ QList<Contact> DatabaseContactStore::loadContactsBase() const {
   }
 
   QSqlQuery query(*m_database);
+  if (!query.exec("SELECT value FROM blobvalues WHERE name='public_key'") ||
+      !query.next()) return contacts;
+  const auto ownIdentity = qutils::to_vector(query.value(0).toByteArray());
+  query.finish();
   // Pending rows are invite-gated sessions that have not yet proven knowledge
   // of our invite secret — they must never surface as contacts.
   query.prepare("SELECT * FROM contacts WHERE isPending = 0");
@@ -72,9 +78,11 @@ QList<Contact> DatabaseContactStore::loadContactsBase() const {
         nlohmann::json::parse(doubleRatchetJsonString, nullptr, false);
     if (!doubleRatchetJson.is_discarded()) {
       dr::DoubleRatchet doubleRatchet;
-      doubleRatchet.from_json(doubleRatchetJson);
-      contact.sessionFingerprint =
-          QString::fromStdString(doubleRatchet.get_session_key_fingerprint());
+      if (doubleRatchet.from_json(doubleRatchetJson)) {
+        const auto peer = QByteArray::fromHex(contact.pubkeyFingerprint.toLatin1());
+        contact.sessionFingerprint = QString::fromStdString(
+            doubleRatchet.get_session_key_fingerprint(ownIdentity, qutils::to_vector(peer)));
+      }
     }
 
     contacts.append(contact);
@@ -129,12 +137,36 @@ bool DatabaseContactStore::contactExists(
   return query.value(0).toInt() > 0;
 }
 
+bool DatabaseContactStore::storePendingSession(
+    const QString& server, const QString& peer,
+    const dr::DoubleRatchet& session, const QByteArray& pendingRequest) {
+  if (!ensureOpen() || session.error_code != 0) return false;
+  QSqlQuery query(*m_database);
+  query.prepare(
+      "INSERT INTO contacts (pubKey, firstName, lastName, aboutMe, avatar, "
+      "serverAddress, doubleratchet, isPending, pendingRequest) "
+      "VALUES (?, '', '', '', '', ?, ?, 1, ?) "
+      "ON CONFLICT(serverAddress,pubKey) DO UPDATE SET "
+      "doubleratchet=excluded.doubleratchet, pendingRequest=excluded.pendingRequest "
+      "WHERE contacts.isPending = 1");
+  query.addBindValue(peer);
+  query.addBindValue(server);
+  query.addBindValue(QString::fromStdString(session.to_json().dump()));
+  query.addBindValue(pendingRequest);
+  if (!query.exec() || query.numRowsAffected() != 1) return false;
+  ratchets_.insert({server, peer}, new dr::DoubleRatchet(session));
+  return true;
+}
+
 dr::DoubleRatchet DatabaseContactStore::loadDoubleRatchet(
     const QString& serverId, const QString& pubKeyFingerprint) const {
   dr::DoubleRatchet doubleRatchet;
   if (!ensureOpen()) {
     return doubleRatchet;
   }
+
+  const auto key = qMakePair(serverId, pubKeyFingerprint);
+  if (const auto* cached = ratchets_.object(key)) return *cached;
 
   QSqlQuery query(*m_database);
   query.prepare(
@@ -154,31 +186,37 @@ dr::DoubleRatchet DatabaseContactStore::loadDoubleRatchet(
     const nlohmann::json doubleRatchetJson =
         nlohmann::json::parse(doubleRatchetJsonString, nullptr, false);
     if (!doubleRatchetJson.is_discarded()) {
-      doubleRatchet.from_json(doubleRatchetJson);
+      if (!doubleRatchet.from_json(doubleRatchetJson) || doubleRatchet.error_code != 0)
+        return {};
+      ratchets_.insert(key, new dr::DoubleRatchet(doubleRatchet));
     }
   }
 
   return doubleRatchet;
 }
 
-void DatabaseContactStore::saveDoubleRatchet(
+bool DatabaseContactStore::saveDoubleRatchet(
     const QString& serverId, const QString& pubKeyFingerprint,
-    const dr::DoubleRatchet& doubleRatchet) const {
-  if (!ensureOpen()) {
-    return;
-  }
+    const dr::DoubleRatchet& doubleRatchet, bool confirmed) const {
+  if (!ensureOpen() || doubleRatchet.error_code != 0) return false;
 
   QSqlQuery query(*m_database);
-  query.prepare(
-      "UPDATE contacts SET doubleratchet = ? WHERE serverAddress = ? AND "
-      "pubKey = ?");
-  query.bindValue(0, QString::fromStdString(doubleRatchet.to_json().dump()));
-  query.bindValue(1, serverId);
-  query.bindValue(2, pubKeyFingerprint);
-  if (!query.exec()) {
-    qCritical() << "ContactStore saveDoubleRatchet failed:"
-                << query.lastError().text();
+  query.prepare("UPDATE contacts SET doubleratchet = ?, "
+                "isPending = CASE WHEN ? THEN 0 ELSE isPending END, "
+                "pendingRequest = CASE WHEN ? THEN NULL ELSE pendingRequest END "
+                "WHERE serverAddress = ? AND pubKey = ?");
+  query.addBindValue(QString::fromStdString(doubleRatchet.to_json().dump()));
+  query.addBindValue(int(confirmed));
+  query.addBindValue(int(confirmed));
+  query.addBindValue(serverId);
+  query.addBindValue(pubKeyFingerprint);
+  const auto key = qMakePair(serverId, pubKeyFingerprint);
+  if (!query.exec() || query.numRowsAffected() != 1) {
+    ratchets_.remove(key);
+    return false;
   }
+  ratchets_.insert(key, new dr::DoubleRatchet(doubleRatchet));
+  return true;
 }
 
 QStringList DatabaseContactStore::loadKnownServerAddresses() const {
@@ -214,23 +252,6 @@ QStringList DatabaseContactStore::loadKnownServerAddresses() const {
   return uniqueAddresses.values();
 }
 
-bool DatabaseContactStore::storeAnonymousContactSession(
-    const QString& serverId, const QString& contactPubKey,
-    const QString& doubleRatchetJson) const {
-  if (!ensureOpen()) {
-    return false;
-  }
-
-  QSqlQuery query(*m_database);
-  query.prepare(
-      "INSERT INTO contacts (pubKey, firstName, lastName, aboutMe, avatar, "
-      "serverAddress, doubleratchet) VALUES (?, '', '', '', '', ?, ?)");
-  query.bindValue(0, contactPubKey);
-  query.bindValue(1, serverId);
-  query.bindValue(2, doubleRatchetJson);
-  return query.exec();
-}
-
 int DatabaseContactStore::contactTimerValue(
     const QString& serverId, const QString& contactPubKey) const {
   if (!ensureOpen()) {
@@ -254,6 +275,7 @@ int DatabaseContactStore::contactTimerValue(
 
 void DatabaseContactStore::deleteContactByPubKey(
     const QString& serverId, const QString& contactPubKey) const {
+  ratchets_.remove({serverId, contactPubKey});
   if (!ensureOpen()) {
     return;
   }

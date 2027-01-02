@@ -9,6 +9,7 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
@@ -132,7 +133,10 @@ class DoubleRatchet {
   const uint32_t get_dh_ratchet_step() const;
   size_t skipped_key_count() const { return skipped_keys_.size(); }
 
-  const std::string get_session_key_fingerprint() const;
+  // Display only. Never use the shortened code as a key or a trust record.
+  std::string get_session_key_fingerprint(
+      const std::vector<uint8_t>& own_identity,
+      const std::vector<uint8_t>& peer_identity) const;
 
   const Key32& _debug_root_key() const;
   const Key32& _debug_chain_key_send() const;
@@ -171,6 +175,11 @@ class DoubleRatchet {
   std::map<MessageUID, Key32> skipped_keys_;
 
   std::array<uint8_t, 16> uid_{};
+
+  // Display-only HKDF output for the latest chain used on the wire. The
+  // next local sending root is often already one step ahead of this value.
+  std::optional<Key32> display_checkpoint_;
+  void update_display_checkpoint();
 
   bool is_initiator_{false};
   // One-shot bootstrap flag, true only for the responder. Our handshake seeds

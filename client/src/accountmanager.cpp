@@ -4,6 +4,7 @@
 #include <corecrypto.h>
 
 #include <QBuffer>
+#include <QSet>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -19,6 +20,7 @@
 #include "filepicker.h"
 #include "inviteutils.h"
 #include "mainsignals.h"
+#include "pq.h"
 #include "settingsmanager.h"
 
 QVariantList AccountManager::avatarWaveColors(const QString& url) const {
@@ -207,6 +209,42 @@ QVariantMap AccountManager::parseContactString(const QString& text) const {
   return map;
 }
 
+// Only answer about outstanding IDs offered by this relay. A failed read
+// must abort reconciliation, never turn into "all local keys are missing".
+QByteArray AccountManager::prekeyInventory(const QByteArray& ids) const {
+  constexpr int idSize = 32;
+  if (!m_db->isOpen() || publicKeyRaw_.size() != 32 || ids.isEmpty() ||
+      ids.size() % idSize || ids.size() > 100 * idSize)
+    return {};
+  QStringList slotsSql;
+  QVariantList params;
+  for (int i = 0; i < ids.size(); i += idSize) {
+    slotsSql << QStringLiteral("(?)");
+    params << ids.mid(i, idSize);
+  }
+  std::unique_ptr<OQS_KEM, decltype(&OQS_KEM_free)> kem(
+      OQS_KEM_new(pq::MLKEM_ALG), OQS_KEM_free);
+  if (!kem) return {};
+  params << publicKeyRaw_ << int(kem->length_secret_key) << int(kem->length_public_key);
+  const auto rows = m_db->select(
+      "WITH requested(id) AS (VALUES " + slotsSql.join(',') + ") "
+      "SELECT requested.id AS id, p.id IS NOT NULL AS present "
+      "FROM requested LEFT JOIN prekeys p ON p.id = requested.id "
+      "AND p.ed25519_pub = ? AND length(p.dh_priv) = 32 AND length(p.dh_pub) = 32 "
+      "AND length(p.pq_priv) = ? AND length(p.pq_pub) = ?",
+      params);
+  if (rows.size() != slotsSql.size()) return {};
+  QSet<QByteArray> present;
+  for (const auto& value : rows) {
+    const auto row = value.toMap();
+    if (row["present"].toBool()) present.insert(row["id"].toByteArray());
+  }
+  QByteArray flags;
+  for (int i = 0; i < ids.size(); i += idSize)
+    flags.append(char(present.contains(ids.mid(i, idSize))));
+  return flags;
+}
+
 prekeys::PreKey AccountManager::generatePreKey(bool _commit) {
   qDebug() << "[AccountManager] Generating new prekey";
   prekeys::PreKey prekey;
@@ -265,10 +303,10 @@ prekeys::PreKey AccountManager::generatePreKey(bool _commit) {
          << QByteArray(reinterpret_cast<const char*>(keypairs.pq_sk.data()),
                        static_cast<int>(keypairs.pq_sk.size()));
 
-  m_db->execute(
+  if (!m_db->execute(
       "INSERT INTO prekeys (id, dh_pub, pq_pub, ed25519_pub, signature, "
       "dh_priv, pq_priv) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      params);
+      params)) return {};
 
   if (_commit) {
     m_db->commitTransaction();

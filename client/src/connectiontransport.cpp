@@ -840,6 +840,7 @@ void ConnectionTransport::connectToServer(ServerConnection* conn) {
   conn->acceptedSslErrors.clear();
   QNetworkRequest request(QUrl(conn->serverUrl));
   request.setRawHeader(kProtocolVersionHeader, QByteArray(kProtocolVersion));
+  request.setRawHeader("X-Prekey-Inventory", "1");
   conn->socket->open(request);
 }
 

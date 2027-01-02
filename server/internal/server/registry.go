@@ -1,63 +1,77 @@
 package server
 
 import (
-	"slices"
 	"sync"
 	"time"
 )
 
+// Claim an identity before reading the mailbox or touching its prekeys. Only
+// publish the connection for live delivery and bearer tokens after sync.
 type Registry struct {
 	mu       sync.RWMutex
-	sessions map[string][]*Session
+	owners   map[string]*Session
+	sessions map[string]*Session
 	tokens   map[string]*Session
 }
 
 func NewRegistry() *Registry {
 	return &Registry{
-		sessions: make(map[string][]*Session),
+		owners:   make(map[string]*Session),
+		sessions: make(map[string]*Session),
 		tokens:   make(map[string]*Session),
 	}
 }
 
-func (r *Registry) Add(identity string, session *Session) {
+func (r *Registry) Claim(identity string, session *Session) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.sessions[identity] = append(r.sessions[identity], session)
+	if r.owners[identity] != nil {
+		return false
+	}
+	r.owners[identity] = session
+	return true
+}
+
+func (r *Registry) Syncing(identity string) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.owners[identity] != nil && r.sessions[identity] == nil
+}
+
+func (r *Registry) Add(identity string, session *Session) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.owners[identity] != session {
+		return false
+	}
+	r.sessions[identity] = session
 	if session.accessToken != "" {
 		r.tokens[session.accessToken] = session
 	}
+	return true
 }
 
 func (r *Registry) Remove(identity string, session *Session) time.Time {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var disconnected time.Time
-	active := r.sessions[identity]
-	if i := slices.Index(active, session); i >= 0 {
-		active = slices.Delete(active, i, i+1)
-		if len(active) == 0 {
-			delete(r.sessions, identity)
-			disconnected = time.Now()
-		} else {
-			r.sessions[identity] = active
-		}
+	if r.owners[identity] != session {
+		return time.Time{}
 	}
-	if session.accessToken != "" {
-		if current, ok := r.tokens[session.accessToken]; ok && current == session {
-			delete(r.tokens, session.accessToken)
-		}
+	delete(r.owners, identity)
+	if r.sessions[identity] != session {
+		return time.Time{}
 	}
-	return disconnected
+	delete(r.sessions, identity)
+	if current := r.tokens[session.accessToken]; current == session {
+		delete(r.tokens, session.accessToken)
+	}
+	return time.Now()
 }
 
 func (r *Registry) Find(identity string) *Session {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	active := r.sessions[identity]
-	if len(active) == 0 {
-		return nil
-	}
-	return active[len(active)-1]
+	return r.sessions[identity]
 }
 
 func (r *Registry) FindByToken(token string) *Session {

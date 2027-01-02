@@ -942,6 +942,16 @@ Window {
                 if (Platform.isDesktop && Settings.getBoolSetting("soundsEnabled")) notificationSound.play()
             }
         }
+        // The reply may arrive after the add-contact page has closed.
+        function onSessionEstablished(serverId, peer) {
+            const home = mainWindow.sanitizeServerAddress(Settings.getTextSetting("serverAddress", ""))
+            if (home === "" || home === "localhost:443") {
+                Settings.setTextSetting("serverAddress", serverId)
+                connections.addServer(serverId)
+            }
+        }
+        function onIdentityBusy(serverId) { sessionWarning.showWarning(serverId, "") }
+        function onSessionConflict(serverId, peer) { sessionWarning.showWarning(serverId, peer) }
         function onProtocolVersionMismatch(serverId, message) {
             if (!message || message.length === 0)
                 return
@@ -1016,6 +1026,171 @@ Window {
         function onAvatarSelected(source) {
             if (AppSession.locked) Account.discardAvatarSelection()
             else avatarCrop.edit(source)
+        }
+    }
+    ChatConfirmation {
+        id: sessionWarning
+        objectName: "sessionWarning"
+        property string server
+        property string peer
+        property string contactName
+        property string avatarUrl
+        property bool waitingForUnlock: false
+        readonly property bool conflict: peer.length > 0
+        readonly property string heading: conflict ? qsTr("New session request") : qsTr("Account already online")
+        readonly property color surface: mainWindow.messageBubbleFill
+        width: Math.min(392, mainWindow.width - 32)
+        padding: width < 350 ? 18 : 24
+        closePolicy: Popup.CloseOnEscape
+
+        function showWarning(serverId, key) {
+            server = serverId
+            peer = key
+            if (AppSession.locked) {
+                waitingForUnlock = true
+                AppNotifier.showNotification(heading, qsTr("Open Patronus to check your connection."))
+                return
+            }
+            waitingForUnlock = false
+            const index = conflict ? contactsModel.findContactIndex(serverId, key) : -1
+            const name = index < 0 ? "" : (contactsModel.getFirstName(index) + " " + contactsModel.getLastName(index)).trim()
+            contactName = name || key.slice(0, 12)
+            avatarUrl = index < 0 ? "" : contactsModel.getAvatarSource(index)
+            if (!visible) open()
+        }
+        Connections {
+            target: AppSession
+            function onChanged() {
+                if (AppSession.locked && sessionWarning.visible) {
+                    sessionWarning.waitingForUnlock = true
+                    sessionWarning.close()
+                } else if (!AppSession.locked && sessionWarning.waitingForUnlock) {
+                    sessionWarning.showWarning(sessionWarning.server, sessionWarning.peer)
+                }
+            }
+        }
+        background: ContinuousRectangle {
+            id: warningSurface
+            readonly property bool glass: glassPreferences.active && GraphicsInfo.api !== GraphicsInfo.Software
+            radius: 34
+            color: warningSurface.glass ? "transparent" : sessionWarning.surface
+            Loader {
+                anchors.fill: parent
+                active: sessionWarning.visible && warningSurface.glass
+                sourceComponent: WallpaperGlass {
+                    preferences: glassPreferences
+                    backdropItem: stack
+                    // Track the popup in overlay coordinates, including when
+                    // it recentres after the content or window changes size.
+                    sampleOrigin: sessionWarning.parent.mapToItem(stack, sessionWarning.x + warningSurface.x,
+                                                                  sessionWarning.y + warningSurface.y)
+                    cornerRadius: warningSurface.radius
+                    backdrop: theme.background
+                    blurRadius: Math.max(8, glassPreferences.blur)
+                    tint: Math.max(0.67, glassPreferences.tint / 100)
+                }
+            }
+            PanelBorder { edgeColor: mainWindow.messageBubbleRim }
+        }
+        contentItem: ColumnLayout {
+            spacing: 0
+            AvatarBackground {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: 68
+                Layout.preferredHeight: 68
+                showGradient: sessionPhoto.status !== Image.Ready
+                color: theme.minimumAccent
+                Image {
+                    id: sessionPhoto
+                    anchors.fill: parent
+                    visible: status === Image.Ready
+                    source: sessionWarning.visible && sessionWarning.avatarUrl.startsWith("image://avatars/")
+                            ? sessionWarning.avatarUrl.split("?")[0] + "?circle=" + Math.round(68 * Screen.devicePixelRatio) : ""
+                    cache: false
+                    smooth: true
+                }
+                Text {
+                    anchors.centerIn: parent
+                    visible: sessionWarning.conflict && !sessionPhoto.visible
+                    font.family: geologicaFont.name
+                    font.pixelSize: 30
+                    font.weight: Font.Medium
+                    color: theme.accent
+                    textFormat: Text.PlainText
+                    text: Array.from(sessionWarning.contactName)[0]?.toUpperCase() ?? ""
+                }
+                ColorImage {
+                    anchors.centerIn: parent
+                    visible: !sessionWarning.conflict
+                    source: "resources/lock.svg"
+                    accentColor: theme.accent
+                    width: 30
+                    height: width
+                }
+                Rectangle {
+                    visible: sessionWarning.conflict
+                    anchors.bottom: parent.bottom
+                    anchors.right: parent.right
+                    anchors.margins: -3
+                    width: 30
+                    height: width
+                    radius: width / 2
+                    border.width: 3
+                    border.color: sessionWarning.surface
+                    color: theme.yellowAccent
+                    ColorImage {
+                        anchors.centerIn: parent
+                        width: 14
+                        height: width
+                        source: "resources/key.svg"
+                        accentColor: theme.background
+                    }
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                Layout.topMargin: 16
+                text: sessionWarning.heading
+                font.family: geologicaFont.name
+                font.pixelSize: 20
+                font.weight: Font.DemiBold
+                color: theme.text
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+            }
+            Text {
+                Layout.fillWidth: true
+                Layout.topMargin: 7
+                visible: sessionWarning.conflict
+                textFormat: Text.PlainText
+                text: sessionWarning.contactName + "  ·  " + sessionWarning.server
+                elide: Text.ElideMiddle
+                horizontalAlignment: Text.AlignHCenter
+                font.family: geologicaFont.name
+                font.pixelSize: 14
+                font.weight: Font.Medium
+                color: theme.accent
+            }
+            PrivacyNote {
+                Layout.topMargin: 14
+                textFormat: Text.PlainText
+                text: sessionWarning.conflict
+                      ? qsTr("Your current session is unchanged. Check with your contact through another channel to confirm they sent this request.")
+                      : qsTr("Close the other client to connect to %1.").arg(sessionWarning.server)
+                horizontalAlignment: Text.AlignHCenter
+                lineHeight: 1.24
+                color: Qt.alpha(theme.text, 0.78)
+            }
+            EntryButton {
+                Layout.topMargin: 22
+                secondary: true
+                text: qsTr("Got it")
+                onClicked: sessionWarning.close()
+                background: ContinuousRectangle {
+                    radius: height / 2
+                    color: Qt.alpha(theme.accent, parent.down ? 0.15 : parent.hovered ? 0.11 : 0.065)
+                }
+            }
         }
     }
     MessageDialog {
@@ -10372,10 +10547,13 @@ Window {
                                     id: infoSessionFingerprintButton
                                     visible: !mainPagePage.savedChatOpen
 
-                                    property string sessionFingerprint: contactsModel.getSessionFingerprint(chats.currentIndex)
+                                    readonly property string sessionFingerprint: mainPagePage.openContact?.sessionFingerprint ?? ""
+                                    enabled: sessionFingerprint.length > 0
 
                                     icon.source: "resources/key.svg"
-                                    text: qsTr("Session fingerprint:\n") + infoSessionFingerprintButton.sessionFingerprint
+                                    text: sessionFingerprint.length > 0
+                                        ? qsTr("Session fingerprint:\n") + sessionFingerprint
+                                        : qsTr("The fingerprint will appear after you exchange messages.")
                                     onClicked: {
                                         stack.push(sessionFingerprintPage, {
                                             "fingerprint": infoSessionFingerprintButton.sessionFingerprint,
@@ -10384,24 +10562,6 @@ Window {
                                         })
                                     }
                                 }
-                                Connections {
-                                    target: MainSignals
-                                    function onSessionFingerprintChanged(serverId, fromPubKey, newFingerprint) {
-                                        if (serverId === contactsModel.getServer(chats.currentIndex)
-                                                && fromPubKey === contactsModel.getPubKeyFingerprint(chats.currentIndex)) {
-                                            infoSessionFingerprintButton.sessionFingerprint = newFingerprint
-                                            //infoSessionFingerprintButton.text = qsTr("Session fingerprint:\n") + newFingerprint
-                                        }
-                                    }
-                                }
-                                // Connections { // !
-                                //     target: contactsModel
-                                //     function onContactUpdated(index) {
-                                //         if (index === chats.currentIndex) {
-                                //             infoSessionFingerprintButton.text = qsTr("Session fingerprint:\n") + contactsModel.getSessionFingerprint(chats.currentIndex)
-                                //         }
-                                //     }
-                                // }
                                 ContactInfoButton {
                                     id: infoServerButton
                                     visible: !mainPagePage.savedChatOpen
@@ -10580,13 +10740,20 @@ Window {
             property string fromPubKey: ""
 
             heading: qsTr("Session fingerprint")
-            detail: qsTr("Use this fingerprint to verify the session with your contact.\nYou can compare it with the fingerprint shown on their device.")
+            detail: qsTr("This code changes when a new message chain starts. Compare it with your contact after all messages have arrived.")
+
+            Timer {
+                id: sessionCopiedTimer
+                interval: 1000
+            }
 
             Connections {
                 target: MainSignals
                 function onSessionFingerprintChanged(serverId, contactKey, newFingerprint) {
-                    if (serverId === sessionPage.fromServer && contactKey === sessionPage.fromPubKey)
+                    if (serverId === sessionPage.fromServer && contactKey === sessionPage.fromPubKey) {
+                        sessionCopiedTimer.stop()
                         sessionPage.fingerprint = newFingerprint
+                    }
                 }
             }
 
@@ -10611,14 +10778,10 @@ Window {
                     width: parent.width
                     secondary: true
                     enabled: sessionPage.fingerprint.length > 0
-                    text: copiedTimer.running ? qsTr("Session id copied to clipboard") : sessionPage.fingerprint
+                    text: sessionCopiedTimer.running ? qsTr("Fingerprint copied") : sessionPage.fingerprint
                     onClicked: {
                         ClipboardHelper.setText(sessionPage.fingerprint)
-                        copiedTimer.restart()
-                    }
-                    Timer {
-                        id: copiedTimer
-                        interval: 1000
+                        sessionCopiedTimer.restart()
                     }
                 }
             }
@@ -13034,6 +13197,17 @@ Window {
             property string pendingAddContactPubKey: ""
             property string pendingAddContactInvite: ""
             property bool addContactInProgress: false
+            property string waitingForServer: ""
+            property string waitingForPeer: ""
+            property int attemptNumber: 0
+
+            Timer {
+                id: addContactTimeout
+                interval: 30000
+                onTriggered: addContactForm.finishAddContactWithError(
+                    addContactForm.waitingForPeer === "" ? qsTr("Connection timed out")
+                    : qsTr("No reply yet. The contact will appear when they respond."))
+            }
 
             // Fills the advanced fields from a pasted/scanned contact code.
             // Returns true when the code is a valid Patronus contact string.
@@ -13049,6 +13223,10 @@ Window {
             }
 
             function finishAddContactWithError(message) {
+                addContactTimeout.stop()
+                ++attemptNumber
+                waitingForServer = ""
+                waitingForPeer = ""
                 addContactInProgress = false
                 pendingAddContactServer = ""
                 pendingAddContactPubKey = ""
@@ -13078,7 +13256,13 @@ Window {
 
                 addContactStatusText.text = qsTr("establishing end2end session...")
 
+                const attempt = attemptNumber
                 connections.requestPreKey(serverId, contactPubKey, function(id, dh_pub, pq_pub, ed_pub, signature) {
+                    if (attempt !== attemptNumber || !addContactInProgress) return
+                    if (id === 503) {
+                        finishAddContactWithError(qsTr("Contact is synchronizing. Try again shortly."))
+                        return
+                    }
                     if (id === false) {
                         finishAddContactWithError(qsTr("failed to request prekey from server"))
                         return
@@ -13096,40 +13280,31 @@ Window {
                         return
                     }
 
-                    console.log("Prekey id:", id)
-                    addContactStatusText.text = qsTr("prekey received, starting session...")
-                    addContactStatusText.color = theme.accent
-                    addContactLoadingImage.visible = true
-
-                    connections.startSessionWithPreKey(serverId, id, dh_pub, pq_pub, ed_pub, signature, contactPubKey, inviteHex, function(success) {
-                        console.log("start session result:", success)
-                        addContactLoadingImage.visible = false
-                        addContactInProgress = false
-
-                        if (success) {
-                            // If we are still on the default placeholder home server,
-                            // adopt the server we just joined as our home — we onboarded
-                            // through this invite, so this is where we now live and
-                            // receive. A user who already picked a real home keeps it.
-                            const currentHome = mainWindow.sanitizeServerAddress(Settings.getTextSetting("serverAddress", ""))
-                            if (currentHome === "" || currentHome === "localhost:443") {
-                                Settings.setTextSetting("serverAddress", serverId)
-                                connections.addServer(serverId)
-                            }
-                            addContactStatusText.text = qsTr("session started successfully")
-                            addContactStatusText.color = theme.accent
-                            connections.sendOwnAccountInfo(serverId, contactPubKey)
-                            stack.pop()
-                        } else {
-                            addContactStatusText.text = qsTr("failed to start session, try again")
-                            addContactStatusText.color = theme.redAccent
-                        }
-                    })
+                    if (typeof id !== "string" ||
+                            !connections.startSessionWithPreKey(serverId, id, dh_pub, pq_pub, ed_pub, signature, contactPubKey, inviteHex)) {
+                        finishAddContactWithError(qsTr("failed to start session, try again"))
+                        return
+                    }
+                    waitingForServer = serverId
+                    waitingForPeer = contactPubKey
+                    addContactStatusText.text = qsTr("Waiting for a reply…")
+                    addContactTimeout.restart()
                 })
             }
 
             Connections {
                 target: connections
+
+                function onSessionEstablished(serverId, peer) {
+                    if (waitingForServer !== serverId || waitingForPeer !== peer) return
+                    addContactTimeout.stop()
+                    waitingForServer = ""
+                    waitingForPeer = ""
+                    addContactLoadingImage.visible = false
+                    addContactInProgress = false
+                    addContactStatusText.text = qsTr("session started successfully")
+                    if (stack.currentItem === addContactForm) stack.pop()
+                }
 
                 function onAuthChanged(serverId, success) {
                     if (!addContactInProgress || serverId !== pendingAddContactServer || success !== true) {
@@ -13191,6 +13366,8 @@ Window {
                     addContactStatusText.color = theme.redAccent
                     return
                 }
+                ++attemptNumber
+                addContactTimeout.restart()
                 addContactInProgress = true
                 pendingAddContactServer = cleanServer
                 pendingAddContactPubKey = contactPubKey

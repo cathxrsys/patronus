@@ -23,6 +23,7 @@ struct ChunkReassembly {
 
 struct ConnectionServerRuntimeState {
   bool authResponseSent = false;
+  bool inventoryAnswered = false;
   // Handshake confirmed by the server (ResponseAuthenticated), before sync.
   // Distinct from authCompleted: the connection is authenticated but still
   // synchronizing, so the UI can show a real "synchronizing" step.
@@ -48,6 +49,7 @@ class ConnectionProtocolHandler {
     m_cancel = std::make_shared<std::atomic_bool>(false);
   }
   struct Callbacks {
+    std::function<void(const QString&)> identityBusy;
     std::function<void(const QString&, bool)> authChanged;
     std::function<void(const QString&, const QString&)> protocolVersionMismatch;
     std::function<void(uint32_t, const QJSValueList&, const QString&,
@@ -61,7 +63,7 @@ class ConnectionProtocolHandler {
     std::function<int()> prekeyTargetCount;
     std::function<void(const QString&, bool, int, int)>
         prekeyGenerationStateChanged;
-    std::function<void(const QString&, const QByteArray&)> handleForwardFrame;
+    std::function<bool(const QString&, const QByteArray&)> handleForwardFrame;
     std::function<void(const QString&, quint64)> sendMessageAck;
     std::function<void(bool, const QString&, uint32_t, const QByteArray&)>
         mediaTicketReceived;
