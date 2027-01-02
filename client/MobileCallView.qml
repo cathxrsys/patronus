@@ -433,7 +433,7 @@ Item {
                 }
             }
             Text {
-                visible: !mainWindow.incoming
+                visible: mainWindow.talking || mainWindow.type === "error"
                 anchors.bottom: parent.bottom
                 width: parent.width - 4
                 anchors.horizontalCenter: parent.horizontalCenter

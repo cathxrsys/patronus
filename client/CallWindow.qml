@@ -26,7 +26,9 @@ Window {
     function acceptCallView() { callView.acceptCallView() }
     function closeCallView() { callView.closeCallView() }
 
-    flags: Platform.useMacWindowFrame
+    // This is a separate desktop window even when the chat previews a phone.
+    readonly property bool nativeMacFrame: Platform.os === "osx"
+    flags: nativeMacFrame
            ? Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint
            : Qt.FramelessWindowHint
     width: 640
@@ -35,7 +37,7 @@ Window {
     minimumWidth: 360
     color: theme.background
     visible: false
-    title: Platform.useMacWindowFrame ? "" : qsTr("Call")
+    title: nativeMacFrame ? "" : qsTr("Call")
     onClosing: function(event) {
         event.accepted = false
         callView.closeCallView()
@@ -55,18 +57,18 @@ Window {
         id: topPanel
         z: callView.z + 1
         width: parent.width
-        height: Platform.useMacWindowFrame ? 5 + Math.max(25, SafeArea.margins.top) : 25
+        height: mainWindow.nativeMacFrame ? 5 + Math.max(25, SafeArea.margins.top) : 25
 
         color: callView.showingVideo ? "#44000000" : theme.background
 
         MouseArea {
             anchors.fill: parent
-            anchors.leftMargin: Platform.useMacWindowFrame ? 82 : 0
+            anchors.leftMargin: mainWindow.nativeMacFrame ? 82 : 0
             onPressed: mainWindow.startSystemMove()
         }
 
         Row {
-            visible: !Platform.useMacWindowFrame
+            visible: !mainWindow.nativeMacFrame
             anchors.left: parent.left
             anchors.leftMargin: 11
             anchors.verticalCenter: parent.verticalCenter
@@ -88,7 +90,7 @@ Window {
         }
 
         RowLayout {
-            visible: !Platform.useMacWindowFrame
+            visible: !mainWindow.nativeMacFrame
             anchors.right: parent.right
             height: parent.height
             spacing: 0
