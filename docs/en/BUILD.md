@@ -12,6 +12,8 @@ Run from the repository root in an arm64 shell. Install the Xcode command line t
 ./client/build_macos_release.sh
 ```
 
+Video notes require the Qt Multimedia FFmpeg plugin for [custom video frames](https://doc.qt.io/qt-6/qvideoframeinput.html) and [recording to an encrypted device](https://doc.qt.io/qt-6/qmediarecorder.html#setOutputDevice). If Homebrew Qt 6.10.1 lacks that plugin, CMake downloads the official Qt Multimedia archive on the first build, checks its SHA-256 and bundles the plugin and its libraries with the app. The system Qt installation stays unchanged. For other versions, use a Qt kit with the FFmpeg plugin.
+
 The output is `client/artifacts/macos/release/patronus-macos-arm64.pkg`. Installer places the app in `/Applications/Patronus.app`. Its profile lives in `~/Library/Application Support/patronus/PatronusData`. Portable profiles are separate. The minimum macOS version depends on the SDK target and bundled libraries.
 
 By default the app is ad hoc signed and the package is unsigned. Set `MACOS_APP_IDENTITY` and `MACOS_INSTALLER_IDENTITY` to the respective signing identities in your keychain. The script does not notarize releases. Review `client/build-macos-release/macdeployqt.log` for deployment diagnostics.

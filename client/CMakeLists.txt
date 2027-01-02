@@ -715,6 +715,9 @@ qt_add_qml_module(patronus
 )
 
 if(APPLE AND NOT IOS)
+    if(NOT TARGET Qt6::QFFmpegMediaPlugin)
+        include(macos/VideoNoteBackend.cmake)
+    endif()
     if(BUILD_MACOS_PKG)
         target_compile_definitions(patronus PRIVATE PATRONUS_MACOS_PKG)
         set_target_properties(patronus PROPERTIES MACOSX_BUNDLE_GUI_IDENTIFIER "com.cathxrsys.patronus")

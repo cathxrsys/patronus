@@ -249,6 +249,12 @@ int main(int argc, char* argv[]) {
   // early as possible to catch startup logging.
   DiagnosticsManager::installLogCapture();
 
+#ifdef Q_OS_MACOS
+  // The native recorder can silently write audio to Music instead of our
+  // encrypted device. Never fall back to it if the FFmpeg plugin is missing.
+  qputenv("QT_MEDIA_BACKEND", "ffmpeg");
+#endif
+
   // Without this, some Android GL configs (notably emulators using swiftshader
   // software rendering) hand Qt a low-precision surface (e.g. RGB565/4444)
   // instead of true 8-bit-per-channel color, making dark theme colors band and
@@ -277,6 +283,9 @@ int main(int argc, char* argv[]) {
   }
 #endif
   QApplication app(argc, argv);
+#endif
+#ifdef Q_OS_MACOS
+  QCoreApplication::addLibraryPath(QCoreApplication::applicationDirPath() + "/../PlugIns");
 #endif
 
 #ifdef PATRONUS_ENABLE_MOBILE_PREVIEW

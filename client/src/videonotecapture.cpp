@@ -313,6 +313,8 @@ void VideoNoteWorker::start(const QAudioDevice& device,
   m_media->output.setAudioInput(&m_media->audio);
   m_media->output.setVideoFrameInput(&m_media->input);
   m_media->output.setRecorder(&m_media->recorder);
+  if (!m_media->recorder.isAvailable())
+    return fail(VideoNoteCapture::tr("Could not record video with sound"));
   QMediaFormat format(QMediaFormat::MPEG4);
   format.setVideoCodec(QMediaFormat::VideoCodec::H264);
   format.setAudioCodec(QMediaFormat::AudioCodec::AAC);
@@ -409,9 +411,9 @@ void VideoNoteWorker::stopped() {
   if (!m_error.isEmpty()) return emit failed(m_error);
   if (!m_finishing || m_media->recorder.error() != QMediaRecorder::NoError)
     return emit failed(VideoNoteCapture::tr("Could not save video"));
-  if (m_send && (m_duration < 400 || !m_mp4 || !m_mp4->size()))
-    return emit failed(VideoNoteCapture::tr("Video message is too short"));
   if (!m_send) return emit finished({});
+  if (!m_mp4 || !m_mp4->size())
+    return emit failed(VideoNoteCapture::tr("Could not save video"));
 
   // Some devices silently produce an audio-only or video-only file if a
   // source fails. Check the finalized container before handing it to ARC.
@@ -431,6 +433,15 @@ void VideoNoteWorker::stopped() {
             m_media->probe->videoTracks().isEmpty())
           return emit failed(
               VideoNoteCapture::tr("Could not record video with sound"));
+        // The last durationChanged signal can precede the encoder flush.
+        // Use the finalized media for both the minimum and the sent duration.
+        const auto duration = m_media->probe->duration();
+        if (duration > 0 && duration != m_duration) {
+          m_duration = duration;
+          emit durationChanged(m_duration);
+        }
+        if (m_duration < 400)
+          return emit failed(VideoNoteCapture::tr("Video message is too short"));
         m_media->probe.reset();
         if (!m_mp4->seek(0))
           return emit failed(VideoNoteCapture::tr("Could not save video"));

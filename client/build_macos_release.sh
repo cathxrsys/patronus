@@ -42,6 +42,17 @@ log="$build/macdeployqt.log"
 "$deploy" "$app" -qmldir="$build/client" -appstore-compliant -no-strip \
     -codesign="$identity" >"$log" 2>&1 || { cat "$log" >&2; exit 1; }
 
+# macdeployqt only knows about plugins in its own Qt installation.
+backend=PlugIns/multimedia/libffmpegmediaplugin.dylib
+if [[ -f "$source_contents/$backend" ]]; then
+    mkdir -p "$contents/PlugIns/multimedia"
+    for lib in "$source_contents/$backend" "$source_contents"/Frameworks/lib{av,sw}*.dylib; do
+        dest="$contents/${lib#"$source_contents/"}"
+        cp "$lib" "$dest"
+        codesign --force --sign "$identity" "$dest"
+    done
+fi
+
 # Homebrew Qt recursively copies optional modules inside QtQuick and QtQml
 # even when the app never imports them. Their add-on frameworks may be absent.
 (
@@ -55,7 +66,11 @@ log="$build/macdeployqt.log"
     done </dev/null
     qt_libs=$(qmake -query QT_INSTALL_LIBS)
     if otool -l MacOS/patronus | grep -F "path $qt_libs (offset " >/dev/null; then
-        install_name_tool -rpath "$qt_libs" @executable_path/../Frameworks MacOS/patronus
+        if otool -l MacOS/patronus | grep -F 'path @executable_path/../Frameworks (offset ' >/dev/null; then
+            install_name_tool -delete_rpath "$qt_libs" MacOS/patronus
+        else
+            install_name_tool -rpath "$qt_libs" @executable_path/../Frameworks MacOS/patronus
+        fi
     fi
     # macdeployqt can report unresolved libraries while returning success.
     # Check the final payload, excluding each dylib's own install name.
@@ -76,7 +91,7 @@ log="$build/macdeployqt.log"
         [[ -e "$dep" ]] || { echo "Missing dependency: $dep (see $log)" >&2; exit 1; }
     done
 )
-for required in PlugIns/platforms/libqcocoa.dylib Resources/qt.conf Resources/qml/QtQuick/Controls/Material/qmldir; do
+for required in "$backend" PlugIns/platforms/libqcocoa.dylib Resources/qt.conf Resources/qml/QtQuick/Controls/Material/qmldir; do
     [[ -f "$contents/$required" ]] || { echo "Missing $required (see $log)" >&2; exit 1; }
 done
 codesign --force --sign "$identity" "$app"

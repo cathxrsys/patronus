@@ -12,6 +12,8 @@
 ./client/build_macos_release.sh
 ```
 
+Для записи видеокружков нужен модуль FFmpeg из Qt Multimedia. Он принимает [кадры камеры](https://doc.qt.io/qt-6/qvideoframeinput.html) и записывает их в [зашифрованное устройство вывода](https://doc.qt.io/qt-6/qmediarecorder.html#setOutputDevice). Если в Qt 6.10.1 из Homebrew нет этого модуля, CMake при первой сборке загружает официальный архив Qt Multimedia, проверяет SHA-256 и добавляет модуль с библиотеками в приложение. Системная установка Qt остаётся без изменений. Для других версий используйте комплект Qt с модулем FFmpeg.
+
 Готовый пакет — `client/artifacts/macos/release/patronus-macos-arm64.pkg`. Установщик размещает приложение в `/Applications/Patronus.app`. Профиль хранится в `~/Library/Application Support/patronus/PatronusData` отдельно от переносимых профилей. Минимальная версия macOS зависит от целевой версии сборки и библиотек внутри пакета.
 
 По умолчанию приложение получает локальную подпись ad hoc, а установщик остаётся без подписи. Для подписи укажите в `MACOS_APP_IDENTITY` и `MACOS_INSTALLER_IDENTITY` имена соответствующих сертификатов из Связки ключей. Скрипт не выполняет нотариальную проверку Apple. Журнал упаковки Qt находится в `client/build-macos-release/macdeployqt.log`.
