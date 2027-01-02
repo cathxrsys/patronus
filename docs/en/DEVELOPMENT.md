@@ -8,7 +8,16 @@
 - [server](../../server) contains the Go relay and PostgreSQL storage. Run `(cd server && go test ./...)` from the root.
 - [corecrypto](../../corecrypto) and [doubleratchet](../../doubleratchet) supply client identity and session libraries. [coreutils](../../coreutils) contains shared utilities.
 - [certgen](../../certgen) creates test identities. Server TLS is configured separately.
-- Edit the [comparison](../COMPARISON.md) and run `./make_table.py` from the root. See `./make_screenshots.py --help` for screenshots on Linux. Generated images live under `docs/assets/`.
+- Edit the [comparison](../COMPARISON.md) and run `./make_table.py` from the root.
+- Run `./make_screenshots.py` from the root to refresh the 12 images in `docs/assets/screenshots/`. Use a Debug build in `client/build` with `BUILD_MACOS_PKG=OFF` on macOS, or `client/build-debug` on Linux. The script creates a temporary profile. See `./make_screenshots.py --help` for dependencies and styling options.
+
+### Screenshot settings for the README
+
+The script shows verified demo contacts and captures native window buttons on macOS. The PNG files preserve transparency around the rounded corners of macOS windows and mobile previews.
+
+```sh
+./make_screenshots.py --oled --chat-bg-10 --lg-border-40 --lg-tint-60 --lg-highlight-0
+```
 
 ## Mobile UI preview on macOS
 

@@ -54,4 +54,13 @@ open -n --env "APPIMAGE=$profile_dir/preview" client/build/patronus.app --args -
 - Шрифт эмодзи хранится в `client/resources/fonts/Emoji.ttf`. При замене обновите лицензию и каталог через `python3 client/tools/gen_emoji.py /path/to/emoji-test.txt`.
 - Набор пользовательских эмодзи описан в `client/resources/emotes/catalog.json`. Сохраняйте связь между кодом и ID. Смещения в сообщениях измеряются в UTF-16.
 - Для подсветки добавьте описание языка в `client/syntax_highlight/languages/` и пересоберите приложение. Проверьте уникальность псевдонимов.
-- После правки [сравнения](../COMPARISON.md) выполните `./make_table.py`. Для скриншотов на Linux см. `./make_screenshots.py --help`. Результаты находятся в `docs/assets/`.
+- После правки [сравнения](../COMPARISON.md) выполните `./make_table.py`.
+- Запустите `./make_screenshots.py` из корня проекта, чтобы обновить 12 снимков в `docs/assets/screenshots/`. На macOS нужна сборка Debug в `client/build` с `BUILD_MACOS_PKG=OFF`, на Linux — в `client/build-debug`. Скрипт создаёт временный профиль. Зависимости и параметры оформления перечислены в `./make_screenshots.py --help`.
+
+### Настройки скриншотов для README
+
+Скрипт показывает демо-контакты как верифицированные. На macOS он захватывает системные кнопки окна. Скруглённые углы окон macOS и мобильного превью сохраняются в PNG с прозрачным фоном.
+
+```sh
+./make_screenshots.py --oled --chat-bg-10 --lg-border-40 --lg-tint-60 --lg-highlight-0
+```

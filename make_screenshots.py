@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Capture Patronus on Linux. Run ./make_screenshots.py --help for options.
+"""Capture Patronus on Linux or macOS into docs/assets/screenshots.
 
-Requires the client/build-debug CMake build (see BUILD.md), its Qt development
-kit, pkg-config, a C++ compiler, dbus-run-session, kwin_wayland, curl, ffmpeg, ffprobe and espeak-ng.
-The small Qt testability driver is built in
-a temporary directory and loaded only by the screenshot client.
+Requires a Debug CMake build, its Qt development kit, a C++ compiler, curl,
+ffmpeg and ffprobe. Linux uses client/build-debug, pkg-config, dbus-run-session,
+kwin_wayland and espeak-ng. macOS uses client/build, Qt Gui private headers and say.
+The Qt testability driver is built in a temporary directory and loaded only
+by the screenshot client.
 The demo simulates a connected server in the chat UI. Set
 CAPTURE_REQUIRE_CONNECTION=1 to wait for a real authenticated session instead.
 """
@@ -25,12 +26,15 @@ import signal
 import sqlite3
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
-BUILD = ROOT / "client/build-debug"
+MACOS = sys.platform == "darwin"
+BUILD = ROOT / "client" / ("build" if MACOS else "build-debug")
+OUTPUT = ROOT / "docs" / "assets" / "screenshots"
 # Message columns: isOwn, isSended, isReceived, isReaded.
 INCOMING = (0, 1, 1, 1)
 UNREAD = (0, 1, 1, 0)
@@ -62,6 +66,7 @@ void CoreCrypto::secure_memory_zero(std::string& buf) {
 DRIVER = r"""
 #include <cstdlib>
 #include <QDateTime>
+#include <QEvent>
 #include <QGuiApplication>
 #include <QQuickWindow>
 #include <QQuickItem>
@@ -70,10 +75,84 @@ DRIVER = r"""
 #include <QQmlExpression>
 #include <QQmlEngine>
 #include <QPainter>
+#include <QPainterPath>
 #include <QTimer>
+#ifdef Q_OS_MACOS
+#import <AppKit/AppKit.h>
+#include <qpa/qwindowsysteminterface.h>
+#endif
 
 constexpr int statusBarHeight = 26;
 constexpr int gestureBarHeight = 20;
+
+// Keep the window silhouette independent of the README background.
+static void roundCorners(QImage &image, qreal radius) {
+    if (!image.hasAlphaChannel())
+        image = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    const QRectF bounds(QPointF(), image.deviceIndependentSize());
+    QPainterPath outside;
+    outside.addRect(bounds);
+    outside.addRoundedRect(bounds, radius, radius);
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setCompositionMode(QPainter::CompositionMode_Clear);
+    painter.fillPath(outside, Qt::black);
+}
+
+#ifdef Q_OS_MACOS
+// Keep native Metal rendering and Retina scaling without showing the
+// temporary profile, splash or simulated calls over the user's desktop.
+class HideCaptureWindows : public QObject {
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject *obj, QEvent *event) override {
+        if (event->type() == QEvent::Show) {
+            if (auto window = qobject_cast<QWindow *>(obj)) {
+                window->setOpacity(0);
+                // Simulate the key-window event after show so AppKit paints
+                // active controls without taking keyboard focus from the user.
+                if (window->flags().testFlag(Qt::ExpandedClientAreaHint)) {
+                    QTimer::singleShot(0, window, [window] {
+                        NSView *view = reinterpret_cast<NSView *>(window->winId());
+                        [view.window becomeKeyWindow];
+                    });
+                }
+            }
+        }
+        return false;
+    }
+};
+
+// grabWindow() only sees the Qt scene. AppKit draws the three standard
+// buttons above it in a separate view, even with an expanded client area.
+static void captureMacFrame(QQuickWindow *window, QImage &image) {
+    NSView *view = reinterpret_cast<NSView *>(window->winId());
+    NSWindow *native = view.window;
+    // Older SDKs don't expose the window's effective corner radius.
+    qreal radius = 10;
+    if (@available(macOS 26, *)) radius = 16;
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 270000
+    if (@available(macOS 27, *)) {
+        const auto corners = native.contentView.superview.effectiveCornerRadii;
+        if (corners) radius = corners.topLeft;
+    }
+#endif
+    roundCorners(image, radius);
+    QPainter painter(&image);
+    for (auto type : {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton}) {
+        NSButton *button = [native standardWindowButton:type];
+        NSRect rect = [button convertRect:button.bounds toView:view];
+        NSBitmapImageRep *bitmap = [button bitmapImageRepForCachingDisplayInRect:button.bounds];
+        if (!bitmap) qFatal("Missing macOS window button");
+        [button cacheDisplayInRect:button.bounds toBitmapImageRep:bitmap];
+        NSData *png = [bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+        auto icon = QImage::fromData(static_cast<const uchar *>(png.bytes), png.length, "PNG");
+        if (icon.isNull()) qFatal("Cannot capture macOS window button");
+        const qreal y = view.isFlipped ? NSMinY(rect) : NSHeight(view.bounds) - NSMaxY(rect);
+        painter.drawImage(QRectF(NSMinX(rect), y, NSWidth(rect), NSHeight(rect)), icon);
+    }
+}
+#endif
 
 // Only the temporary screenshot process sees this state. Update the visible
 // delegates just before each frame, since the list can recycle them on scroll.
@@ -105,10 +184,13 @@ static void capture(QQuickWindow *window, const QString &name, bool mobile) {
         showDemoConnection(window);
     QImage image = window->grabWindow();
     if (image.isNull()) qFatal("Cannot capture window");
+#ifdef Q_OS_MACOS
+    if (!mobile) captureMacFrame(window, image);
+#endif
     if (mobile) {
         const qreal scale = image.width() / qreal(window->width());
         const int top = qRound(statusBarHeight * scale), bottom = qRound(gestureBarHeight * scale);
-        QImage framed(image.width(), top + image.height() + bottom, QImage::Format_RGB32);
+        QImage framed(image.width(), top + image.height() + bottom, QImage::Format_ARGB32_Premultiplied);
         const QColor barColor(window->property("currentThemeKey").toString() == "highContrast"
                               ? "#000000" : "#0a0f14");
         framed.fill(barColor);
@@ -138,6 +220,7 @@ static void capture(QQuickWindow *window, const QString &name, bool mobile) {
         p.setBrush(Qt::white);
         p.drawRoundedRect(QRectF((w-92)/2., window->height()+statusBarHeight+(gestureBarHeight-4)/2., 92, 4), 2, 2);
         p.end();
+        roundCorners(framed, 24 * scale);
         image = framed;
     }
     if (!image.save(qEnvironmentVariable("CAPTURE_DIR") + "/" + name + ".png"))
@@ -190,6 +273,9 @@ static void showActiveCall(QObject *call, QQmlContext *ctx) {
 }
 
 extern "C" Q_DECL_EXPORT void qt_testability_init() {
+#ifdef Q_OS_MACOS
+    qApp->installEventFilter(new HideCaptureWindows(qApp));
+#endif
     auto timer = new QTimer(qApp);
     timer->setInterval(800);
     QObject::connect(timer, &QTimer::timeout, [timer, stage = -1,
@@ -201,6 +287,12 @@ extern "C" Q_DECL_EXPORT void qt_testability_init() {
                 main = quick;
         }
         if (!main) return;
+#ifdef Q_OS_MACOS
+        // A hidden macOS app suspends round video previews. Activate only
+        // the demo's Qt scene, without bringing its windows to the front.
+        if (qGuiApp->applicationState() != Qt::ApplicationActive)
+            QWindowSystemInterface::handleApplicationStateChanged(Qt::ApplicationActive);
+#endif
         const bool mobile = QCoreApplication::arguments().contains("--mobile_preview");
         auto ctx = qmlContext(main);
         auto eval = [&](const QString &code) {
@@ -244,6 +336,11 @@ extern "C" Q_DECL_EXPORT void qt_testability_init() {
         if (stage == 0) {
             // Saved Messages is first. Open the demo conversation directly below it.
             if (!eval("!!currentMainPage() && contactsModel.isSaved(0) && contactsModel.getFirstName(1).length > 0").toBool()) return;
+            const auto contacts = eval("contactsModel.getContacts()").toMap();
+            for (const auto &contact : contacts) {
+                if (!contact.toMap().value("sessionVerified").toBool())
+                    qFatal("Unverified screenshot contact");
+            }
             if (qEnvironmentVariableIsSet("CAPTURE_REQUIRE_CONNECTION")) {
                 if (!eval("connections.isAuthenticated(contactsModel.getServer(1))").toBool()) return;
             } else {
@@ -414,12 +511,14 @@ def video_note(status, folder, name, seconds, **options):
 
 
 def make_voice(folder):
-    wav = folder / "note.wav"
+    speech = folder / ("note.aiff" if MACOS else "note.wav")
     opus = folder / "note.opus"
-    subprocess.run(["espeak-ng", "-v", "en", "-s", "155", "-w", wav,
+    voice_command = (["say", "-v", "Samantha", "-r", "155", "-o"] if MACOS else
+                     ["espeak-ng", "-v", "en", "-s", "155", "-w"])
+    subprocess.run([*voice_command, speech,
                     "I'll bring the photographs. See you at the library tonight."], check=True)
     ffmpeg = ["ffmpeg", "-loglevel", "error", "-nostdin"]
-    subprocess.run([*ffmpeg, "-i", wav, "-ac", "1", "-ar", "48000", "-c:a", "libopus",
+    subprocess.run([*ffmpeg, "-i", speech, "-ac", "1", "-ar", "48000", "-c:a", "libopus",
                     "-application", "voip", "-frame_duration", "20", opus], check=True)
     # Patronus stores a length before each 20 ms Opus packet (voicecliputils.cpp).
     sizes = subprocess.check_output(["ffprobe", "-v", "error", "-show_packets",
@@ -538,6 +637,18 @@ def demo_chats(folder):
     ]
 
 
+def demo_session():
+    # Synthetic local data only. The contact model requires both a session
+    # with a display checkpoint and a verification record for that session.
+    uid = os.urandom(16)
+    session = {field: list(os.urandom(32)) for field in (
+        "root_key", "dh_local_priv", "dh_local_pub", "dh_remote",
+        "chain_key_send", "chain_key_receive", "display_checkpoint_v1")}
+    session.update(uid=list(uid), seq_num_send=0, seq_num_recv=0, dh_ratchet_step=0,
+                   is_initiator=True, error_code=0)
+    return json.dumps(session), uid
+
+
 def seed(profile, *, oled=False, chat_bg=None, lg_border=None, lg_tint=None, lg_highlight=0):
     chats = demo_chats(profile)
     # The simulated phone clock always shows 09:41, even on early morning runs.
@@ -550,6 +661,8 @@ def seed(profile, *, oled=False, chat_bg=None, lg_border=None, lg_tint=None, lg_
                    (max(PIN_RANKS.values()) + 1,))
         db.execute("INSERT OR REPLACE INTO blobsettings(name,value) VALUES('avatar',?)",
                    ((ROOT / "avatars-test/10.jpg").read_bytes(),))
+        db.execute("INSERT OR REPLACE INTO boolsettings(name,value) VALUES('callSoundsEnabled',0)")
+        db.execute("INSERT OR REPLACE INTO boolsettings(name,value) VALUES('autoCheckUpdates',0)")
         if oled:
             db.execute("INSERT OR REPLACE INTO textsettings (name, value) VALUES ('themeKey', 'highContrast')")
         if chat_bg is not None:
@@ -567,9 +680,10 @@ def seed(profile, *, oled=False, chat_bg=None, lg_border=None, lg_tint=None, lg_
             stamp = int(dt.datetime.combine(day, dt.time.fromisoformat(clock)).timestamp())
             seen = dt.datetime.fromtimestamp(stamp, dt.timezone.utc).isoformat()
             picture = ROOT / "avatars-test" / f"{index + 1}.jpg"
-            db.execute("INSERT INTO contacts(serverAddress,pubKey,firstName,nameStyle,avatar,lastOnline,pinRank) "
-                       "VALUES(?,?,?,?,?,?,?)",
-                       (server, key, nick, presets[preset], picture.read_bytes(), seen, PIN_RANKS.get(nick, 0)))
+            db.execute("INSERT INTO contacts(serverAddress,pubKey,firstName,nameStyle,avatar,lastOnline,pinRank,"
+                       "doubleratchet,verifiedSessionUid) VALUES(?,?,?,?,?,?,?,?,?)",
+                       (server, key, nick, presets[preset], picture.read_bytes(), seen,
+                        PIN_RANKS.get(nick, 0), *demo_session()))
             for i, message in enumerate(messages):
                 sent = stamp - (len(messages) - 1 - i) * 60
                 db.execute("INSERT INTO messages(id,serverAddress,fromPubKey,type,text,t,content,"
@@ -587,6 +701,10 @@ def seed(profile, *, oled=False, chat_bg=None, lg_border=None, lg_tint=None, lg_
 
 @contextmanager
 def hidden_display(work, env):
+    if MACOS:
+        env.update(QT_QPA_PLATFORM="cocoa", QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM="1")
+        yield
+        return
     runtime = work / "runtime"
     runtime.mkdir(mode=0o700)
     env.update(XDG_RUNTIME_DIR=str(runtime), WAYLAND_DISPLAY="patronus-capture",
@@ -618,7 +736,11 @@ def parse_args(argv=None):
         usage="%(prog)s [-h] [--oled] [--chat-bg-N] [--lg-border-N] [--lg-tint-N] [--lg-highlight-N]",
         allow_abbrev=False,
         description="Сделать скриншоты чатов, входящего звонка и разговора в Patronus.",
-        epilog="--chat-bg-N задаёт непрозрачность обоев чата, --lg-border-N — обводку панелей, "
+        epilog="Нужны CMake, Qt, компилятор C++, curl, ffmpeg и ffprobe. "
+               "На macOS используются client/build, Qt GuiPrivate и say, на Linux — client/build-debug, "
+               "pkg-config, dbus-run-session, kwin_wayland и espeak-ng. "
+               "Снимки сохраняются в docs/assets/screenshots/. "
+               "--chat-bg-N задаёт непрозрачность обоев чата, --lg-border-N — обводку панелей, "
                "--lg-tint-N — тонировку стекла (0–100), --lg-highlight-N — яркость блика "
                "(0–200, по умолчанию 0). "
                "Например, --oled --chat-bg-10 --lg-border-40 --lg-tint-60 --lg-highlight-0.")
@@ -642,10 +764,39 @@ def parse_args(argv=None):
     return args
 
 
+def build_driver(work, cache, qtlib):
+    source = work / ("driver.mm" if MACOS else "driver.cpp")
+    source.write_text(DRIVER)
+    if MACOS:
+        # Use the same Qt frameworks and compiler as the application, including
+        # Qt kits that ship CMake targets but no pkg-config files.
+        (work / "CMakeLists.txt").write_text("""\
+cmake_minimum_required(VERSION 3.19)
+project(screenshot_driver LANGUAGES CXX OBJCXX)
+find_package(Qt6 REQUIRED COMPONENTS Quick)
+if(NOT TARGET Qt6::GuiPrivate)
+    find_package(Qt6GuiPrivate REQUIRED)
+endif()
+add_library(qttestability SHARED driver.mm)
+set_target_properties(qttestability PROPERTIES OBJCXX_STANDARD 17)
+target_link_libraries(qttestability PRIVATE Qt6::Quick Qt6::GuiPrivate "-framework AppKit")
+""")
+        subprocess.run(["cmake", "-S", work, "-B", work / "driver",
+                        "-DQt6_DIR=" + cache["Qt6_DIR"],
+                        "-DCMAKE_CXX_COMPILER=" + cache["CMAKE_CXX_COMPILER"]], check=True)
+        subprocess.run(["cmake", "--build", work / "driver"], check=True)
+    else:
+        flags = subprocess.check_output(["pkg-config", "--cflags", "--libs", "Qt6Quick"],
+                                        env=dict(os.environ, PKG_CONFIG_PATH=str(qtlib / "pkgconfig")),
+                                        text=True)
+        subprocess.run([cache["CMAKE_CXX_COMPILER"], "-std=c++17", "-shared", "-fPIC",
+                        source, "-o", work / "libqttestability.so", *shlex.split(flags)], check=True)
+
+
 def main():
     args = parse_args()
     if not (BUILD / "CMakeCache.txt").exists():
-        raise SystemExit("Сначала соберите debug-клиент по инструкции в BUILD.md.")
+        raise SystemExit(f"Сначала соберите клиент в режиме Debug в {BUILD}.")
     subprocess.run(["cmake", "--build", BUILD, "--target", "patronus", "--parallel", "4"],
                    check=True)
     cache = {}
@@ -653,55 +804,59 @@ def main():
         if "=" in line and not line.startswith(("#", "//")):
             key, value = line.split("=", 1)
             cache[key.split(":")[0]] = value
-    with tempfile.TemporaryDirectory(prefix="patronus-screens-") as tmp:
+    if MACOS and (cache.get("BUILD_MACOS_PKG") != "OFF" or cache.get("CMAKE_BUILD_TYPE") != "Debug"):
+        raise SystemExit("Для съёмки нужна сборка Debug с BUILD_MACOS_PKG=OFF и временным профилем.")
+    client = BUILD / ("patronus.app/Contents/MacOS/patronus" if MACOS else "patronus")
+    # Patronus opens SQLite with NOFOLLOW. macOS usually aliases /var to /private/var.
+    with tempfile.TemporaryDirectory(prefix="patronus-screens-", dir=Path(tempfile.gettempdir()).resolve()) as tmp:
         work = Path(tmp)
         qtlib = Path(cache["Qt6_DIR"]).parents[1]
-        env = dict(os.environ, PKG_CONFIG_PATH=str(qtlib / "pkgconfig"))
-        flags = subprocess.check_output(["pkg-config", "--cflags", "--libs", "Qt6Quick"],
-                                        env=env, text=True)
-        source = work / "driver.cpp"
-        source.write_text(DRIVER)
-        subprocess.run([cache["CMAKE_CXX_COMPILER"], "-std=c++17", "-shared", "-fPIC",
-                        source, "-o", work / "libqttestability.so", *shlex.split(flags)], check=True)
+        build_driver(work, cache, qtlib)
+        env = os.environ.copy()
         profile = work / "PatronusData"
         profile.mkdir()
         env.update(APPIMAGE=str(work / "patronus"), HOME=tmp, CAPTURE_DIR=tmp, CAPTURE_CALLER=CALLER,
                    XDG_CONFIG_HOME=str(work / "config"), XDG_DATA_HOME=str(work / "data"),
                    XDG_CACHE_HOME=str(work / "cache"),
-                   QT_SCALE_FACTOR="2", PULSE_SERVER="unix:/dev/null")
+                   QT_SCALE_FACTOR="1" if MACOS else "2", PULSE_SERVER="unix:/dev/null")
         env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + str(work / "unused-bus")
         env.pop("CAPTURE_INIT", None)
 
         def run(*args, init=False):
             with (work / "client.log").open("w+") as log:
                 try:
-                    subprocess.run([BUILD / "patronus", "-testability", *args], cwd=work,
+                    subprocess.run([client, "-testability", *args], cwd=work,
                                    env={**env, **({"CAPTURE_INIT": "1"} if init else {})},
                                    stdout=log, stderr=log, timeout=45, check=True)
+                    if init and not (profile / "main.db").is_file():
+                        log.seek(0)
+                        raise SystemExit("Клиент не создал временный профиль.\n" + log.read()[-2500:])
                 except (subprocess.SubprocessError, OSError) as exc:
                     log.seek(0)
                     raise SystemExit(f"Клиент не завершил съёмку: {exc}\n{log.read()[-5000:]}")
 
         with hidden_display(work, env):
             # KWin needs the system Qt. Only the client uses the build kit and driver.
-            env["LD_LIBRARY_PATH"] = os.pathsep.join([tmp, str(qtlib), env.get("LD_LIBRARY_PATH", "")])
+            if MACOS:
+                env["DYLD_LIBRARY_PATH"] = str(work / "driver")
+            else:
+                env["LD_LIBRARY_PATH"] = os.pathsep.join([tmp, str(qtlib), env.get("LD_LIBRARY_PATH", "")])
             run("--mobile_preview", init=True)
             anchors = seed(profile, **vars(args))
             for name, message_id in anchors.items():
                 env[f"CAPTURE_{name.upper()}_ID"] = str(message_id)
             run()
             run("--mobile_preview")
-        output = ROOT / "docs" / "assets" / "screenshots"
         names = ("desktop-chat", "desktop-chat-media", "desktop-chat-files", "desktop-chat-formatting",
                  "desktop-call", "desktop-call-active", "mobile-chats", "mobile-chat",
                  "mobile-chat-media", "mobile-chat-files", "mobile-call", "mobile-call-active")
         for name in names:
             if not (work / f"{name}.png").is_file():
                 raise SystemExit(f"Отсутствует снимок {name}")
-        output.mkdir(exist_ok=True)
+        OUTPUT.mkdir(parents=True, exist_ok=True)
         for name in names:
-            shutil.copyfile(work / f"{name}.png", output / f"{name}.png")
-            print(output / f"{name}.png")
+            shutil.copyfile(work / f"{name}.png", OUTPUT / f"{name}.png")
+            print(OUTPUT / f"{name}.png")
 
 
 # Square WebP stills for the video notes, embedded so the demo needs no extra assets.
