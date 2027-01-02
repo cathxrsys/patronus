@@ -101,7 +101,7 @@ Item {
         fillMode: VideoOutput.PreserveAspectCrop
     }
 
-    Rectangle {
+    ContinuousRectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         y: view.topInset + 14
         visible: view.video && (view.recording || view.finalizing || !view.sound)

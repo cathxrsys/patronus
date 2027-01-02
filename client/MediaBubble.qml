@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 // Samples the media underneath the control, excluding the control itself.
-Rectangle {
+ContinuousRectangle {
     id: bubble
     required property var host
     required property var glass

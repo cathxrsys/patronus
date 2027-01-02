@@ -413,7 +413,7 @@ Item {
                                         font.strikeout: option.modelData.style === 8
                                         font.family: option.modelData.style === 16 ? "JetBrains Mono" : "Roboto"
                                     }
-                                    background: Rectangle {
+                                    background: ContinuousRectangle {
                                         radius: 12
                                         color: root.message ? root.host.theme.accent : root.editor.selectionColor
                                         opacity: option.down ? 0.18 : 0
@@ -454,7 +454,7 @@ Item {
                         font.pixelSize: 14
                         font.weight: Font.Medium
                     }
-                    background: Rectangle {
+                    background: ContinuousRectangle {
                         radius: 12
                         color: root.message ? root.host.theme.accent : root.editor.selectionColor
                         opacity: button.down ? 0.18 : 0

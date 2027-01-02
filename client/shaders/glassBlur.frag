@@ -6,11 +6,11 @@ layout(std140, binding = 0) uniform Block {
     mat4 qt_Matrix;
     float qt_Opacity;
     float sigma;
-    float texelWidth;
+    vec2 texelStep;
 };
 layout(binding = 1) uniform sampler2D source;
 #include "glassGaussian.glsl"
 void main()
 {
-    fragColor = gaussianAxis(source, qt_TexCoord0, vec2(texelWidth, 0.0), sigma) * qt_Opacity;
+    fragColor = gaussianAxis(source, qt_TexCoord0, texelStep, sigma) * qt_Opacity;
 }

@@ -239,7 +239,7 @@ Popup {
                     width: dialog.mobile ? height : label.implicitWidth + 36
                     opacity: !enabled ? 0.4 : down ? 0.65 : 1
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
-                    background: Rectangle {
+                    background: ContinuousRectangle {
                         radius: height / 2
                         color: action.visualFocus ? dialog.colors.lowestAccent : "transparent"
                     }

@@ -47,7 +47,7 @@ Button {
         root.currentBackgroundColor = root.backgroundColor
     }
 
-    background: Rectangle {
+    background: ContinuousRectangle {
         color: root.currentBackgroundColor
         radius: root.cornerRadius
     }

@@ -780,6 +780,14 @@
         <translation>Преломление</translation>
     </message>
     <message>
+        <source>Chromatic aberration strength</source>
+        <translation>Сила аберрации</translation>
+    </message>
+    <message>
+        <source>Color separation</source>
+        <translation>Смещение цветов</translation>
+    </message>
+    <message>
         <source>Highlight brightness</source>
         <translation>Яркость блика</translation>
     </message>

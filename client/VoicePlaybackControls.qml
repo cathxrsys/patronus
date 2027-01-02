@@ -211,7 +211,7 @@ Item {
                             bar.preferences.choose(modelData)
                             speeds.close()
                         }
-                        background: Rectangle {
+                        background: ContinuousRectangle {
                             radius: 10
                             color: Qt.alpha(bar.host.theme.accent, parent.modelData === bar.preferences.speed ? 0.16 : 0.04)
                         }

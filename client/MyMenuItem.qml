@@ -109,7 +109,7 @@ MenuItem {
         }
     }
 
-    background: Rectangle {
+    background: ContinuousRectangle {
         // A menu can keep its current item highlighted after a touch,
         // even when hover events are disabled.
         color: control.showHighlight ? Qt.rgba(1, 1, 1, 0.03) : "transparent"

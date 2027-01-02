@@ -1,93 +1,95 @@
 import QtQuick
+import QtQuick.Window
 import QtQuick.Controls.Material
+import QtQuick.Templates as T
 
 ComboBox {
     id: control
     required property color accentColor
     required property color baseColor
-    required property color surfaceColor
-    required property color borderColor
+    required property var host
+    readonly property int optionHeight: options.optionHeight
 
-    leftPadding: 0
-    rightPadding: 0
+    implicitHeight: Platform.isMobile ? 46 : 36
+    font.pixelSize: Platform.isMobile ? 15 : 14
+    font.weight: Font.Normal
+    leftPadding: mirrored ? 40 : fieldSurface.textInset
+    rightPadding: mirrored ? fieldSurface.textInset : 40
+    hoverEnabled: !Platform.isMobile
+    HoverHandler { cursorShape: Qt.PointingHandCursor }
+
     contentItem: Text {
-        leftPadding: fieldSurface.textInset
-        rightPadding: 16 + control.indicator.width + control.spacing
         text: control.displayText
-        font.pixelSize: 13
-        font.family: control.font.family
-        font.weight: Font.Normal
+        font: control.font
         color: control.accentColor
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }
 
-    indicator: ColorImage {
-        x: control.width - width - 10
+    indicator: Column {
+        x: control.mirrored ? fieldSurface.textInset : control.width - width - fieldSurface.textInset
         y: (control.height - height) / 2
-        width: 14
-        height: 14
-        source: "resources/arrow_left.svg"
-        rotation: -90
-        accentColor: control.accentColor
+        spacing: 3
+        scale: 0.9
+        opacity: control.down || control.hovered || control.visualFocus ? 0.72 : 0.54
+        Behavior on opacity { NumberAnimation { duration: 120 } }
+        Chevron { width: 10; height: 6; strokeWidth: 1.35; color: control.accentColor; rotation: 180 }
+        Chevron { width: 10; height: 6; strokeWidth: 1.35; color: control.accentColor }
     }
 
     background: GlassFieldSurface {
         id: fieldSurface
         baseColor: control.baseColor
-        edgeColor: Qt.rgba(control.accentColor.r, control.accentColor.g, control.accentColor.b, 0.10)
+        edgeColor: Qt.alpha(control.accentColor, 0.12)
+        inputFocused: control.down || control.visualFocus
+        color: Qt.tint(baseColor, Qt.alpha(control.accentColor, control.down ? 0.07 : control.hovered ? 0.055 : 0.025))
+        border.color: control.visualFocus ? Qt.alpha(control.accentColor, 0.65) : "transparent"
+        Behavior on color { ColorAnimation { duration: 120 } }
     }
 
-    popup: Popup {
-        y: control.height
+    popup: T.Popup {
+        id: menu
+        popupType: T.Popup.Item
+        y: control.height + 5
         width: control.width
-        padding: 0
-        background: Rectangle {
-            color: control.surfaceColor
-            border.color: control.borderColor
-            border.width: 1
-            radius: 14
+        height: Math.min(Math.min(control.count, Platform.isMobile ? 7 : 9) * control.optionHeight + padding * 2,
+                         control.Window.height - 2 * margins)
+        margins: 8
+        padding: 5
+        transformOrigin: y < 0 ? Item.Bottom : Item.Top
+        enter: MenuTransition {}
+        exit: MenuTransition { closing: true }
+        onAboutToShow: Qt.callLater(() => {
+            if (visible && control.currentIndex >= 0)
+                options.positionViewAtIndex(control.currentIndex, ListView.Center)
+        })
 
-            PanelBorder {
-                edgeColor: control.borderColor
-            }
+        background: ChoiceMenu.Surface {
+            host: control.host
+            backdrop: host.selectionBackdrop
         }
 
-        contentItem: ListView {
-            clip: true
-            implicitHeight: Math.min(contentHeight, control.Window.height - 16)
-            ScrollIndicator.vertical: ScrollIndicator {}
-            model: control.popup.visible ? control.delegateModel : null
+        contentItem: ChoiceMenu.Options {
+            id: options
+            accentColor: control.accentColor
+            model: menu.visible ? control.delegateModel : null
             currentIndex: control.highlightedIndex
         }
     }
 
-    delegate: ItemDelegate {
-        id: option
+    delegate: Option { picker: control }
+
+    // The profile style picker supplies a live preview as its content item.
+    component Option: ChoiceMenu.Option {
         required property int index
-        hoverEnabled: !Platform.isMobile
-        highlighted: hoverEnabled && control.highlightedIndex === index
-
-        width: control.width
-        padding: 10
-
-        background: Rectangle {
-            // Transparent base reveals the popup's elevated surface; hover
-            // brightens it ~3% via a theme-agnostic white overlay.
-            color: option.highlighted ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
-            radius: 8
-            anchors.fill: parent
-            anchors.margins: 2
-        }
-
-        contentItem: Text {
-            text: control.textAt(option.index)
-            font.pixelSize: 13
-            font.family: control.font.family
-            font.weight: Font.Normal
-            color: control.accentColor
-            elide: Text.ElideRight
-            verticalAlignment: Text.AlignVCenter
-        }
+        required property SettingsComboBox picker
+        selected: picker.currentIndex === index
+        accentColor: picker.accentColor
+        text: picker.textAt(index)
+        font: picker.font
+        width: picker.popup.availableWidth
+        height: picker.optionHeight
+        hoverEnabled: picker.hoverEnabled
+        highlighted: picker.highlightedIndex === index
     }
 }

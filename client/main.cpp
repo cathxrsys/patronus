@@ -91,14 +91,19 @@ void moveWindowToScreen(QWindow* window, QScreen* screen) {
 
   window->setScreen(screen);
 
-  if (window->visibility() == QWindow::Maximized ||
-      window->visibility() == QWindow::FullScreen) {
+  const QRect availableGeometry = screen->availableGeometry();
+  int x = availableGeometry.center().x() - window->width() / 2;
+  bool hasPreviewX = false;
+#ifdef PATRONUS_ENABLE_MOBILE_PREVIEW
+  const int previewX = qEnvironmentVariableIntValue("PATRONUS_PREVIEW_X", &hasPreviewX);
+  if (hasPreviewX) x = previewX;
+#endif
+  // macOS can report the fixed-size frameless preview as maximized.
+  if (window->visibility() == QWindow::FullScreen ||
+      (window->visibility() == QWindow::Maximized && !hasPreviewX)) {
     return;
   }
-
-  const QRect availableGeometry = screen->availableGeometry();
-  window->setX(availableGeometry.center().x() - window->width() / 2);
-  window->setY(availableGeometry.center().y() - window->height() / 2);
+  window->setPosition(x, availableGeometry.center().y() - window->height() / 2);
 }
 
 QWidget* createDesktopStartupSplash(QScreen* screen) {
@@ -251,7 +256,8 @@ int main(int argc, char* argv[]) {
 #endif
 
 #ifdef PATRONUS_ENABLE_MOBILE_PREVIEW
-  const bool mobilePreview = app.arguments().contains(QStringLiteral("--mobile_preview"));
+  const bool mobilePreview = app.arguments().contains(QStringLiteral("--mobile-preview")) ||
+                             app.arguments().contains(QStringLiteral("--mobile_preview"));
 #else
   constexpr bool mobilePreview = false;
 #endif

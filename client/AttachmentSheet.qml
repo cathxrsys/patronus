@@ -446,7 +446,7 @@ Popup {
         elide: Text.ElideRight
         verticalAlignment: Text.AlignVCenter
     }
-    component Action: Rectangle {
+    component Action: ContinuousRectangle {
         id: action
         property string title
         property bool prominent: false
@@ -518,7 +518,7 @@ Popup {
             id: sheetSurface
             enabled: !sheet.foldersOpen
             anchors.fill: parent
-            Rectangle {
+            ContinuousRectangle {
                 id: panelBackground
                 anchors.fill: parent
                 anchors.bottomMargin: -22
@@ -968,7 +968,7 @@ Popup {
                 onReleased: fetchVisible.restart()
             }
         }
-        Rectangle {
+        ContinuousRectangle {
             visible: sheet.foldersOpen
             anchors.fill: parent
             anchors.margins: 10
@@ -983,7 +983,7 @@ Popup {
                 anchors.margins: 8
                 clip: true
                 model: sheet.folders
-                delegate: Rectangle {
+                delegate: ContinuousRectangle {
                     id: folder
                     required property var modelData
                     width: ListView.view.width
@@ -1082,7 +1082,7 @@ Popup {
         visible: status === Image.Ready
         layer.enabled: visible
         layer.effect: MultiEffect { maskEnabled: true; maskSource: thumbMask }
-        Rectangle {
+        ContinuousRectangle {
             id: thumbMask
             anchors.fill: parent
             radius: thumbImage.corner
@@ -1102,7 +1102,7 @@ Popup {
         width: recent.width
         height: 66
         color: rowHit.pressed ? sheet.host.theme.lowAccent : "transparent"
-        Rectangle {
+        ContinuousRectangle {
             anchors.verticalCenter: parent.verticalCenter
             x: 16
             width: 44

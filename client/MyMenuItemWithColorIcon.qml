@@ -68,7 +68,7 @@ MenuItem {
         }
     }
 
-    background: Rectangle {
+    background: ContinuousRectangle {
         // Transparent base lets the menu's elevated chatPanelSurface show through;
         // hover brightens the surface ~3% via a theme-agnostic white overlay.
         color: control.hoverEnabled && control.highlighted ? Qt.rgba(1, 1, 1, 0.03) : "transparent"

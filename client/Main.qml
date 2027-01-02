@@ -1041,7 +1041,7 @@ Window {
         padding: 20
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
-        background: Rectangle {
+        background: ContinuousRectangle {
             radius: 16
             color: theme.background
             PanelBorder { edgeColor: mainWindow.messageBubbleRim }
@@ -1692,7 +1692,7 @@ Window {
                         }
 
                         // Bottom control bar
-                        Rectangle {
+                        ContinuousRectangle {
                             anchors.left: parent.left
                             anchors.right: parent.right
                             anchors.bottom: parent.bottom
@@ -1971,7 +1971,7 @@ Window {
                     interactive: false
                     clip: true
                 }
-                background: Rectangle {
+                background: ContinuousRectangle {
                     radius: 6
                     color: mainWindow.chatPanelSurface
                     RectangularShadow {
@@ -2019,7 +2019,7 @@ Window {
                         color: topPanel.menuMuted
                     }
                 }
-                background: Rectangle {
+                background: ContinuousRectangle {
                     radius: 4
                     color: entry.highlighted || entry.hovered ? topPanel.menuHover : "transparent"
                 }
@@ -2046,7 +2046,7 @@ Window {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
-                background: Rectangle {
+                background: ContinuousRectangle {
                     radius: 6
                     color: command.active ? topPanel.menuHover : "transparent"
                 }
@@ -2725,7 +2725,7 @@ Window {
                                     }
                                 }
                             }
-                            Rectangle {
+                            ContinuousRectangle {
                                 id: logPanel
                                 visible: tsRoot.showLog
                                 Layout.fillWidth: true
@@ -2808,7 +2808,7 @@ Window {
                     opacity: enabled ? 1 : 0.5
                     hoverEnabled: true
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
-                    background: Rectangle {
+                    background: ContinuousRectangle {
                         radius: 8
                         color: Qt.alpha(theme.accent, action.down ? 0.10 : action.hovered ? 0.06 : 0.03)
                         border.width: action.visualFocus ? 2 : 0
@@ -2904,7 +2904,7 @@ Window {
                 bottomInset: 0
                 hoverEnabled: true
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
-                background: Rectangle {
+                background: ContinuousRectangle {
                     radius: 8
                     color: Qt.alpha(theme.accent, action.down ? 0.06 : action.hovered ? 0.035 : 0.015)
                     border.width: action.visualFocus ? 2 : 0
@@ -2957,7 +2957,7 @@ Window {
                     return Math.max(140, Math.min(maxSize, byWidth, byHeight))
                 }
 
-                background: Rectangle {
+                background: ContinuousRectangle {
                     color: theme.background
                     radius: 20
                 }
@@ -2966,7 +2966,7 @@ Window {
                     spacing: 16
 
                     // карточка с QR (белая подложка нужна для надёжного сканирования)
-                    Rectangle {
+                    ContinuousRectangle {
                         id: qrCard
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: qrPopup.qrSize
@@ -3038,7 +3038,7 @@ Window {
                         }
 
                         // логотип по центру QR
-                        Rectangle {
+                        ContinuousRectangle {
                             anchors.centerIn: parent
                             width: parent.width * 0.22
                             height: width
@@ -3066,7 +3066,7 @@ Window {
                     }
 
                     // адрес: по нажатию копируется
-                    Rectangle {
+                    ContinuousRectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: qrPopup.qrSize + 32
                         height: addressText.implicitHeight + 20
@@ -3150,7 +3150,7 @@ Window {
                 textFormat: Text.PlainText
             }
 
-            component VersionBadge: Rectangle {
+            component VersionBadge: ContinuousRectangle {
                 id: badge
                 required property string label
                 property bool highlighted: false
@@ -3204,7 +3204,7 @@ Window {
                           ? qsTr("Repository: %1").arg(UpdateManager.repository)
                           : qsTr("Set the GitHub repository in Settings to enable update checks. Use owner/repository format.")
                 },
-                Rectangle {
+                ContinuousRectangle {
                     visible: UpdateManager.protocolMismatch
                     Layout.fillWidth: true
                     Layout.minimumHeight: implicitHeight
@@ -3219,7 +3219,7 @@ Window {
                         color: theme.yellowAccent
                     }
                 },
-                Rectangle {
+                ContinuousRectangle {
                     id: notesBubble
                     visible: UpdateManager.releaseNotes.length > 0
                     Layout.fillWidth: true
@@ -3340,7 +3340,7 @@ Window {
                 maskSpreadAtMin: 1.0
             }
         }
-        Rectangle {
+        ContinuousRectangle {
             id: corners
             anchors.fill: parent
             radius: tile.radius
@@ -3485,7 +3485,7 @@ Window {
         color: Qt.alpha(theme.text, 0.04)
     }
 
-    component ChatRowBackground: Rectangle {
+    component ChatRowBackground: ContinuousRectangle {
         property bool pressed: false
         property bool dragging: false
         radius: 6
@@ -3715,7 +3715,7 @@ Window {
         }
     }
 
-    component GlassMenuBackground: Rectangle {
+    component GlassMenuBackground: ContinuousRectangle {
         id: menuSurface
         required property Menu menu
         readonly property bool glassEnabled: glassPreferences.active && glassPreferences.messageMenu
@@ -3760,10 +3760,10 @@ Window {
         readonly property real cornerRadius: parent.radius
         required property color backdrop
         readonly property real refraction: glassPreferences.refraction
+        readonly property real dispersionStrength: glassPreferences.dispersionStrength / 100
+        readonly property real dispersionDistance: glassPreferences.dispersionDistance
         readonly property real tint: glassPreferences.tint / 100
         readonly property real highlightStrength: glassPreferences.highlightBrightness / 100
-        readonly property real sigma: glassPreferences.blur
-        readonly property real texelHeight: 1 / sourceSize.y
         fragmentShader: "qrc:/shaders/wallpaperGlass.frag.qsb"
     }
 
@@ -3782,24 +3782,13 @@ Window {
                 preferences: wallpaperPreferences
             }
         }
-        // Share the horizontal pass across bubbles. Each bubble samples the
-        // vertical pass at its refracted coordinates on this texture.
-        ShaderEffect {
-            id: horizontalPass
-            anchors.fill: parent
-            visible: false
-            property var source: artwork
-            property real sigma: glassPreferences.blur
-            property real texelWidth: 1 / Math.max(1, width)
-            fragmentShader: "qrc:/shaders/glassBlurHorizontal.frag.qsb"
-        }
-        ShaderEffectSource {
+        // Scrolling only moves the bubbles over the shared, fully blurred wallpaper.
+        GlassBlur {
             id: blurredTexture
             anchors.fill: parent
-            visible: false
-            smooth: true
-            sourceItem: wallpaper.blurEnabled ? horizontalPass : null
-            textureSize: Qt.size(Math.max(1, Math.ceil(width)), Math.max(1, Math.ceil(height)))
+            active: wallpaper.blurEnabled
+            input: artwork
+            sigma: glassPreferences.blur
         }
     }
 
@@ -3838,9 +3827,37 @@ Window {
         }
     }
 
-    component GlassChatHeader: Rectangle {
+    // Include the fades in the scene sampled by the glass, below the controls.
+    component FloatingPanelFades: Item {
+        id: fades
+        required property real topHeight
+        required property real bottomHeight
+        anchors.fill: parent
+        visible: Platform.isDesktop && !glassPreferences.docked
+
+        Rectangle {
+            width: parent.width
+            height: fades.topHeight
+            gradient: Gradient {
+                GradientStop { position: 0; color: theme.background }
+                GradientStop { position: 1; color: Qt.alpha(theme.background, 0) }
+            }
+        }
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: fades.bottomHeight
+            gradient: Gradient {
+                GradientStop { position: 0; color: Qt.alpha(theme.background, 0) }
+                GradientStop { position: 1; color: theme.background }
+            }
+        }
+    }
+
+    component GlassChatHeader: ContinuousRectangle {
         id: header
         required property bool floating
+        property bool primary: false
         readonly property real fadeMidpoint: glassPreferences.headerFadePosition / 100
         color: glassPreferences.active ? "transparent" : (floating ? mainWindow.chatPanelSurface : theme.background)
         radius: floating ? height / 2 : 0
@@ -3854,7 +3871,7 @@ Window {
 
         Rectangle {
             anchors.fill: parent
-            visible: glassPreferences.active && glassPreferences.fadeHeader && !header.floating
+            visible: header.primary && !header.floating && glassPreferences.active && glassPreferences.fadeHeader
             gradient: Gradient {
                 GradientStop { position: Math.max(0, 2 * header.fadeMidpoint - 1); color: theme.background }
                 GradientStop { position: Math.min(1, 2 * header.fadeMidpoint); color: Qt.alpha(theme.background, 0) }
@@ -3886,7 +3903,7 @@ Window {
         }
     }
 
-    component MessageBubble: Rectangle {
+    component MessageBubble: ContinuousRectangle {
         id: surface
         required property Item texture
         property vector2d textureOrigin: Qt.vector2d(x, y)
@@ -3998,6 +4015,10 @@ Window {
                     }
                 }
             }
+            FloatingPanelFades {
+                topHeight: previewHeader.y + previewHeader.height
+                bottomHeight: height - composer.y
+            }
         }
         WallpaperGlass {
             anchors.fill: previewHeader
@@ -4009,6 +4030,7 @@ Window {
         }
         GlassChatHeader {
             id: previewHeader
+            primary: true
             floating: preview.floating
             RowLayout {
                 anchors.fill: parent
@@ -4183,7 +4205,7 @@ Window {
         hoverEnabled: !Platform.isMobile
         HoverHandler { cursorShape: Qt.PointingHandCursor }
 
-        background: Rectangle {
+        background: ContinuousRectangle {
             radius: 14
             color: card.hovered || card.visualFocus ? mainWindow.chatPanelSurface : theme.background
             PanelBorder { edgeColor: mainWindow.messageBubbleRim }
@@ -4291,15 +4313,16 @@ Window {
                 }
             }
             contentItem: Item {
-                ColorImage {
+                Chevron {
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 2
-                    width: 20
-                    height: width
-                    source: "resources/arrow_left.svg"
-                    rotation: picker.expanded ? 90 : -90
-                    accentColor: foldButton.visualFocus || foldButton.hovered ? theme.accent : theme.text
+                    anchors.bottomMargin: 7
+                    width: 15
+                    height: 9
+                    strokeWidth: 2
+                    rotation: picker.expanded ? 180 : 0
+                    color: foldButton.visualFocus || foldButton.hovered ? theme.accent : theme.text
+                    Behavior on rotation { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                 }
             }
         }
@@ -4312,7 +4335,7 @@ Window {
         text: modelData.label
         selected: mainWindow.currentThemeKey === modelData.key
         onClicked: mainWindow.setTheme(modelData.key)
-        preview: Rectangle {
+        preview: ContinuousRectangle {
             radius: 6
             color: card.palette.background
 
@@ -4368,7 +4391,7 @@ Window {
         Layout.minimumWidth: 0
         padding: width < 420 ? 14 : 20
 
-        background: Rectangle {
+        background: ContinuousRectangle {
             radius: 18
             color: mainWindow.settingsPanelSurface
             border.color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.012)
@@ -4891,7 +4914,7 @@ Window {
                 focus: true
                 closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
                 Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
-                background: Rectangle {
+                background: ContinuousRectangle {
                     radius: 16
                     color: theme.background
                     PanelBorder { edgeColor: mainWindow.messageBubbleRim }
@@ -5375,6 +5398,7 @@ Window {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             readonly property int rowHeight: 72
+                            readonly property int rowRadius: 18
                             readonly property bool showFirstContact: mainPagePage.isMobileLayout && mainPagePage.onlySavedChat
                             readonly property real overlayHeight: updatePill.visible
                                 ? updatePill.height + updatePill.anchors.bottomMargin + 8
@@ -5458,6 +5482,7 @@ Window {
                                 hoverEnabled: !mainPagePage.isMobileLayout
                                 property bool serverConnected: server.length > 0 ? connections.isConnected(server) : false
                                 background: ChatRowBackground {
+                                    radius: chats.rowRadius
                                     dragging: chatDelegate.dragging
                                     visible: chatDelegate.selectedChat || chatDelegate.hovered || chatMouseArea.pressed
                                 }
@@ -5851,6 +5876,7 @@ Window {
                                 height: chats.rowHeight + chats.spacing
                                 topInset: chats.spacing
                                 background: ChatRowBackground {
+                                    radius: chats.rowRadius
                                     visible: addContactRow.hovered || addContactRow.pressed
                                 }
                                 HoverHandler {
@@ -6186,8 +6212,11 @@ Window {
                         // The wallpaper reaches the system bars while the message viewport stays inset.
                         readonly property real wallpaperTopExtension: mainWindow.wallpaperBehindSystemBars
                             ? stack.anchors.topMargin : 0
-                        readonly property real wallpaperBottomExtension: mainWindow.wallpaperBehindSystemBars
-                            ? mainWindow.safeBottomInset : 0
+                        // When the stack shrinks for the emoji panel, keep the wallpaper
+                        // behind it. With in-chat insets the wallpaper is already full height.
+                        readonly property real wallpaperBottomExtension:
+                            (mainWindow.wallpaperBehindSystemBars ? mainWindow.safeBottomInset : 0)
+                            + (stack.chatHandlesInsets ? 0 : mainWindow.emojiPanelHeight)
                         clip: wallpaperTopExtension === 0 && wallpaperBottomExtension === 0
                         visible: chats.currentIndex !== -1 && (!mainPagePage.isMobileLayout || mainPagePage.mobilePane === mainPagePage.mobilePaneChat)
                         onVisibleChanged: {
@@ -6374,6 +6403,7 @@ Window {
                         }
                         GlassChatHeader {
                             id: chatHeaderRect
+                            primary: true
                             floating: mainChatContainer.floatingPanels
                             readonly property int actionWidth: floating ? 38 : height
 
@@ -6561,19 +6591,14 @@ Window {
                                     }
                                 }
                             } // ColumnLayout
-                            BottomButton {
-                                id: mobileChatBackButton
+                            BackButton {
                                 visible: mainPagePage.isMobileLayout
+                                display: AbstractButton.IconOnly
+                                width: parent.height
                                 height: parent.height
-                                width: height
                                 anchors.left: parent.left
-                                anchors.leftMargin: 0
                                 anchors.verticalCenter: parent.verticalCenter
-                                icon.source: "resources/arrow-left-only.svg"
-                                icon.color: theme.accent
-                                icon.width: 23
-                                icon.height: 23
-                                onClicked: mainWindow.navigateBack()
+                                backAction: mainWindow.navigateBack
                             }
 
                             BottomButton { // timerButton
@@ -6616,13 +6641,7 @@ Window {
                                 Component.onCompleted: refreshCurrentTimerValue()
                                 onCurrentServerIdChanged: refreshCurrentTimerValue()
                                 onCurrentContactPubKeyChanged: refreshCurrentTimerValue()
-                                onClicked: { // !!!
-                                    timerMenu.x = timerButton.x + timerButton.width - timerMenu.width
-                                    timerMenu.y = timerButton.y + timerButton.height
-                                    timerMenu.leftAlign = true
-                                    timerMenu.isRed = false
-                                    timerMenu.open()
-                                }
+                                onClicked: timerMenu.open()
                                 PropertyAnimation {
                                     id: timerWobbleAnim1
                                     target: timerButton
@@ -6673,7 +6692,7 @@ Window {
                                     }
                                 }
                             } // timerButton
-                            Rectangle {
+                            ContinuousRectangle {
                                 id: timerValueIndicator
                                 visible: timerButton.visible && timerButton.currentTimerValue !== 0
                                 width: timerValueText.implicitWidth + 10
@@ -6710,136 +6729,32 @@ Window {
                                     handleSetTimer(serverId, contactPubKey, seconds)
                                 }
                             }
-                            Menu {
+                            ChoiceMenu {
                                 id: timerMenu
-                                enter: MenuTransition {}
-                                exit: MenuTransition { closing: true }
-                                y: parent.height
-                                topInset: 0
-                                bottomInset: 0
-                                padding: 0
-                                property bool leftAlign: false
-                                property bool isRed: false
-                                background: Rectangle {
-                                    implicitWidth: 150
-                                    color: mainWindow.chatPanelSurface
-                                    border.color: mainWindow.chatPanelBorderColor
-                                    border.width: 1
-                                    radius: 14
-
-                                    PanelBorder {
-                                        edgeColor: mainWindow.chatPanelBorderColor
-                                    }
-                                }
-                                MyMenuItem {
-                                    text: qsTr("Off")
-                                    onTriggered: () => timerButton.setTimerValue(0)
-                                    leftAlign: true
-                                    colorAccent: theme.accent
-                                    colorBackground: theme.background
-                                    colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
-                                    iconSource: ""
-                                }
-                                MyMenuItem {
-                                    text: qsTr("1 second")
-                                    onTriggered: () => timerButton.setTimerValue(1)
-                                    leftAlign: true
-                                    colorAccent: theme.accent
-                                    colorBackground: theme.background
-                                    colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
-                                    iconSource: ""
-                                }
-                                MyMenuItem {
-                                    text: qsTr("5 seconds")
-                                    onTriggered: () => timerButton.setTimerValue(5)
-                                    leftAlign: true
-                                    colorAccent: theme.accent
-                                    colorBackground: theme.background
-                                    colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
-                                    iconSource: ""
-                                }
-                                MyMenuItem {
-                                    text: qsTr("10 seconds")
-                                    onTriggered: () => timerButton.setTimerValue(10)
-                                    leftAlign: true
-                                    colorAccent: theme.accent
-                                    colorBackground: theme.background
-                                    colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
-                                    iconSource: ""
-                                }
-                                MyMenuItem {
-                                    text: qsTr("30 seconds")
-                                    onTriggered: () => timerButton.setTimerValue(30)
-                                    leftAlign: true
-                                    colorAccent: theme.accent
-                                    colorBackground: theme.background
-                                    colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
-                                    iconSource: ""
-                                }
-                                MyMenuItem {
-                                    text: qsTr("1 minute")
-                                    onTriggered: () => timerButton.setTimerValue(60)
-                                    leftAlign: true
-                                    colorAccent: theme.accent
-                                    colorBackground: theme.background
-                                    colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
-                                    iconSource: ""
-                                }
-                                MyMenuItem {
-                                    text: qsTr("5 minutes")
-                                    onTriggered: () => timerButton.setTimerValue(300)
-                                    leftAlign: true
-                                    colorAccent: theme.accent
-                                    colorBackground: theme.background
-                                    colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
-                                    iconSource: ""
-                                }
-                                MyMenuItem {
-                                    text: qsTr("30 minutes")
-                                    onTriggered: () => timerButton.setTimerValue(1800)
-                                    leftAlign: true
-                                    colorAccent: theme.accent
-                                    colorBackground: theme.background
-                                    colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
-                                    iconSource: ""
-                                }
-                                MyMenuItem {
-                                    text: qsTr("1 hour")
-                                    onTriggered: () => timerButton.setTimerValue(3600)
-                                    leftAlign: true
-                                    colorAccent: theme.accent
-                                    colorBackground: theme.background
-                                    colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
-                                    iconSource: ""
-                                }
-                                MyMenuItem {
-                                    text: qsTr("12 hours")
-                                    onTriggered: () => timerButton.setTimerValue(43200)
-                                    leftAlign: true
-                                    colorAccent: theme.accent
-                                    colorBackground: theme.background
-                                    colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
-                                    iconSource: ""
-                                }
-                                MyMenuItem {
-                                    text: qsTr("1 day")
-                                    onTriggered: () => timerButton.setTimerValue(86400)
-                                    leftAlign: true
-                                    colorAccent: theme.accent
-                                    colorBackground: theme.background
-                                    colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
-                                    iconSource: ""
-                                }
-                                MyMenuItem {
-                                    text: qsTr("7 days")
-                                    onTriggered: () => timerButton.setTimerValue(604800)
-                                    leftAlign: true
-                                    colorAccent: theme.accent
-                                    colorBackground: theme.background
-                                    colorHighlighted: mainWindow.adjustContrast(theme.background, 1.1)
-                                    iconSource: ""
-                                }
-                                
+                                host: mainWindow
+                                backdrop: messagesContainer
+                                font.family: geologicaFont.name
+                                x: timerButton.x + timerButton.width - width
+                                y: chatHeaderRect.height + 5
+                                transformOrigin: Item.TopRight
+                                height: Math.min(implicitHeight, Math.max(0, mainChatContainer.visibleChatHeight
+                                                 - chatHeaderRect.y - y - margins))
+                                currentValue: timerButton.currentTimerValue
+                                choices: [
+                                    { text: qsTr("Off"), value: 0 },
+                                    { text: qsTr("1 second"), value: 1 },
+                                    { text: qsTr("5 seconds"), value: 5 },
+                                    { text: qsTr("10 seconds"), value: 10 },
+                                    { text: qsTr("30 seconds"), value: 30 },
+                                    { text: qsTr("1 minute"), value: 60 },
+                                    { text: qsTr("5 minutes"), value: 300 },
+                                    { text: qsTr("30 minutes"), value: 1800 },
+                                    { text: qsTr("1 hour"), value: 3600 },
+                                    { text: qsTr("12 hours"), value: 43200 },
+                                    { text: qsTr("1 day"), value: 86400 },
+                                    { text: qsTr("7 days"), value: 604800 }
+                                ]
+                                onChosen: value => timerButton.setTimerValue(value)
                             }
                             BottomButton { // callButton
                                 id: callButton
@@ -6999,6 +6914,7 @@ Window {
                             }
                             EmojiPicker {
                                 id: reactionPicker
+                                backdrop: messagesContainer
                                 property var targetId: 0
                                 reactionMode: true
                                 keyboardInMotion: mainPagePage.keyboardInMotion
@@ -7534,7 +7450,7 @@ Window {
                                         // Driven by an explicit animation (not a State/Transition,
                                         // which wouldn't fade in for a just-created off-screen
                                         // delegate) triggered when highlightMid targets this message.
-                                        Rectangle {
+                                        ContinuousRectangle {
                                             id: highlightOverlay
                                             anchors.fill: parent
                                             radius: bubble.radius
@@ -7662,7 +7578,7 @@ Window {
                                             width: bubble.width - anchors.leftMargin - bubble.contentInset
                                             // Reply quote: a one-line snapshot of the message this
                                             // one replies to, shown above the content (text/file/media).
-                                            Rectangle {
+                                            ContinuousRectangle {
                                                 id: replyQuote
                                                 visible: bubble.hasReply
                                                 width: parent.width
@@ -8575,7 +8491,12 @@ Window {
                                     }
                                 }
                             }
-                        } // Rectangle
+                            // Follow the space reserved for the header, pins, player and reply.
+                            FloatingPanelFades {
+                                topHeight: messagesList.anchors.topMargin
+                                bottomHeight: chatInputBar.visible ? messagesList.anchors.bottomMargin : 0
+                            }
+                        } // messagesContainer
                         // Active reply draft (the message currently being quoted
                         // in the composer). Populated from the message context menu
                         // or a swipe-to-reply, cleared on send or cancel.
@@ -8661,7 +8582,7 @@ Window {
                             anchors.bottomMargin: floating ? 8 : 0
                             spacing: floating ? 6 : 0
 
-                            Rectangle {
+                            ContinuousRectangle {
                                 id: replyStrip
                                 x: inputBarBg.x - composeExtras.x
                                 width: inputBarBg.width
@@ -9029,6 +8950,7 @@ Window {
 
                                 EmojiPicker {
                                     id: emojiPicker
+                                    backdrop: Platform.isMobile ? messageWallpaper : messagesContainer
                                     keyboardInMotion: mainPagePage.keyboardInMotion
                                     // Desktop: a small bubble floating above the smile button.
                                     // Mobile: docks full-width at the bottom of the window,
@@ -9126,7 +9048,7 @@ Window {
                                         color: theme.accent
                                         opacity: 0.62
                                     }
-                                    background: Rectangle {
+                                    background: ContinuousRectangle {
                                         color: "transparent"
                                         border.width: cancelRecordingButton.visualFocus ? 1 : 0
                                         border.color: theme.lowAccent
@@ -9239,6 +9161,7 @@ Window {
                                     }
                                     EmojiPicker {
                                         id: emoteHints
+                                        backdrop: messagesContainer
                                         keyboardInMotion: mainPagePage.keyboardInMotion
                                         width: emojiPicker.width
                                         filteredItems: messageInput.emotePrefix
@@ -9525,7 +9448,7 @@ Window {
                                         }
                                     }
 
-                                    background: Rectangle {
+                                    background: ContinuousRectangle {
                                         id: attachMenuBackground
                                         radius: 12
                                         color: glassPreferences.active ? "transparent" : mainWindow.chatPanelSurface
@@ -9921,16 +9844,10 @@ Window {
                                     color: theme.background
 
                                     BackButton {
-                                        id: backButton
-                                        anchors.top: parent.top
+                                        anchors.verticalCenter: parent.verticalCenter
                                         anchors.left: parent.left
-                                        anchors.topMargin: 10
                                         anchors.leftMargin: 20
-                                        
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            onClicked: mainWindow.navigateBack()
-                                        }
+                                        backAction: mainWindow.navigateBack
                                     }
 
                                     // Text {
@@ -10289,7 +10206,7 @@ Window {
                         }
                         installPressed = false
                     }
-                    background: Rectangle {
+                    background: ContinuousRectangle {
                         radius: height / 2
                         color: glassPreferences.active ? "transparent" : mainWindow.messageBubbleFill
                         PanelBorder { edgeColor: mainWindow.messageBubbleRim }
@@ -10586,7 +10503,7 @@ Window {
                         Layout.minimumWidth: 0
                         Layout.topMargin: 10
                         padding: 0
-                        background: Rectangle {
+                        background: ContinuousRectangle {
                             id: menuSurface
                             radius: 16
                             color: theme.background
@@ -10618,7 +10535,7 @@ Window {
                                     onClicked: settingsPageRoot.selectSection(modelData.key)
                                     contentItem: RowLayout {
                                         spacing: Platform.isMobile ? 16 : 10
-                                        Rectangle {
+                                        ContinuousRectangle {
                                             implicitWidth: 28
                                             implicitHeight: 28
                                             radius: 10
@@ -10864,7 +10781,7 @@ Window {
                                         padding: 0
                                         property bool leftAlign: false
                                         property bool isRed: false
-                                        background: Rectangle {
+                                        background: ContinuousRectangle {
                                             implicitWidth: 100
                                             color: mainWindow.chatPanelSurface
                                             border.color: mainWindow.chatPanelBorderColor
@@ -10978,7 +10895,7 @@ Window {
                                 buttonColor: theme.accent
                                 backgroundColor: "transparent"
                                 hoverEnabled: false
-                                background: Rectangle {
+                                background: ContinuousRectangle {
                                     radius: infoPubKeyButton.cornerRadius
                                     color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b,
                                                    infoPubKeyButton.down ? 0.19 : 0)
@@ -11043,6 +10960,7 @@ Window {
                             heading: qsTr("Unique name style")
                             NameStyleField {
                                 id: nameStyleField
+                                host: mainWindow
                                 textWeight: Font.Normal
                                 Layout.fillWidth: true
                                 Layout.topMargin: 0
@@ -11203,6 +11121,7 @@ Window {
                             heading: qsTr("Chat wallpaper")
                             WallpaperControls {
                                 id: wallpaperControls
+                                host: mainWindow
                                 onPalettePicked: {
                                     if (!Platform.isMobile)
                                         return
@@ -11216,7 +11135,6 @@ Window {
                                 settingsFontFamily: geologicaFont.name
                                 previewBorderColor: mainWindow.messageBubbleRim
                                 surfaceColor: mainWindow.chatPanelSurface
-                                borderColor: mainWindow.chatPanelBorderColor
                                 preferences: wallpaperPreferences
                                 backgroundColor: theme.background
                                 textColor: theme.text
@@ -11282,6 +11200,8 @@ Window {
                                     model: glassPreferences.active ? [
                                         { key: "blur", label: qsTr("Blur") },
                                         { key: "refraction", label: qsTr("Refraction") },
+                                        { key: "dispersionStrength", label: qsTr("Chromatic aberration strength") },
+                                        { key: "dispersionDistance", label: qsTr("Color separation") },
                                         { key: "tint", label: qsTr("Theme tint") },
                                         { key: "borderOpacity", label: qsTr("Border opacity") },
                                         { key: "highlightBrightness", label: qsTr("Highlight brightness") }
@@ -11485,13 +11405,12 @@ Window {
                             heading: qsTr("Auto-lock after inactivity")
                             SettingsComboBox {
                                 id: intervalPicker
+                                host: mainWindow
+                                Accessible.name: qsTr("Auto-lock after inactivity")
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: Platform.isMobile ? 46 : 36
                                 font.family: geologicaFont.name
                                 accentColor: theme.accent
                                 baseColor: theme.background
-                                surfaceColor: mainWindow.chatPanelSurface
-                                borderColor: mainWindow.messageBubbleRim
                                 readonly property var durations: [0,30,60,300,900,1800,3600]
                                 model: [qsTr("Never"), qsTr("30 seconds"), qsTr("1 minute"), qsTr("5 minutes"), qsTr("15 minutes"), qsTr("30 minutes"), qsTr("1 hour")]
                                 currentIndex: durations.indexOf(AppSession.timeoutSeconds)
@@ -11641,14 +11560,12 @@ Window {
                                     wrapMode: Text.Wrap
                                 }
                                 SettingsComboBox {
+                                    host: mainWindow
                                     Accessible.name: videoLengthLabel.text
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: Platform.isMobile ? 46 : 36
                                     font.family: geologicaFont.name
                                     accentColor: theme.accent
                                     baseColor: theme.background
-                                    surfaceColor: mainWindow.chatPanelSurface
-                                    borderColor: mainWindow.messageBubbleRim
                                     model: [qsTr("1 minute"), qsTr("2 minutes"), qsTr("5 minutes"), qsTr("10 minutes"), qsTr("1 hour")]
                                     currentIndex: mainWindow.noteLimitIndex()
                                     onActivated: index => Settings.setTextSetting("videoNoteMinutes", String(mainWindow.noteLimits[index]))
@@ -11695,29 +11612,19 @@ Window {
                                     rightPadding: 10
                                 }
 
-                                Rectangle {
+                                SettingsComboBox {
+                                    host: mainWindow
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: 34
-                                    color: "transparent"
-
-                                    SettingsComboBox {
-                                        id: audioInputComboBox
-                                        font.family: geologicaFont.name
-                                        accentColor: theme.accent
-                                        baseColor: theme.background
-                                        surfaceColor: mainWindow.chatPanelSurface
-                                        borderColor: mainWindow.chatPanelBorderColor
-                                        anchors.fill: parent
-                                        model: audioDeviceManager.inputDevices
-                                        textRole: "description"
-                                        currentIndex: audioDeviceManager.selectedInputIndex
-
-                                        onActivated: function(index) {
-                                            audioDeviceManager.setSelectedInputIndex(index)
-                                        }
-                                    }
+                                    Layout.minimumWidth: 0
+                                    Accessible.name: qsTr("Microphone")
+                                    font.family: geologicaFont.name
+                                    accentColor: theme.accent
+                                    baseColor: theme.background
+                                    model: audioDeviceManager.inputDevices
+                                    textRole: "description"
+                                    currentIndex: audioDeviceManager.selectedInputIndex
+                                    onActivated: index => audioDeviceManager.setSelectedInputIndex(index)
                                 }
-
                             }
                         }
                     }
@@ -11751,7 +11658,7 @@ Window {
                 onOpened: dialogError.text = ""
                 onClosed: settingsPageRoot.pendingLeaveAction = null
 
-                contentItem: Rectangle {
+                contentItem: ContinuousRectangle {
                     id: dialogCard
                     implicitWidth: unsavedChangesDialog.width
                     implicitHeight: dialogColumn.implicitHeight + 48
@@ -11835,7 +11742,7 @@ Window {
                             columnSpacing: 8
 
                             // Cancel — stay on the page, discard nothing.
-                            Rectangle {
+                            ContinuousRectangle {
                                 Layout.fillWidth: unsavedChangesDialog.compact
                                 implicitWidth: Math.max(104, cancelLabel.implicitWidth + 34)
                                 implicitHeight: 42
@@ -11865,7 +11772,7 @@ Window {
                             }
 
                             // Don't save — discard the edits and leave.
-                            Rectangle {
+                            ContinuousRectangle {
                                 Layout.fillWidth: unsavedChangesDialog.compact
                                 implicitWidth: Math.max(104, discardLabel.implicitWidth + 34)
                                 implicitHeight: 42
@@ -11899,7 +11806,7 @@ Window {
                             }
 
                             // Save — persist, then continue where we were headed.
-                            Rectangle {
+                            ContinuousRectangle {
                                 Layout.fillWidth: unsavedChangesDialog.compact
                                 implicitWidth: Math.max(104, saveLabel.implicitWidth + 34)
                                 implicitHeight: 42
@@ -12025,7 +11932,7 @@ Window {
                 visible: !confirmation.completed
                 enabled: !confirmation.completed && codeField.enteredCode === confirmation.confirmCode
                 text: confirmation.actionText
-                background: Rectangle {
+                background: ContinuousRectangle {
                     radius: 8
                     color: theme.redAccent
                     opacity: submit.down ? 0.8 : 1
@@ -12236,7 +12143,7 @@ Window {
                             Repeater {
                                 model: ["PQDH (Kyber1024 & X25519)", "XChaCha20Poly1305", "SHA256",
                                         "HKDF-SHA256", "HMAC-SHA256", "Ed25519", "Double Ratchet"]
-                                Rectangle {
+                                ContinuousRectangle {
                                     required property string modelData
                                     implicitWidth: algorithm.implicitWidth + 20
                                     implicitHeight: algorithm.implicitHeight + 10
@@ -12482,6 +12389,7 @@ Window {
                     heading: qsTr("Unique name style")
                     NameStyleField {
                         id: setupNameStyleField
+                        host: mainWindow
                         Layout.fillWidth: true
                         accentColor: theme.accent
                         lowAccentColor: theme.lowAccent
@@ -13213,7 +13121,7 @@ Window {
                 }
 
                 // Themed viewfinder frame over the preview.
-                Rectangle {
+                ContinuousRectangle {
                     anchors.centerIn: videoOutput
                     width: Math.min(videoOutput.width, videoOutput.height) * 0.7
                     height: width
@@ -13326,7 +13234,7 @@ Window {
                             color: theme.text
                             Accessible.name: restore.heading + ", " + (index + 1)
                             inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData | Qt.ImhHiddenText
-                            background: Rectangle {
+                            background: ContinuousRectangle {
                                 radius: 9
                                 color: theme.background
                                 border.color: wordField.activeFocus ? theme.accent : theme.lowAccent

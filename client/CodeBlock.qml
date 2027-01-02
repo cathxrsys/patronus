@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls.Material
 import App.Ui 1.0
 
-Rectangle {
+ContinuousRectangle {
     id: block
     required property var host
     required property Item backdrop

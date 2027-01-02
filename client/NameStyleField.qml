@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Window
 import QtQuick.Layouts
@@ -19,6 +20,7 @@ import "NameStylePresets.js" as Presets
 // -----------------------------------------------------------------------------
 ColumnLayout {
     id: root
+    required property var host
     property int textWeight: Font.Light
 
     FontLoader {
@@ -49,18 +51,6 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: 8
 
-    // Label describing what the currently-typed style resolves to.
-    function currentPresetLabel() {
-        var t = cssArea.text.trim()
-        if (t.length === 0)
-            return qsTr("Default (no style)")
-        for (var i = 0; i < Presets.list.length; ++i) {
-            if (Presets.list[i].css.trim() === t)
-                return Presets.list[i].name
-        }
-        return qsTr("Custom")
-    }
-
     Text {
         text: qsTr("Preset")
         font.pixelSize: 14
@@ -70,112 +60,36 @@ ColumnLayout {
         Layout.fillWidth: true
     }
 
-    // ---- preset picker -----------------------------------------------------
-    GlassFieldSurface {
-        id: pickerButton
+    SettingsComboBox {
+        id: presetPicker
+        host: root.host
         Layout.fillWidth: true
-        Layout.preferredHeight: 42
+        Layout.minimumWidth: 0
+        Layout.preferredHeight: Platform.isMobile ? 46 : 42
+        Accessible.name: qsTr("Preset")
+        font.family: geologicaFont.name
+        accentColor: root.accentColor
         baseColor: root.backgroundColor
-        edgeColor: Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.10)
+        model: [{ name: qsTr("Default (no style)"), css: "" }, ...Presets.list]
+        textRole: "name"
+        currentIndex: {
+            const css = cssArea.text.trim()
+            return model.findIndex(option => option.css.trim() === css)
+        }
+        displayText: currentIndex < 0 ? qsTr("Custom") : currentText
+        onActivated: index => cssArea.text = model[index].css
 
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: pickerButton.textInset
-            anchors.rightMargin: 12
-
-            Text {
-                text: root.currentPresetLabel()
-                color: root.accentColor
-                font.pixelSize: 13
-                font.family: geologicaFont.name
+        delegate: SettingsComboBox.Option {
+            id: preset
+            picker: presetPicker
+            contentItem: StyledName {
+                firstName: preset.text
+                styleCss: presetPicker.model[preset.index].css
+                fallbackColor: presetPicker.accentColor
+                pixelSize: 15
+                fontFamily: presetPicker.font.family
+                fontWeight: Font.Medium
                 elide: Text.ElideRight
-                Layout.fillWidth: true
-                verticalAlignment: Text.AlignVCenter
-            }
-            ColorImage {
-                // An SVG icon rather than a Unicode glyph, which some mobile
-                // fonts render as a missing-character box.
-                source: "resources/arrow-down.svg"
-                accentColor: root.accentColor
-                Layout.preferredWidth: 12
-                Layout.preferredHeight: 12
-                Layout.alignment: Qt.AlignVCenter
-            }
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: presetMenu.open()
-        }
-
-        Menu {
-            id: presetMenu
-            transformOrigin: Item.TopLeft
-            enter: MenuTransition {}
-            exit: MenuTransition { closing: true }
-            y: pickerButton.height
-            topInset: 0
-            bottomInset: 0
-            padding: 0
-            width: pickerButton.width
-            // Cap the height so a long preset list stays compact and scrolls
-            // (the menu's list view flicks/scrolls when items overflow).
-            height: Math.min(implicitHeight, 300)
-
-            background: Rectangle {
-                color: root.backgroundColor
-                border.color: root.lowestAccentColor
-                radius: 4
-            }
-
-            MyMenuItem {
-                text: qsTr("Default (no style)")
-                iconSource: ""
-                leftAlign: true
-                width: pickerButton.width
-                colorAccent: root.accentColor
-                colorBackground: root.backgroundColor
-                colorHighlighted: Qt.lighter(root.backgroundColor, 1.3)
-                onTriggered: cssArea.text = ""
-            }
-
-            Instantiator {
-                model: Presets.list
-                // Each preset is shown rendered in its own style.
-                delegate: MenuItem {
-                    id: presetItem
-                    hoverEnabled: !Platform.isMobile
-                    required property var modelData
-                    width: pickerButton.width
-                    height: 42
-                    padding: 0
-                    leftPadding: 12
-                    rightPadding: 12
-
-                    background: Rectangle {
-                        color: presetItem.hoverEnabled && presetItem.highlighted
-                               ? Qt.lighter(root.backgroundColor, 1.3)
-                               : root.backgroundColor
-                    }
-
-                    contentItem: StyledName {
-                        firstName: presetItem.modelData.name
-                        lastName: ""
-                        styleCss: presetItem.modelData.css
-                        fallbackColor: root.accentColor
-                        pixelSize: 15
-                        fontFamily: geologicaFont.name
-                        fontWeight: Font.Medium
-                        horizontalAlignment: Text.AlignLeft
-                        verticalAlignment: Text.AlignVCenter
-                        elide: Text.ElideRight
-                    }
-
-                    onTriggered: cssArea.text = presetItem.modelData.css
-                }
-                onObjectAdded: (index, object) => presetMenu.insertItem(index + 1, object)
-                onObjectRemoved: (index, object) => presetMenu.removeItem(object)
             }
         }
     }
@@ -212,11 +126,8 @@ ColumnLayout {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
             }
-            ColorImage {
-                source: "resources/arrow-down.svg"
-                accentColor: root.accentColor
-                Layout.preferredWidth: 12
-                Layout.preferredHeight: 12
+            Chevron {
+                color: root.accentColor
                 Layout.alignment: Qt.AlignVCenter
                 rotation: root.cssExpanded ? 180 : 0
                 Behavior on rotation { NumberAnimation { duration: 120 } }
@@ -230,7 +141,7 @@ ColumnLayout {
         }
     }
 
-    Rectangle {
+    ContinuousRectangle {
         visible: root.cssExpanded
         Layout.fillWidth: true
         Layout.preferredHeight: Math.max(70, cssArea.contentHeight + cssArea.topPadding + cssArea.bottomPadding + 2)
@@ -284,7 +195,7 @@ ColumnLayout {
         Layout.topMargin: 4
     }
 
-    Rectangle {
+    ContinuousRectangle {
         Layout.fillWidth: true
         Layout.preferredHeight: 64
         radius: 4

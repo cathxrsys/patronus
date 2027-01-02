@@ -185,7 +185,7 @@ Row {
                     NumberAnimation { duration: 165; easing.type: Easing.OutCubic }
                 }
                 onClicked: reactions.picked(slot.code)
-                background: Rectangle {
+                background: ContinuousRectangle {
                     radius: height / 2
                     color: Qt.alpha(Qt.darker(reactions.accent, 1.8), chip.down ? 0.24 : slot.mine ? 0.14 : 0.09)
                     border.color: Qt.alpha(reactions.accent, slot.mine ? 0.06 : 0.04)

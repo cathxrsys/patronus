@@ -11,7 +11,7 @@ ColumnLayout {
     required property string settingsFontFamily
     required property color surfaceColor
     required property color previewBorderColor
-    required property color borderColor
+    required property var host
     required property color backgroundColor
     required property color textColor
     required property color accentColor
@@ -45,7 +45,7 @@ ColumnLayout {
     Material.accent: accentColor
     Material.foreground: textColor
 
-    Rectangle {
+    ContinuousRectangle {
         Layout.fillWidth: true
         Layout.preferredHeight: root.compact ? 100 : 128
         color: root.backgroundColor
@@ -91,13 +91,11 @@ ColumnLayout {
     }
 
     SettingsComboBox {
+        host: root.host
         Layout.fillWidth: true
-        Layout.preferredHeight: 34
         font.family: root.settingsFontFamily
         accentColor: root.accentColor
         baseColor: root.backgroundColor
-        surfaceColor: root.surfaceColor
-        borderColor: root.borderColor
         model: root.designs
         textRole: "label"
         currentIndex: model.findIndex(item => item.key === root.preferences.design)
@@ -146,7 +144,7 @@ ColumnLayout {
                     root.palettePicked()
                 }
 
-                background: Rectangle {
+                background: ContinuousRectangle {
                     radius: 14
                     color: card.hovered || card.visualFocus ? root.surfaceColor : root.backgroundColor
                     PanelBorder { edgeColor: root.previewBorderColor }
