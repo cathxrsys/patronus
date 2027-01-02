@@ -48,6 +48,7 @@ struct Contact {
   QString pubkeyFingerprint = "";
   QString sessionFingerprint;
   bool sessionVerified = false;
+  bool needsReverification = false;
   QString lastOnline;
   qint64 lastSeenAge = 0;
   QElapsedTimer presenceReceived;
@@ -93,6 +94,7 @@ class ContactsModel : public QAbstractListModel {
     PubkeyFingerprintRole,
     SessionFingerprintRole,
     SessionVerifiedRole,
+    NeedsReverificationRole,
     LastOnlineRole,
     AboutMeRole,
     NameStyleRole,
@@ -175,6 +177,8 @@ class ContactsModel : public QAbstractListModel {
   Q_INVOKABLE bool getRevoked(int index) const;
   Q_INVOKABLE QString getPubKeyFingerprint(int index) const;
   Q_INVOKABLE QString getSessionFingerprint(int index) const;
+  void recordDecryptionFailure(const QString& server, const QString& peer,
+                               const dr::MessageUID& message);
   Q_INVOKABLE bool verifySession(const QString& server, const QString& peer,
                                   const QString& displayed, const QString& entered);
   Q_INVOKABLE bool acceptSessionManually(const QString& server, const QString& peer,
@@ -199,6 +203,7 @@ class ContactsModel : public QAbstractListModel {
   void onContactsLoaded(const QList<Contact>& contacts);
 
  signals:
+  void reverificationRequired(const QString& server, const QString& peer);
   void contactUpdated(int index);
   void contactRemoved(int index);
   void lastOnlineUpdated(int index);

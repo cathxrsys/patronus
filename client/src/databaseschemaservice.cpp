@@ -33,7 +33,7 @@ bool DatabaseSchemaService::ensureSchema(QSqlDatabase* database,
       QStringLiteral("CREATE TABLE IF NOT EXISTS contacts (serverAddress TEXT "
                      "NOT NULL, pubKey TEXT NOT NULL, firstName TEXT, lastName "
                      "TEXT, aboutMe TEXT, avatar BLOB, doubleratchet TEXT, verifiedSessionUid BLOB, "
-                     "lastOnline TEXT, timerValue "
+                     "recheckSessionUid BLOB, lastOnline TEXT, timerValue "
                      "INTEGER DEFAULT 0, nameStyle TEXT DEFAULT '', revoked "
                      "INTEGER NOT NULL DEFAULT 0, isPending INTEGER NOT NULL "
                      "DEFAULT 0, memberEnrolled INTEGER NOT NULL DEFAULT 0, "
@@ -53,6 +53,24 @@ bool DatabaseSchemaService::ensureSchema(QSqlDatabase* database,
           "BEGIN DELETE FROM accepted_frames WHERE server=NEW.server AND peer=NEW.peer "
           "AND rowid <= (SELECT rowid FROM accepted_frames WHERE server=NEW.server "
           "AND peer=NEW.peer ORDER BY rowid DESC LIMIT 1 OFFSET 128); END"),
+      // The mailbox retries unreadable frames. Keep recent message positions,
+      // never their contents, even after the user has checked the code again.
+      QStringLiteral(
+          "CREATE TABLE IF NOT EXISTS failed_frames (server TEXT NOT NULL, peer TEXT NOT NULL, "
+          "uid BLOB NOT NULL, step INTEGER NOT NULL, seq INTEGER NOT NULL, pending INTEGER NOT NULL, "
+          "PRIMARY KEY(server,peer,uid,step,seq))"),
+      QStringLiteral(
+          "CREATE TRIGGER IF NOT EXISTS forget_failed_frames AFTER DELETE ON contacts "
+          "BEGIN DELETE FROM failed_frames WHERE server=OLD.serverAddress AND peer=OLD.pubKey; END"),
+      QStringLiteral(
+          "CREATE TRIGGER IF NOT EXISTS trim_failed_frames AFTER INSERT ON failed_frames "
+          "BEGIN DELETE FROM failed_frames WHERE server=NEW.server AND peer=NEW.peer "
+          "AND rowid <= (SELECT rowid FROM failed_frames WHERE server=NEW.server "
+          "AND peer=NEW.peer ORDER BY rowid DESC LIMIT 1 OFFSET 128); END"),
+      QStringLiteral(
+          "CREATE TRIGGER IF NOT EXISTS reset_failed_frames AFTER INSERT ON accepted_frames "
+          "BEGIN UPDATE failed_frames SET pending=0 WHERE server=NEW.server "
+          "AND peer=NEW.peer AND pending=1; END"),
       QStringLiteral("CREATE TABLE IF NOT EXISTS prekeys (id BLOB PRIMARY KEY, "
                      "dh_pub BLOB, pq_pub BLOB, ed25519_pub BLOB, signature "
                      "BLOB, dh_priv BLOB, pq_priv BLOB)"),
@@ -148,12 +166,17 @@ bool DatabaseSchemaService::ensureSchema(QSqlDatabase* database,
     }
   }
 
-  // Keep the signed, public request only until the first authenticated reply.
   if (!database->record("contacts").contains("verifiedSessionUid") &&
       !query.exec("ALTER TABLE contacts ADD COLUMN verifiedSessionUid BLOB")) {
     if (lastError) *lastError = query.lastError().text();
     return false;
   }
+  if (!database->record("contacts").contains("recheckSessionUid") &&
+      !query.exec("ALTER TABLE contacts ADD COLUMN recheckSessionUid BLOB")) {
+    if (lastError) *lastError = query.lastError().text();
+    return false;
+  }
+  // Keep the signed, public request only until the first authenticated reply.
   if (!database->record("contacts").contains("pendingRequest") &&
       !query.exec("ALTER TABLE contacts ADD COLUMN pendingRequest BLOB")) {
     if (lastError) *lastError = query.lastError().text();

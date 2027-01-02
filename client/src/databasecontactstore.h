@@ -23,6 +23,9 @@ class DatabaseContactStore {
   bool contactExists(const QString& serverId,
                      const QString& pubKeyFingerprint) const;
   void clearRatchetCache() { ratchets_.clear(); }
+  // Returns true only on the transition from verified to requiring a new check.
+  bool recordDecryptionFailure(const QString& server, const QString& peer,
+                               const dr::MessageUID& message);
   bool verifySession(const QString& server, const QString& peer, const QString& displayed);
   bool discardMismatchedSession(const QString& server, const QString& peer, const QString& displayed);
   bool storePendingSession(const QString& server, const QString& peer,

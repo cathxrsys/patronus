@@ -590,6 +590,8 @@ class DatabaseManager : public QObject {
                                  const QString& pubKeyFingerprint);
 
   Q_INVOKABLE void requestContactsLoad();
+  bool recordDecryptionFailure(const QString& server, const QString& peer,
+                               const dr::MessageUID& message);
   bool verifySession(const QString& server, const QString& peer, const QString& displayed);
   bool discardMismatchedSession(const QString& server, const QString& peer, const QString& displayed);
   Q_INVOKABLE void requestMessagesLoad(const QString& serverId,

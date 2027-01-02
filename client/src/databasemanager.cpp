@@ -654,6 +654,13 @@ void DatabaseManager::enrichContactsWithAvatars(QList<Contact>* contacts) {
   }
 }
 
+bool DatabaseManager::recordDecryptionFailure(const QString& server, const QString& peer,
+                                               const dr::MessageUID& message) {
+  return runWorkerBlocking(m_worker, [&] {
+    return m_worker->m_contactStore.recordDecryptionFailure(server, peer, message);
+  });
+}
+
 bool DatabaseManager::verifySession(const QString& server, const QString& peer,
                                     const QString& displayed) {
   return runWorkerBlocking(m_worker, [&] {

@@ -1,5 +1,7 @@
 #include "connectionpayloadprocessor.h"
 
+#include <sodium.h>
+
 #include <QByteArray>
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -237,13 +239,17 @@ bool ConnectionPayloadProcessor::handleForwardFrame(const QString& serverId,
       return result != ConnectionStorage::SessionResult::Failed;
     }
 
+    const auto format = static_cast<dr::EncryptedMessageFormat>(responseFormat);
+    if (format != dr::EncryptedMessageFormat::JSON &&
+        format != dr::EncryptedMessageFormat::BINARY) return false;
     std::vector<uint8_t> ciphertext(
         messageData.begin() + wire::kPubKeySize + wire::kMsgFormatSize,
         messageData.end());
     dr::EncryptedMessage message = dr::EncryptedMessage::deserialize(ciphertext);
     dr::DoubleRatchet doubleRatchet =
         m_storage->loadDoubleRatchet(serverId, fromPubKey);
-    if (message.error_code != 0 || doubleRatchet.error_code != 0)
+    if (message.error_code != 0 || doubleRatchet.error_code != 0 ||
+        message.ciphertext.size() < crypto_aead_xchacha20poly1305_ietf_ABYTES)
       return false;
     const auto previousStep = doubleRatchet.get_dh_ratchet_step();
     const auto digest = QCryptographicHash::hash(data, QCryptographicHash::Sha256);
@@ -253,20 +259,19 @@ bool ConnectionPayloadProcessor::handleForwardFrame(const QString& serverId,
       // Only a byte-identical frame previously processed by this profile
       // can be acknowledged again after a lost ACK.
       if (m_storage->acceptedFrame(serverId, fromPubKey, digest)) return true;
+      m_contactsModel->recordDecryptionFailure(
+          serverId, fromPubKey, {message.uid, message.dh_ratchet_step, message.seq_num});
       qWarning() << "[ConnectionManager] [FORWARD] AEAD failed, dropping frame, "
                     "ratchet left unchanged from"
                  << fromPubKey;
       return false;
     }
 
-    const auto format = static_cast<dr::EncryptedMessageFormat>(responseFormat);
     nlohmann::json msg;
     if (format == dr::EncryptedMessageFormat::JSON) {
       msg = nlohmann::json::parse(decrypted.begin(), decrypted.end(), nullptr, false);
       if (!msg.is_object() || !msg.contains("type") || !msg["type"].is_string())
         return false;
-    } else if (format != dr::EncryptedMessageFormat::BINARY) {
-      return false;
     }
 
     // Persist the advanced state and make a pending session visible together,

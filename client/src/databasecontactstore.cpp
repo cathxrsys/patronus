@@ -97,8 +97,11 @@ QList<Contact> DatabaseContactStore::loadContactsBase() const {
         const auto peer = QByteArray::fromHex(contact.pubkeyFingerprint.toLatin1());
         contact.sessionFingerprint = QString::fromStdString(
             doubleRatchet.get_session_key_fingerprint(ownIdentity, qutils::to_vector(peer)));
-        contact.sessionVerified = !contact.revoked && !contact.sessionFingerprint.isEmpty() &&
-            query.value("verifiedSessionUid").toByteArray() == sessionUid(doubleRatchet);
+        if (!contact.revoked && !contact.sessionFingerprint.isEmpty()) {
+          const auto uid = sessionUid(doubleRatchet);
+          contact.sessionVerified = query.value("verifiedSessionUid").toByteArray() == uid;
+          contact.needsReverification = query.value("recheckSessionUid").toByteArray() == uid;
+        }
       }
     }
 
@@ -165,7 +168,7 @@ bool DatabaseContactStore::storePendingSession(
       "VALUES (?, '', '', '', '', ?, ?, 1, ?) "
       "ON CONFLICT(serverAddress,pubKey) DO UPDATE SET "
       "doubleratchet=excluded.doubleratchet, pendingRequest=excluded.pendingRequest, "
-      "verifiedSessionUid=NULL "
+      "verifiedSessionUid=NULL, recheckSessionUid=NULL "
       "WHERE contacts.isPending = 1");
   query.addBindValue(peer);
   query.addBindValue(server);
@@ -221,11 +224,14 @@ bool DatabaseContactStore::saveDoubleRatchet(
   QSqlQuery query(*m_database);
   query.prepare("UPDATE contacts SET doubleratchet = ?, "
                 "verifiedSessionUid = CASE WHEN verifiedSessionUid = ? THEN verifiedSessionUid END, "
+                "recheckSessionUid = CASE WHEN recheckSessionUid = ? THEN recheckSessionUid END, "
                 "isPending = CASE WHEN ? THEN 0 ELSE isPending END, "
                 "pendingRequest = CASE WHEN ? THEN NULL ELSE pendingRequest END "
                 "WHERE serverAddress = ? AND pubKey = ?");
   query.addBindValue(QString::fromStdString(doubleRatchet.to_json().dump()));
-  query.addBindValue(sessionUid(doubleRatchet));
+  const auto uid = sessionUid(doubleRatchet);
+  query.addBindValue(uid);
+  query.addBindValue(uid);
   query.addBindValue(int(confirmed));
   query.addBindValue(int(confirmed));
   query.addBindValue(serverId);
@@ -255,12 +261,57 @@ QByteArray DatabaseContactStore::matchingSessionUid(
   return sessionUid(session);
 }
 
+bool DatabaseContactStore::recordDecryptionFailure(
+    const QString& server, const QString& peer, const dr::MessageUID& message) {
+  constexpr int threshold = 3;
+  const auto session = loadDoubleRatchet(server, peer);
+  // Reject other sessions and old positions, including late arrivals whose
+  // skipped keys or accepted-frame digests have already expired.
+  if (session.error_code != 0 || message.uid != session.get_uid() ||
+      message < session.get_recv_message_uid()) return false;
+  const auto uid = sessionUid(session);
+  if (!m_database->transaction()) return false;
+  QSqlQuery query(*m_database);
+  auto run = [&](const QString& sql, const QVariantList& values) {
+    if (!query.prepare(sql)) return false;
+    for (const auto& value : values) query.addBindValue(value);
+    return query.exec();
+  };
+  // While the warning is outstanding, remember retries without starting
+  // another streak. Only an explicit user action can restore trust.
+  bool ok = run(
+      "INSERT OR IGNORE INTO failed_frames(server,peer,uid,step,seq,pending) "
+      "SELECT serverAddress,pubKey,?,?,?,verifiedSessionUid IS NOT NULL FROM contacts "
+      "WHERE serverAddress=? AND pubKey=? AND isPending=0 AND revoked=0 "
+      "AND (verifiedSessionUid=? OR recheckSessionUid=?)",
+      {uid, message.dh_ratchet_step, message.seq_num, server, peer, uid, uid});
+  bool changed = false;
+  if (ok && query.numRowsAffected() == 1) {
+    ok = run(
+        "UPDATE contacts SET recheckSessionUid=verifiedSessionUid, verifiedSessionUid=NULL "
+        "WHERE serverAddress=? AND pubKey=? AND verifiedSessionUid=? AND "
+        "(SELECT COUNT(*) FROM failed_frames WHERE server=? AND peer=? AND uid=? AND pending=1)>=?",
+        {server, peer, uid, server, peer, uid, threshold});
+    changed = ok && query.numRowsAffected() == 1;
+    if (changed)
+      ok = run("UPDATE failed_frames SET pending=0 WHERE server=? AND peer=? AND uid=? AND pending=1",
+               {server, peer, uid});
+  }
+  if (!ok || !m_database->commit()) {
+    qWarning() << "Could not save decryption failure" << query.lastError() << m_database->lastError();
+    m_database->rollback();
+    return false;
+  }
+  return changed;
+}
+
 bool DatabaseContactStore::verifySession(const QString& server, const QString& peer,
                                          const QString& displayed) {
   const auto uid = matchingSessionUid(server, peer, displayed);
   if (uid.isEmpty()) return false;
   QSqlQuery query(*m_database);
-  query.prepare("UPDATE contacts SET verifiedSessionUid=? WHERE serverAddress=? AND pubKey=? "
+  query.prepare("UPDATE contacts SET verifiedSessionUid=?, recheckSessionUid=NULL "
+                "WHERE serverAddress=? AND pubKey=? "
                 "AND isPending=0 AND revoked=0");
   query.addBindValue(uid);
   query.addBindValue(server);
@@ -436,7 +487,8 @@ void DatabaseContactStore::markContactRevoked(
 
   QSqlQuery query(*m_database);
   query.prepare(
-      "UPDATE contacts SET revoked = 1, verifiedSessionUid = NULL WHERE serverAddress = :serverAddress "
+      "UPDATE contacts SET revoked = 1, verifiedSessionUid = NULL, recheckSessionUid = NULL "
+      "WHERE serverAddress = :serverAddress "
       "AND pubKey = :pubKey");
   query.bindValue(":serverAddress", serverId);
   query.bindValue(":pubKey", contactPubKey);

@@ -548,8 +548,24 @@
         <translation>Собеседник отозвал свой ключ. Верификация недоступна.</translation>
     </message>
     <message>
-        <source>The code may change as you chat. You don’t need to verify this contact again.</source>
-        <translation>Во время переписки код может меняться. Заново подтверждать контакт не нужно.</translation>
+        <source>It’s normal for the code to change as you chat.</source>
+        <translation>Во время переписки код может меняться. Это нормально.</translation>
+    </message>
+    <message>
+        <source>Verify this contact again</source>
+        <translation>Нужна повторная верификация</translation>
+    </message>
+    <message>
+        <source>Compare codes again</source>
+        <translation>Сверьте код ещё раз</translation>
+    </message>
+    <message>
+        <source>Several messages in a row could not be read. Compare codes with your contact in person or over another trusted channel.</source>
+        <translation>Не удалось прочитать несколько сообщений подряд. Сверьте код с собеседником лично или по другому доверенному каналу.</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>Позже</translation>
     </message>
     <message>
         <source>Compare the code with your contact in person or over another trusted channel after all messages arrive.</source>

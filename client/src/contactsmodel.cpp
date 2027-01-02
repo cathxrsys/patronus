@@ -58,9 +58,10 @@ ContactsModel::ContactsModel(QObject* parent, DatabaseManager* dbManager)
 
             contact.revoked = true;
             contact.sessionVerified = false;
+            contact.needsReverification = false;
 
             const QModelIndex idx = index(contactIndex);
-            emit dataChanged(idx, idx, {RevokedRole, SessionVerifiedRole});
+            emit dataChanged(idx, idx, {RevokedRole, SessionVerifiedRole, NeedsReverificationRole});
             emit contactUpdated(contactIndex);
           });
 }
@@ -122,6 +123,8 @@ QVariant ContactsModel::data(const QModelIndex& index, int role) const {
       return contact.sessionFingerprint;
     case SessionVerifiedRole:
       return contact.sessionVerified;
+    case NeedsReverificationRole:
+      return contact.needsReverification;
     case LastOnlineRole:
       return contact.lastOnline;
     case AboutMeRole:
@@ -160,6 +163,7 @@ QHash<int, QByteArray> ContactsModel::roleNames() const {
   roles[PubkeyFingerprintRole] = "pubkeyFingerprint";
   roles[SessionFingerprintRole] = "sessionFingerprint";
   roles[SessionVerifiedRole] = "sessionVerified";
+  roles[NeedsReverificationRole] = "needsReverification";
   roles[LastOnlineRole] = "lastOnline";
   roles[AboutMeRole] = "aboutMe";
   roles[NameStyleRole] = "nameStyle";
@@ -222,6 +226,7 @@ QVariantMap ContactsModel::get(int index) const {
   map["pubkeyFingerprint"] = "";
   map["sessionFingerprint"] = "";
   map["sessionVerified"] = false;
+  map["needsReverification"] = false;
   map["lastOnline"] = "";
   map["aboutMe"] = "";
   map["nameStyle"] = "";
@@ -251,6 +256,7 @@ QVariantMap ContactsModel::get(int index) const {
     map["pubkeyFingerprint"] = contact.pubkeyFingerprint;
     map["sessionFingerprint"] = contact.sessionFingerprint;
     map["sessionVerified"] = contact.sessionVerified;
+    map["needsReverification"] = contact.needsReverification;
     map["lastOnline"] = contact.lastOnline;
     map["aboutMe"] = contact.aboutMe;
     map["nameStyle"] = contact.nameStyle;
@@ -331,6 +337,19 @@ void ContactsModel::addAnonymousContact(const QString& serverId,
   addContact(contact);
 }
 
+void ContactsModel::recordDecryptionFailure(const QString& server, const QString& peer,
+                                             const dr::MessageUID& message) {
+  const int row = findContactIndex(server, peer);
+  if (!m_db || row < 0 || isSaved(row) || m_contacts[row].revoked ||
+      (!m_contacts[row].sessionVerified && !m_contacts[row].needsReverification) ||
+      !m_db->recordDecryptionFailure(server, peer, message)) return;
+  m_contacts[row].sessionVerified = false;
+  m_contacts[row].needsReverification = true;
+  emit dataChanged(index(row), index(row), {SessionVerifiedRole, NeedsReverificationRole});
+  emit contactUpdated(row);
+  emit reverificationRequired(server, peer);
+}
+
 bool ContactsModel::verifySession(const QString& server, const QString& peer,
                                   const QString& displayed, const QString& entered) {
   static const QRegularExpression separators(QStringLiteral("[-\\s]"));
@@ -346,7 +365,8 @@ bool ContactsModel::acceptSessionManually(const QString& server, const QString& 
       m_contacts[row].revoked || m_contacts[row].sessionFingerprint != displayed ||
       !m_db->verifySession(server, peer, displayed)) return false;
   m_contacts[row].sessionVerified = true;
-  emit dataChanged(index(row), index(row), {SessionVerifiedRole});
+  m_contacts[row].needsReverification = false;
+  emit dataChanged(index(row), index(row), {SessionVerifiedRole, NeedsReverificationRole});
   emit contactUpdated(row);
   return true;
 }

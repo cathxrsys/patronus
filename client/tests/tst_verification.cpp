@@ -60,6 +60,7 @@ int main(int argc, char** argv) {
     CHECK(store.loadContactsBase().isEmpty());
     CHECK(store.saveDoubleRatchet(server, peer, a, true));
     run("ALTER TABLE contacts DROP COLUMN verifiedSessionUid");
+    run("ALTER TABLE contacts DROP COLUMN recheckSessionUid");
     CHECK(schema.ensureSchema(&db));
     auto contact = [&] {
       const auto contacts = store.loadContactsBase();
@@ -67,20 +68,66 @@ int main(int argc, char** argv) {
       return contacts.first();
     };
     const auto initial = contact().sessionFingerprint;
-    CHECK(!initial.isEmpty() && !contact().sessionVerified);
+    CHECK(!initial.isEmpty() && !contact().sessionVerified && !contact().needsReverification);
     CHECK(!store.verifySession(server, peer, {}));
     CHECK(!store.verifySession(server, peer, "wrong"));
     CHECK(store.verifySession(server, peer, initial));
     CHECK(contact().sessionVerified);
 
     const std::vector<uint8_t> message{1};
-    CHECK(a.decrypt(b.encrypt(message)) == message);
+    const auto first = b.encrypt(message);
+    CHECK(a.decrypt(first) == message);
     CHECK(store.saveDoubleRatchet(server, peer, a));
     store.clearRatchetCache();
     const auto current = contact().sessionFingerprint;
     CHECK(current != initial && contact().sessionVerified);
     CHECK(!store.verifySession(server, peer, initial));
     CHECK(!store.discardMismatchedSession(server, peer, initial));
+
+    auto failure = [&](const dr::EncryptedMessage& frame) {
+      bool ok = false;
+      a.decrypt(frame, &ok);
+      CHECK(!ok);
+      return store.recordDecryptionFailure(
+          server, peer, {frame.uid, frame.dh_ratchet_step, frame.seq_num});
+    };
+    auto unreadable = [&] {
+      auto frame = b.encrypt(message);
+      frame.ciphertext.back() ^= 1;
+      return frame;
+    };
+    const auto one = unreadable();
+    auto foreign = one;
+    foreign.uid[0] ^= 1;
+    CHECK(!failure(first) && !failure(foreign));
+    CHECK(!failure(one) && !failure(one));
+    const auto two = unreadable();
+    CHECK(!failure(two) && contact().sessionVerified);
+    // A real incoming message breaks the streak. A digest already accepted
+    // before a later failure must not break the next streak a second time.
+    CHECK(a.decrypt(b.encrypt(message)) == message);
+    CHECK(store.saveDoubleRatchet(server, peer, a, true));
+    run("INSERT INTO accepted_frames VALUES(?,?,X'02')", {server, peer});
+    const auto three = unreadable(), four = unreadable(), five = unreadable();
+    CHECK(!failure(three));
+    run("INSERT OR IGNORE INTO accepted_frames VALUES(?,?,X'02')", {server, peer});
+    CHECK(!failure(four));
+    store.clearRatchetCache();
+    CHECK(!failure(three) && contact().sessionVerified);
+    CHECK(failure(five));
+    CHECK(!contact().sessionVerified && contact().needsReverification);
+    CHECK(contact().sessionFingerprint == current);
+    const auto six = unreadable();
+    CHECK(!failure(five) && !failure(six));
+    CHECK(store.saveDoubleRatchet(server, peer, a, true));
+    run("INSERT INTO accepted_frames VALUES(?,?,X'03')", {server, peer});
+    CHECK(!contact().sessionVerified && contact().needsReverification);
+    CHECK(!store.verifySession(server, peer, initial));
+    CHECK(store.verifySession(server, peer, current));
+    CHECK(!failure(three) && !failure(four) && !failure(five) && !failure(six));
+    CHECK(contact().sessionVerified && !contact().needsReverification);
+    CHECK(!failure(unreadable()) && !failure(unreadable()) && failure(unreadable()));
+    CHECK(store.verifySession(server, peer, current));
 
     const auto blob = makeFile(arc::target());
     const auto queued = makeFile(arc::target());
@@ -110,14 +157,16 @@ int main(int argc, char** argv) {
     CHECK(!QFile::exists(blob) && !QFile::exists(queued) && !QFile::exists(album));
     CHECK(QFile::exists(original));
     CHECK(q.exec("SELECT serverAddress FROM messages") && q.next() && q.value(0) == "other" && !q.next());
-    for (const auto* table : {"pending_file_uploads", "pending_album_uploads", "accepted_frames", "secret_views"}) {
+    for (const auto* table : {"pending_file_uploads", "pending_album_uploads", "accepted_frames",
+                              "failed_frames", "secret_views"}) {
       CHECK(q.exec(QString("SELECT COUNT(*) FROM %1").arg(table)) && q.next() && q.value(0).toInt() == 0);
       q.finish();
     }
 
     a.init({}, keyPair(), bob.pub, true);
     CHECK(store.storePendingSession(server, peer, a, {}) && store.saveDoubleRatchet(server, peer, a, true));
-    CHECK(!contact().sessionVerified && !store.verifySession(server, peer, current));
+    CHECK(!contact().sessionVerified && !contact().needsReverification &&
+          !store.verifySession(server, peer, current));
     CHECK(store.verifySession(server, peer, contact().sessionFingerprint));
     store.markContactRevoked(server, peer);
     CHECK(!contact().sessionVerified && !store.verifySession(server, peer, contact().sessionFingerprint));

@@ -950,8 +950,8 @@ Window {
                 connections.addServer(serverId)
             }
         }
-        function onIdentityBusy(serverId) { sessionWarning.showWarning(serverId, "") }
-        function onSessionConflict(serverId, peer) { sessionWarning.showWarning(serverId, peer) }
+        function onIdentityBusy(serverId) { sessionWarning.showWarning(serverId, "", false) }
+        function onSessionConflict(serverId, peer) { sessionWarning.showWarning(serverId, peer, false) }
         function onProtocolVersionMismatch(serverId, message) {
             if (!message || message.length === 0)
                 return
@@ -1028,6 +1028,12 @@ Window {
             else avatarCrop.edit(source)
         }
     }
+    Connections {
+        target: contactsModel
+        function onReverificationRequired(server, peer) {
+            sessionWarning.showWarning(server, peer, true)
+        }
+    }
     ChatConfirmation {
         id: sessionWarning
         objectName: "sessionWarning"
@@ -1036,27 +1042,39 @@ Window {
         property string contactName
         property string avatarUrl
         property bool waitingForUnlock: false
-        readonly property bool conflict: peer.length > 0
-        readonly property string heading: conflict ? qsTr("New session request") : qsTr("Account already online")
+        property bool recheck: false
+        readonly property bool hasPeer: peer.length > 0
+        readonly property string heading: recheck ? qsTr("Verify this contact again")
+            : hasPeer ? qsTr("New session request") : qsTr("Account already online")
         readonly property color surface: mainWindow.messageBubbleFill
         width: Math.min(392, mainWindow.width - 32)
         padding: width < 350 ? 18 : 24
         closePolicy: Popup.CloseOnEscape
 
-        function showWarning(serverId, key) {
+        function showWarning(serverId, key, needsRecheck) {
             server = serverId
             peer = key
+            recheck = needsRecheck
             if (AppSession.locked) {
                 waitingForUnlock = true
                 AppNotifier.showNotification(heading, qsTr("Open Patronus to check your connection."))
                 return
             }
             waitingForUnlock = false
-            const index = conflict ? contactsModel.findContactIndex(serverId, key) : -1
+            const index = hasPeer ? contactsModel.findContactIndex(serverId, key) : -1
             const name = index < 0 ? "" : (contactsModel.getFirstName(index) + " " + contactsModel.getLastName(index)).trim()
             contactName = name || key.slice(0, 12)
             avatarUrl = index < 0 ? "" : contactsModel.getAvatarSource(index)
             if (!visible) open()
+        }
+        function openVerification() {
+            close()
+            const row = contactsModel.findContactIndex(server, peer)
+            if (AppSession.locked || row < 0 || !contactsModel.get(row).needsReverification) return
+            const page = stack.currentItem
+            if (page?.objectName === "sessionFingerprintPage" &&
+                page.fromServer === server && page.fromPubKey === peer) return
+            stack.push(sessionFingerprintPage, { fromServer: server, fromPubKey: peer })
         }
         Connections {
             target: AppSession
@@ -1065,7 +1083,7 @@ Window {
                     sessionWarning.waitingForUnlock = true
                     sessionWarning.close()
                 } else if (!AppSession.locked && sessionWarning.waitingForUnlock) {
-                    sessionWarning.showWarning(sessionWarning.server, sessionWarning.peer)
+                    sessionWarning.showWarning(sessionWarning.server, sessionWarning.peer, sessionWarning.recheck)
                 }
             }
         }
@@ -1111,7 +1129,7 @@ Window {
                 }
                 Text {
                     anchors.centerIn: parent
-                    visible: sessionWarning.conflict && !sessionPhoto.visible
+                    visible: sessionWarning.hasPeer && !sessionPhoto.visible
                     font.family: geologicaFont.name
                     font.pixelSize: 30
                     font.weight: Font.Medium
@@ -1121,14 +1139,14 @@ Window {
                 }
                 ColorImage {
                     anchors.centerIn: parent
-                    visible: !sessionWarning.conflict
+                    visible: !sessionWarning.hasPeer
                     source: "resources/lock.svg"
                     accentColor: theme.accent
                     width: 30
                     height: width
                 }
                 Rectangle {
-                    visible: sessionWarning.conflict
+                    visible: sessionWarning.hasPeer
                     anchors.bottom: parent.bottom
                     anchors.right: parent.right
                     anchors.margins: -3
@@ -1161,7 +1179,7 @@ Window {
             Text {
                 Layout.fillWidth: true
                 Layout.topMargin: 7
-                visible: sessionWarning.conflict
+                visible: sessionWarning.hasPeer
                 textFormat: Text.PlainText
                 text: sessionWarning.contactName + "  ·  " + sessionWarning.server
                 elide: Text.ElideMiddle
@@ -1174,7 +1192,9 @@ Window {
             PrivacyNote {
                 Layout.topMargin: 14
                 textFormat: Text.PlainText
-                text: sessionWarning.conflict
+                text: sessionWarning.recheck
+                      ? qsTr("Several messages in a row could not be read. Compare codes with your contact in person or over another trusted channel.")
+                      : sessionWarning.hasPeer
                       ? qsTr("Your current session is unchanged. Check with your contact through another channel to confirm they sent this request.")
                       : qsTr("Close the other client to connect to %1.").arg(sessionWarning.server)
                 horizontalAlignment: Text.AlignHCenter
@@ -1182,9 +1202,21 @@ Window {
                 color: Qt.alpha(theme.text, 0.78)
             }
             EntryButton {
+                objectName: "reverifyContact"
+                visible: sessionWarning.recheck
                 Layout.topMargin: 22
+                text: qsTr("Verify")
+                onClicked: sessionWarning.openVerification()
+                background: ContinuousRectangle {
+                    radius: height / 2
+                    color: theme.accent
+                    opacity: parent.down ? 0.8 : 1
+                }
+            }
+            EntryButton {
+                Layout.topMargin: sessionWarning.recheck ? 8 : 22
                 secondary: true
-                text: qsTr("Got it")
+                text: sessionWarning.recheck ? qsTr("Later") : qsTr("Got it")
                 onClicked: sessionWarning.close()
                 background: ContinuousRectangle {
                     radius: height / 2
@@ -6878,7 +6910,9 @@ Window {
                                     Text {
                                         id: verificationLabel
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: verificationPanel.failed ? qsTr("Could not save verification") : qsTr("Contact not verified")
+                                        text: verificationPanel.failed ? qsTr("Could not save verification")
+                                            : mainPagePage.openContact?.needsReverification ? qsTr("Compare codes again")
+                                            : qsTr("Contact not verified")
                                         color: verificationPanel.failed ? theme.redAccent : theme.text
                                         font.family: geologicaFont.name
                                         font.pixelSize: 14
@@ -10877,6 +10911,7 @@ Window {
             property string fingerprint: ""
             property string contactName: ""
             property bool verified: false
+            property bool needsReverification: false
             property bool revoked: false
             property bool entering: false
             property string feedback: ""
@@ -10885,7 +10920,8 @@ Window {
             heading: qsTr("Session fingerprint")
             detail: revoked ? qsTr("This contact’s key was revoked.")
                 : !fingerprint ? qsTr("The fingerprint will appear after you exchange messages.")
-                : verified ? qsTr("The code may change as you chat. You don’t need to verify this contact again.")
+                : verified ? qsTr("It’s normal for the code to change as you chat.")
+                : needsReverification ? qsTr("Several messages in a row could not be read. Compare codes with your contact in person or over another trusted channel.")
                 : qsTr("Compare the code with your contact in person or over another trusted channel after all messages arrive.")
 
             function refresh() {
@@ -10894,6 +10930,7 @@ Window {
                     mismatchDialog.close()
                     fingerprint = ""
                     verified = false
+                    needsReverification = false
                     if (stack.currentItem === sessionPage) stack.pop()
                     return
                 }
@@ -10903,6 +10940,7 @@ Window {
                 const statusChanged = verified !== c.sessionVerified || revoked !== c.revoked
                 revoked = c.revoked
                 verified = c.sessionVerified && !revoked
+                needsReverification = c.needsReverification && !revoked
                 if (changed || statusChanged) {
                     const interrupted = entering || mismatchDialog.visible
                     sessionCopiedTimer.stop()
@@ -10957,7 +10995,8 @@ Window {
                     Text {
                         objectName: "verificationStatus"
                         text: sessionPage.revoked ? qsTr("Key revoked")
-                            : sessionPage.verified ? qsTr("Contact verified") : qsTr("Contact not verified")
+                            : sessionPage.verified ? qsTr("Contact verified")
+                            : sessionPage.needsReverification ? qsTr("Compare codes again") : qsTr("Contact not verified")
                         color: sessionPage.verified ? "#38ce9d" : theme.redAccent
                         font.family: geologicaFont.name
                         font.weight: Font.Medium
